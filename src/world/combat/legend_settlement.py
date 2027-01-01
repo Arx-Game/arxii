@@ -21,7 +21,7 @@ from __future__ import annotations
 from statistics import mean
 from typing import TYPE_CHECKING
 
-from world.combat.constants import COMBAT_RISK_TO_LEGEND, OpponentStatus, OpponentTier
+from world.combat.constants import COMBAT_RISK_TO_LEGEND, NOTABLE_FOE_TIERS, OpponentStatus
 from world.societies.constants import FoeResult, ImpactTier, StakeSeverity
 from world.societies.legend_settlement import (
     ClaimUnit,
@@ -39,8 +39,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatOpponent
     from world.societies.models import LegendSourceType
-
-NOTABLE_FOE_TIERS: tuple[str, ...] = (OpponentTier.BOSS, OpponentTier.HERO_KILLER)
 
 #: The foe was beaten, or talked down, which ends the fight as surely.
 _BEATEN_STATUSES = (OpponentStatus.DEFEATED, OpponentStatus.WON_OVER)
@@ -109,6 +107,7 @@ def notable_foes(encounter: CombatEncounter, average_level: float) -> list[Comba
 def settle_notable_foes(encounter: CombatEncounter) -> list[SettlementReport]:
     """Pay each notable foe's deed to everyone in the clash. One deed per foe, never per blow."""
     from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
+    from world.stories.services.lethality import fight_is_non_lethal  # noqa: PLC0415
 
     sheets = [
         participant.character_sheet
@@ -120,6 +119,7 @@ def settle_notable_foes(encounter: CombatEncounter) -> list[SettlementReport]:
     risk = encounter_danger(encounter)
     source_type = combat_source_type()
     awards = authored_risk_awards()
+    non_lethal = fight_is_non_lethal(encounter)
     reports: list[SettlementReport] = []
     for opponent in notable_foes(encounter, average):
         result = foe_result(opponent)
@@ -133,6 +133,7 @@ def settle_notable_foes(encounter: CombatEncounter) -> list[SettlementReport]:
             source_type=source_type,
             title=f"{FoeResult(result).label} {opponent.name}",
             scene=encounter.scene,
+            is_non_lethal=non_lethal,
         )
         reports.append(settle_legend_for(claim))
     return reports

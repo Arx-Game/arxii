@@ -1,5 +1,5 @@
 import type { BreadcrumbCrumb } from '@/missions/components/StudioBreadcrumb';
-import type { InboxItem, SubmissionStatus } from '@/staff/types';
+import type { InboxItem, PlayerFeedback, SubmissionStatus } from '@/staff/types';
 
 /** Where staff open an inbox item. A path under `/admin/` is a Django admin page,
  *  outside the web app, so it is a full page load and not a router link. `null` means
@@ -54,3 +54,9 @@ export const STATUS_OPTIONS: { label: string; value: SubmissionStatus | undefine
 /** The first step of every staff trail. */
 export const STAFF_HOME: BreadcrumbCrumb = { label: 'Staff', to: '/staff' };
 export const STAFF_INBOX: BreadcrumbCrumb = { label: 'Inbox', to: '/staff/inbox' };
+
+/** Who sent a note: the face they wore and the account, or the account alone (#6180). */
+export function feedbackSender(item: PlayerFeedback): string {
+  const { reporter_persona_name: name, reporter_account_username: account } = item;
+  return name ? `${name} (${account})` : account;
+}

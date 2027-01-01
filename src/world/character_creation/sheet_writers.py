@@ -10,7 +10,7 @@ idempotent, so a staff-built sheet ends where CG would have left it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -282,6 +282,19 @@ def creation_beginnings(sheet: CharacterSheet) -> Beginnings | None:
         .first()
     )
     return row.beginnings if row else None
+
+
+def creation_beginnings_by_sheet(sheet_ids: Sequence[int]) -> dict[int, Beginnings]:
+    """``creation_beginnings`` for many sheets in one query; a sheet with none is absent."""
+    from world.character_sheets.models import ProfileBeginnings  # noqa: PLC0415
+    from world.character_sheets.types import ProfileBeginningsSource  # noqa: PLC0415
+
+    if not sheet_ids:
+        return {}
+    rows = ProfileBeginnings.objects.filter(
+        profile__owning_sheet__in=sheet_ids, source=ProfileBeginningsSource.CHARACTER_CREATION
+    ).select_related("beginnings", "profile__owning_sheet")
+    return {row.profile.owning_sheet.pk: row.beginnings for row in rows}
 
 
 def set_worship_declaration(

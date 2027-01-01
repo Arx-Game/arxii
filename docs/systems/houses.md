@@ -307,6 +307,11 @@ active edict, but no action or endpoint exposes it.
   published liege (see ADR-0315 for what `claim_grants` on it swallows).
   `_ensure_demo_capital` marks (or plants) a CITY-level `Area` as the realm's
   `is_capital` row, since the definer Estate leaf gates on one existing.
+- **The style before a name:** `name_prefix` decides it for every surface: the highest held
+  title, then the title of the creation Beginning (`Beginnings.title_for`), then Lord or Lady
+  for a member of a family with a nobiliary particle. Arx has no particles, so an Arx family
+  gives no courtesy. The character sheet's heading and the creation review read it
+  (`name_prefix_for_sheet`, `compose_fullname(prefix=)`); poses and room lists use the bare name.
 - **Persona/web (#3261):** `PersonaSerializer.display_name` renders the
   particled name at the persona's preferred degree (non-primary faces stay
   bare — a mask never leaks the née segment); `POST
@@ -351,9 +356,9 @@ describes.
   registered in `CONTENT_MODELS`; a realm's charter recipe is the lore repo's
   to write.
 - **`HouseClaim`** — rides the `CharacterDraft` (dies with it); automated
-  thematic gates run at `submit_house_claim` (claimable title, realm match,
-  one live claim per title, name pattern + collision, backstory present,
-  principle ranges); staff approve/reject in **Django admin**
+  thematic gates run at `submit_house_claim` (claimable title, realm match, a title no other
+  live application holds (#6162, "Held lands" below), name pattern + collision, backstory
+  present, principle ranges); staff approve/reject in **Django admin**
   (`HouseClaimAdmin` actions).
 - **Materialization at CG finalization** (`materialize_house_claim`, called
   from `_found_defined_house` before the kinship bind): Family + org (+rank
@@ -385,10 +390,11 @@ describes.
   path has no staff review.
 - **The seat the page offers is one the server takes (#5773).** The Definer Almanach lists the
   realm of the starting area only. An area with no realm keeps the "Change realm" list, because
-  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) puts a
-  Claim button on a vacant chain top within the route's rank, of a kind of family the route offers.
-  When the seat on the browser's draft is no longer one of those, the page opens at the seat.
-  "The Seat" in the contents goes back to it at any time. What was written stays through a
+  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) marks a
+  vacant chain top "Available" on the Pick a Family overview (#6163) when it is within the route's
+  rank and of a kind of family the route offers, and "Customize" takes it.
+  When the seat on the browser's draft is no longer one of those, the page opens at the overview.
+  "Pick a Family" in the contents goes back to it at any time. What was written stays through a
   change of seat; lands, picks and principles that the new charter does not take are not filed.
 - **`build_family_org` is the shared builder (#3648).** `materialize_house_claim`
   no longer assembles Family + org + rank ladder + facets + features + fealty
@@ -893,8 +899,13 @@ kingdom | potential
 
 ### Reads
 
-- **`ladder_for_realm(realm, *, for_definer=False) -> LadderPayload`** — one `LadderRow` per
+- **`ladder_for_realm(realm, *, for_definer=False, held=None) -> LadderPayload`**: one `LadderRow` per
   `Title` in the realm (state, seat, demesne, vassals, sworn-to, per-tier unclaimed counts).
+  Since #6163 a row also carries `family_id` (the family of the house that holds it, null for
+  none), `land_line` (the description of the land's own `Area`) and `land_text` (the
+  description of the `Domain` on that area; a duchy and above have no domain, so no long
+  text). Both texts are "" when empty or a "PLACEHOLDER" text. Character creation's Pick a
+  Family screen reads all three.
   `chain_top_id` is the title_id of the chain top a row belongs to (itself, for a top; a title
   with no `seat_domain` is always its own top, #4237): that is what a client keys chain
   membership on, because `comes_with` carries the top's NAME and is
@@ -903,6 +914,10 @@ kingdom | potential
   the house's name (`""` when nothing contests it); `station` rides on every row (#4983).
   `for_definer=True` hides any rung whose own house, or any held house above it, isn't published
   yet — an unclaimed rung stays visible as long as nothing unpublished sits above it.
+  `held` (a `HeldPicks`, #6162) is read on the definer cut only: a row whose title is in
+  `held.title_ids` is left out, and so is not counted in `unclaimed_by_tier`. The staff cut
+  always lists every land. The ladder view passes the viewer's hold set
+  (`holds.held_against(user)`) on the definer cut.
 - **`document_for_house(house, *, viewer, staff) -> HouseDocument`** — the whole Almanach house
   page in one read: `house` (the charter block), `family` (viewer-gated kinship tree, same
   visibility contract as every other kinship read), `household` (retainer Vacancies at the
@@ -967,9 +982,11 @@ and unavailable on the SQLite test tier. The graph also loads the realm's claims
 
 - **State**: `Titular` or `Potential` when the rung's `station` says so, else `Held` when a rung
   has a house, else `Unclaimed`. `is_defined` (has a name) and holding are independent axes — an
-  undefined rung can still be `Held`. The house creator's picker (`claimable_titles`) offers only
-  seated titles below kingdom, never a chain-internal rung; no kingdom or empire is ever claimable
-  in character creation (#4983).
+  undefined rung can still be `Held`. The house creator's picker
+  (`claimable_titles(realm=None, *, held=None)`) offers only seated titles below kingdom, never a
+  chain-internal rung; no kingdom or empire is ever claimable in character creation (#4983).
+  `held` leaves out a land another live application holds (#6162); with `None` it leaves out nothing
+  more. A rung's `Held` state is a house standing there, which is a different thing from a held pick.
 - **Seat / demesne**: every rung's title carries a seat chain down to the barony at its bottom
   (`plant_rung`); "demesne" counts BARONY-tier titles a house holds anywhere in its own Area
   subtree — a barony seated inside a vassal's own county is still the house's own land (Decision
@@ -1025,14 +1042,18 @@ carries the plain, model-free draft shapes a serializer builds):
   takes and stores as `HouseClaimKin`/`HouseClaimLand` rows (`sort_order` on
   the kin rows preserves authoring order; `HouseClaimLand` is one row per
   claimed title, unique on `(claim, title)`).
-- **`claim_grants(title) -> list[Title]`** — everything a claim on `title`
+- **`claim_grants(title, *, withheld=frozenset()) -> list[Title]`**: everything a claim on `title`
   seats the house on: the title's own seat chain (`_require_chain_top`,
   sorted top-first by `TITLE_TIER_RANK` — the chain's own DB order is
   alphabetical by tier name, not rank) plus every houseless barony lying
   directly inside one of the chain's areas that isn't itself a member of
   another chain (a county's own seat barony always stays with its county,
   never double-listed). A duchy claim's grants read duchy, county, barony,
-  then any loose baronies the chain swallows.
+  then any loose baronies the chain swallows. `withheld` is a set of title pks the extras leave
+  out: the baronies another live application picked directly, which stay with it (#6162). The
+  chain itself is never withheld. Callers pass `held.direct_title_ids`: `_validate_kin_and_lands`
+  (written lands), `_seat_claim_lands` (building the house at approval) and
+  `claimed_rows._keep_house_lands`.
 - **`submit_house_claim`'s kin/land gates** (`_validate_kin_and_lands`): at
   most one HEAD row; every land row's `title_id` must be in the claim's own
   `claim_grants`; an undefined title's (`title.name == ""`) land row needs a
@@ -1085,12 +1106,26 @@ carries the plain, model-free draft shapes a serializer builds):
 
 ### Definer mode (#3983 Plan B Task 7)
 
-The CG-facing surface built on top of "Definer claims" above: a definer picks a seat off the
-realm's own feudal ladder, writes the house's charter/kin/lands/estate in the browser, and submits
-once. Nothing server-side exists before that submit — see ADR-0314 (the browser-draft rule): the
-whole journey lives in `localStorage` (`frontend/src/almanach/definer/definerDraft.ts`), and a
-definer who abandons the Lineage stage leaves no `HouseClaim` row behind, only the `CharacterDraft`
-itself.
+The CG-facing surface built on top of "Definer claims" above: a definer picks a land on the
+Pick a Family screen (#6163; see [character_creation.md](character_creation.md), "Pick a
+Family"), writes the house's charter/kin/lands/estate in the browser, and submits
+once. No `HouseClaim` exists before that submit; see ADR-0314 (the browser-draft rule): the
+house itself (charter, kin, lands, estate) lives in `localStorage`
+(`frontend/src/almanach/definer/definerDraft.ts`), and a definer who abandons the Lineage stage
+leaves no `HouseClaim` row behind, only the `CharacterDraft`. The one thing that reaches the server
+earlier is the picked land, which ADR-6162 amends the rule for: it is written to
+`CharacterDraft.claimed_title` at the pick, so the application holds it.
+
+**Held lands (#6162, ADR-6162).** A land another live application holds is not offered
+(`claimable_titles(held=...)`, and the definer cut of the ladder leaves its row out), and a held county
+holds its seat chain and the loose baronies `claim_grants` would give it, except a barony another
+live application picked itself. `submit_house_claim` writes `draft.claimed_title = title` in the
+same transaction as the `HouseClaim`, and `_validate_claim` refuses a second filing when the title
+is in `held_by_others(draft).title_ids`, with "Another application is defining that house."
+(`HOUSE_BEING_DEFINED_MESSAGE`). A denied, withdrawn or idle application's claim therefore no
+longer blocks its land. `HouseClaim.title` has no uniqueness constraint, so a second claim on the
+same title is possible once the first application's hold has ended. The rule for when a hold is
+live is in [character_creation.md](character_creation.md), "Picks are held for their application".
 
 - **Reads, and their permissions** — every definer read sits under `/api/almanach/` or
   `/api/character-creation/`, gated per endpoint (not a blanket staff-only surface — see the API
@@ -1102,7 +1137,8 @@ itself.
   `is_claimable=True, house__isnull=True, holder__isnull=True` title with its `templates_for_title`
   options, minus the two the ladder also hides: a title whose containment liege is unpublished, and
   a title that is only an internal member of its own chain (`_validate_seat_gates` would refuse
-  either on submit, so neither is a real target here).
+  either on submit, so neither is a real target here), and minus a land another live
+  application holds (the viewer's hold set is passed to `claimable_titles`, #6162).
 - **The charter** (`charter_for_realm(realm) -> RealmCharter`, `almanach_reads.py`) — the definer's
   defaults BEFORE any claim exists, read straight off the realm's tier-less fallback
   `HouseTemplate` (or its first by name): `succession_law` (`{name, codex_entry_id}`),

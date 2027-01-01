@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, TypedDict, Union
 from django.db import models
 
 if TYPE_CHECKING:
+    from world.stories.constants import ClimaxScope
     from world.stories.models import (
         Beat,
         BeatCompletion,
@@ -362,6 +363,18 @@ class StakesReadinessReport:
     # Consumer: the GM readiness endpoint #3562 adds. This branch (#3559)
     # deliberately adds only the data - no endpoint surfaces it yet.
     advisories: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ClimaxReport:
+    """Whether a fight decides something in a story (world.stories.services.climax).
+
+    scope: what it decides; None when it counts as an ordinary fight.
+    missing: for its GM, everything that keeps it ordinary. Empty when it decides something.
+    """
+
+    scope: ClimaxScope | None
+    missing: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

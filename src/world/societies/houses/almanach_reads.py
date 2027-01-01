@@ -40,6 +40,10 @@ realm, ordered by the Area's ancestry depth then name.
   name, or the house a carried contested-title claim came from), "" when
   nobody claims it: the contested-title row the plate draws as
   "Brasa · Cinderus · Luxen · claimed · Piropa" (ADR-0313, extended by #4983).
+- ``family_id`` is the holding house's family (null for no house or a house
+  rooted in none). ``land_line``/``land_text`` are the description of the
+  rung's own Area and of the Domain on that Area (a duchy and above have no
+  Domain, so no long text), "" when empty or a "PLACEHOLDER" text (#6163).
 - ``state`` is Titular or Potential for a rung whose ``station`` says so,
   else Held/Unclaimed; ``station`` rides along raw (#4983).
 - ``is_seat_of`` fires only for a BARONY-tier, held, non-top row: it names
@@ -92,6 +96,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 
+from core.text import authored_text_or_blank
 from world.areas.constants import AreaLevel
 from world.areas.models import Area
 from world.game_clock.services import format_ic_month_day
@@ -128,6 +133,7 @@ from world.societies.models import Organization, Vacancy
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from world.character_creation.types import HeldPicks
     from world.realms.models import Realm
 
 
@@ -157,6 +163,9 @@ class LadderRow:
     chain_top_id: int
     claimant_name: str
     station: str
+    family_id: int | None
+    land_line: str
+    land_text: str
 
 
 @dataclass
@@ -323,6 +332,8 @@ class _RealmGraph(_TitleTopology):
     top_tier_house_ids: set[int]
     first_claim_by_title: dict[int, TitleClaim]
     population_by_area: dict[int, int]
+    area_text_by_area: dict[int, str]
+    domain_text_by_area: dict[int, str]
 
     def population_under(self, area_id: int | None) -> int:
         """The people on ``area_id``'s own land plus every Domain beneath it (#5069): a
@@ -411,10 +422,22 @@ def _realm_graph(realm_id: int) -> _RealmGraph | None:
     }
     # The people on every piece of land, once, by formula (#5069): a county's and a
     # barony's own, summed on read for the rungs above them.
-    population_by_area = populations_now(Domain.objects.filter(area__realm_id=realm_id))
+    domains = list(Domain.objects.filter(area__realm_id=realm_id))
+    population_by_area = populations_now(domains)
+    # The land's two texts a player reads (#6163): the rung's Area's description and
+    # its Domain's (a duchy and above have none). One flat Area query; the Domains
+    # are the rows already read for the population.
+    area_text_by_area = dict(
+        Area.objects.filter(realm_id=realm_id)
+        .exclude(description="")
+        .values_list("pk", "description")
+    )
+    domain_text_by_area = {domain.pk: domain.description for domain in domains}
 
     return _RealmGraph(
         population_by_area=population_by_area,
+        area_text_by_area=area_text_by_area,
+        domain_text_by_area=domain_text_by_area,
         titles_by_pk=topology.titles_by_pk,
         parent_title_by_title=topology.parent_title_by_title,
         children_by_parent_title=dict(children_by_parent_title),
@@ -562,7 +585,17 @@ def _row_for(t: Title, graph: _RealmGraph) -> LadderRow:
         chain_top_id=graph.family_top_by_seat.get(t.seat_domain_id, t.pk),
         claimant_name=claimant_label(graph.first_claim_by_title.get(t.pk)),
         station=t.station,
+        family_id=t.house.family_id if t.house_id is not None else None,
+        land_line=_land_text(graph.area_text_by_area, own_area_id),
+        land_text=_land_text(graph.domain_text_by_area, own_area_id),
     )
+
+
+def _land_text(texts: dict[int, str], area_id: int | None) -> str:
+    """The text written on a rung's own Area or Domain, as a player may read it."""
+    if area_id is None:
+        return ""
+    return authored_text_or_blank(texts.get(area_id, ""))
 
 
 def _state_word(t: Title) -> str:
@@ -584,10 +617,15 @@ def claimant_label(claim: TitleClaim | None) -> str:
     return claim.house.name if claim.house_id is not None else ""
 
 
-def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[LadderRow], dict]:
+def _build_rows(
+    realm_id: int, *, for_definer: bool = False, held_title_ids: frozenset[int] = frozenset()
+) -> tuple[list[LadderRow], dict]:
     """The shared graph pass behind both ``ladder_for_realm`` and
     ``document_for_house``: one Title query, one Area query, everything else
-    walked in memory. See the module docstring for the field rules."""
+    walked in memory. See the module docstring for the field rules.
+
+    A land in ``held_title_ids`` is left out, row and count: another live application
+    is defining a house on it (#6162)."""
     graph = _realm_graph(realm_id)
     if graph is None:
         return [], {}
@@ -595,7 +633,7 @@ def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[Ladde
     rows: list[LadderRow] = []
     unclaimed_by_tier: dict[str, int] = defaultdict(int)
     for t in graph.titles_by_pk.values():
-        if for_definer and graph.definer_hidden(t.pk):
+        if t.pk in held_title_ids or (for_definer and graph.definer_hidden(t.pk)):
             continue
         rows.append(_row_for(t, graph))
         hit = _unclaimed_tier_hit(t, graph, top=graph.is_top(t))
@@ -606,11 +644,20 @@ def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[Ladde
     return rows, dict(unclaimed_by_tier)
 
 
-def ladder_for_realm(realm: Realm, *, for_definer: bool = False) -> LadderPayload:
+def ladder_for_realm(
+    realm: Realm, *, for_definer: bool = False, held: HeldPicks | None = None
+) -> LadderPayload:
     """The realm's whole feudal ladder (#3983): every rung, plus per-tier
     unclaimed counts. ``for_definer=True`` hides any rung whose own house,
-    or any held house above it, isn't published yet."""
-    rows, unclaimed_by_tier = _build_rows(realm.pk, for_definer=for_definer)
+    or any held house above it, isn't published yet.
+
+    ``held`` is what other live applications hold against the viewer (#6162). It is
+    read on the definer cut only: there a held land is left out of the rows and the
+    unclaimed counts. The staff cut always lists every land."""
+    held_title_ids = held.title_ids if held is not None and for_definer else frozenset()
+    rows, unclaimed_by_tier = _build_rows(
+        realm.pk, for_definer=for_definer, held_title_ids=held_title_ids
+    )
     return LadderPayload(rows=rows, unclaimed_by_tier=unclaimed_by_tier)
 
 

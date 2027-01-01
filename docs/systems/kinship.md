@@ -190,8 +190,19 @@ centred on one `CharacterSheet`: delegates to `family_tree_for` when the
 sheet's `Kinsperson` node has a family, else walks parents/children/siblings/
 spouses/step-parents directly so a familyless character — Misbegotten,
 tarot-named — still gets an ego-centric kin graph; `FamilyTreePayload.family`
-is `None` in that branch), `open_slots_for` (CG browser; nothing for a
-family with `is_playable=False`, since a seat CG cannot offer is not open).
+is `None` in that branch), `open_slots_for(family, *, held=None)` (CG
+browser; nothing for a family with `is_playable=False`, since a seat CG cannot offer is not
+open), `available_characters_by_family(family_ids, *, held=None)` (#6163: how many new
+characters each family of a list can still seat, the unclaimed appable nodes plus the places
+left in its pools, two flat queries; a family with nothing open is absent) and
+`open_seat_family_ids(family_ids, *, held=None)` (the families whose count is above zero, so the
+yes or no and the count never disagree). `held` is a `HeldPicks` (`character_creation.types`, #6162, ADR-6162): a slot
+in `held.slot_ids` is left out, and a pool is left out once `held.pool_room(pool)` reaches 0,
+because other live applications' picks count against its `count_remaining`. `None` (no viewer:
+admin checks, finalize) leaves out nothing more. The pick rule is in
+[character_creation.md](character_creation.md), "Picks are held for their application".
+`claim_appable_node`'s refusal text is the constant `POSITION_CLAIMED_MESSAGE`, which the
+Lineage stage reads too.
 `_node_dict`/`_edge_dict`/`_union_dict` are the single node/edge/union
 dict-shape definitions both tree builders share — never duplicate them. The
 per-tree batches (`_roster_entries_by_sheet`, `_tree_names`,
@@ -232,12 +243,20 @@ person.
   `derive_relationship(a, b, viewer, record=...)` reads the record for whoever
   it covers and the database for anyone else, and answers the same either way.
   Each family row on the list carries
-  `has_open_seat`, which is what character creation offers a family by). The
+  `has_open_seat`, which is what character creation offers a family by, and since #6163
+  `available_characters` (the count behind it) and `house_description` (the description of
+  the house rooted in the family, "" for none or a "PLACEHOLDER" text; read off the rows
+  `_inherited_by_family` already loads for the whole list). The seats, the
+  `has_open_seat` flag, `has_open_kin_slots` (which calls `open_seat_family_ids`) and each
+  pool's `count_remaining` on the `slots` read leave out what other live applications hold
+  against the viewer (#6162): each reads `holds.held_against(user)`, and `KinSlotPoolSerializer.count_remaining` reads
+  `held.pool_room(pool)` from serializer context, never writing to the pool row. The
   same `FamilyViewSet` is also
   mounted at `GET /api/character-creation/families/` (`character_creation/
   urls.py:38`) for the CG Lineage stage, producing two operation ids for one
   ViewSet. The list serializes from two batched groupings passed through
-  serializer context - `_inherited_by_family` (#3648) and
+  serializer context - `_inherited_by_family` (#3648, which returns the house texts beside
+  the grouping) and
   `houses.services.particles_for_families` (#3654, three flat queries where
   the per-row `resolve_particle` cost about six per housed family); nested
   single-object use of `FamilySerializer` still takes the per-object path.

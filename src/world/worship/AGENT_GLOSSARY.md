@@ -202,8 +202,8 @@
   PROTECT, so deleting a page that a god points at is refused rather than silent.
 - **Being nickname** — an alternate name a being's worshippers use (`BeingNickname`,
   #3776); a being may carry several. No reverent/irreverent field — tone is prose, not
-  data. A reader sees them on the god's Codex page under the label **Theonyms** (#6130);
-  the model and the deity editor keep "nickname". A house's patron is the god
+  data. The god's Codex page and the deity editor both show them under the label
+  **Theonyms** (#6130, #6139); the model and the API keep "nickname". A house's patron is the god
   itself, by its own name (`Organization.patron`, #5110), not one of these. It is
   set once, at founding, from the charter's patron question, whose choices are the
   active gods of one **worship tradition** with a public Codex page, and the god's

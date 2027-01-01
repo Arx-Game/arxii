@@ -1576,6 +1576,7 @@
   - starting_languages -> species.Language [M2M]
   - societies -> societies.Society [M2M]
   - traditions -> magic.Tradition [M2M]
+  - starting_items -> items.ItemTemplate [M2M]
 **Pointed to by:**
   - apartment_site <- apartments.ApartmentSite
   - enemy_offers <- character_creation.BeginningEnemyOffer
@@ -1619,6 +1620,7 @@
   - claimed_kin_slot -> roster.Kinsperson [FK] (nullable)
   - claimed_kin_pool -> roster.KinSlotPool [FK] (nullable)
   - selected_vacancy -> societies.Vacancy [FK] (nullable)
+  - claimed_title -> societies.Title [FK] (nullable)
   - served_house -> societies.Organization [FK] (nullable)
   - second_parent_species -> species.Species [FK] (nullable)
   - second_parent_base_species -> species.Species [FK] (nullable)
@@ -1824,6 +1826,7 @@
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
 - `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
 - `keep_claimed_rows(draft: 'CharacterDraft') -> 'None' - Call before the first write, inside ``discarding_rooms_on_failure``.`
+- `let_go_of_unfiled_land(draft: 'CharacterDraft') -> 'None' - Drop the land picked for a house, unless the house is already filed (#6162).`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
@@ -5544,6 +5547,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -5858,6 +5862,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -6080,6 +6085,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -6226,6 +6232,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -6273,6 +6280,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -9427,7 +9435,7 @@
 ### PlayerFeedback
 **Foreign Keys:**
   - reporter_account -> evennia.AccountDB [FK]
-  - reporter_persona -> scenes.Persona [FK]
+  - reporter_persona -> scenes.Persona [FK] (nullable)
   - location -> evennia.ObjectDB [FK] (nullable)
 
 ### PlayerReport
@@ -11164,6 +11172,7 @@
 - `get_active_scene(location: 'ObjectDB | None') -> 'Scene | None' - The location → active-scene resolver, with in-memory caching (#1370).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
 - `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
+- `keeps_a_log(scene: 'Scene') -> 'bool' - Whether ``scene`` records its lines at all; an ephemeral scene has no entrances.`
 - `persona_discovery_between(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - The existing ``PersonaDiscovery`` row for this (unordered) persona pair + discoverer, if`
 - `persona_for_character(character: 'Character') -> 'Persona' - Return the PC's PRIMARY persona; raise loud on missing sheet/persona.`
 - `persona_names_for_sheets(sheet_ids: 'Iterable[int]') -> 'dict[int, str]' - Batched ``active_persona_for_sheet`` name lookup, ONE round trip (two queries).`
@@ -12275,6 +12284,7 @@
 **Pointed to by:**
   - coronation_ceremonies <- ceremonies.Ceremony
   - coronations <- ceremonies.Coronation
+  - drafts <- character_creation.CharacterDraft
   - pledged_vassals <- societies.Title
   - charter <- societies.CharteredFief
   - chartered_by <- societies.CharteredFief

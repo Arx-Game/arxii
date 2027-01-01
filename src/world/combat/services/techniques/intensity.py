@@ -97,7 +97,7 @@ def is_attack_on_opponent(action: CombatRoundAction) -> bool:
 def intensity_points(participant: CombatParticipant) -> int:
     """What her engagement intensity is worth on one roll, and in a hit's damage or a heal
     (``fight_intensity_level_terms``, #5671): the points per point of intensity times her
-    intensity, never below 0 (``intensity_modifier`` on her COMBAT engagement for this
+    intensity, never below 0 (``intensity`` on her COMBAT engagement for this
     encounter, the one a miss raises, ``combat_engagement_of``).
 
     The rate is the maneuver effect catalog's "Intensity: to hit per point" (its base plus
@@ -109,7 +109,7 @@ def intensity_points(participant: CombatParticipant) -> int:
     from world.mechanics.maneuver_effects import get_maneuver_effect  # noqa: PLC0415
 
     engagement = combat_engagement_of(participant)
-    intensity = engagement.intensity_modifier if engagement is not None else 0
+    intensity = engagement.intensity if engagement is not None else 0
     if intensity <= 0:
         return 0
     key = ManeuverEffectKey.INTENSITY_TO_HIT
@@ -127,7 +127,7 @@ def intensity_to_hit_contribution(
     """What the attacker's engagement intensity adds to an attack roll, or None.
 
     Only an attack aimed at an opponent (``is_attack_on_opponent``) gains it. Each point
-    of ``intensity_modifier`` on her COMBAT engagement for this encounter adds "Intensity: to hit
+    of ``intensity`` on her COMBAT engagement for this encounter adds "Intensity: to hit
     per point". Nothing at 0 or below.
     """
     if not is_attack_on_opponent(action):

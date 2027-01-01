@@ -2499,7 +2499,9 @@ may still pose, say or react. `speaker_queue_services` is the only writer.
 - The queue closes when its scene finishes. Leaving the room or disconnecting removes the entry
   for the face worn at that moment; an entry joined under another face stays.
 - The telnet command is `queue open|close|join|leave|next|skip <name>`, and the web uses
-  `SpeakerQueueViewSet` with `SpeakerQueueBar`. Both run the same actions.
+  `SpeakerQueueViewSet` with `SpeakerQueueBar`. Both run the same actions. The web refuses a
+  character who is not in the queue's room, and `advance` sends `speaker_entry_id`, the entry the
+  page shows as speaking, so a second press for the same speaker is refused.
 
 ## Perception & altered reality (#2997)
 

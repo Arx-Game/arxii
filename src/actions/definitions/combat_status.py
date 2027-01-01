@@ -55,8 +55,7 @@ def _pressure_lines(character: Any) -> list[str]:
     if engagement is None:
         return []
     line = (
-        f"Pressure: intensity {engagement.intensity_modifier:+d}, "
-        f"control {engagement.control_modifier:+d}"
+        f"Pressure: intensity {engagement.intensity:+d}, control {engagement.control_modifier:+d}"
     )
     if engagement.fury_control_surrendered > 0:
         line += f"; Fury: surrendered {engagement.fury_control_surrendered} control"

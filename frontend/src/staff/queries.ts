@@ -74,8 +74,8 @@ export const staffKeys = {
   inbox: (categories?: SubmissionCategory[], page?: number, includeIgnored?: boolean) =>
     [...staffKeys.all, 'inbox', categories, page, includeIgnored ?? false] as const,
   inboxCount: () => [...staffKeys.all, 'inbox-count'] as const,
-  feedback: (status?: string, page?: number) =>
-    [...staffKeys.all, 'feedback', status, page] as const,
+  feedback: (status?: string, page?: number, creationStage?: number) =>
+    [...staffKeys.all, 'feedback', status, page, creationStage] as const,
   feedbackDetail: (id: number) => [...staffKeys.all, 'feedback-detail', id] as const,
   bugReports: (status?: string, page?: number) =>
     [...staffKeys.all, 'bug-reports', status, page] as const,
@@ -206,10 +206,10 @@ export function useOpenSubmissionCount(enabled = true) {
 // Player Feedback Hooks
 // =============================================================================
 
-export function useFeedbackList(status?: SubmissionStatus, page?: number) {
+export function useFeedbackList(status?: SubmissionStatus, page?: number, creationStage?: number) {
   return useQuery<PaginatedResponse<PlayerFeedback>>({
-    queryKey: staffKeys.feedback(status, page),
-    queryFn: () => getFeedbackList(status, page),
+    queryKey: staffKeys.feedback(status, page, creationStage),
+    queryFn: () => getFeedbackList(status, page, creationStage),
   });
 }
 

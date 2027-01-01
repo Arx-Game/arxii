@@ -153,10 +153,14 @@ const SCENE = {
   scene_clock: null,
 };
 
-async function openTheFightAsItsGm(page: Page, state: { open: boolean; presses: number }) {
+async function openTheFightAsItsGm(
+  page: Page,
+  state: { open: boolean; presses: number },
+  changes: object = {}
+) {
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
   await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
-    route.fulfill({ json: fight(state.open) })
+    route.fulfill({ json: { ...fight(state.open), ...changes } })
   );
   await page.route(`**/api/combat/${ENCOUNTER_ID}/begin_round/`, async (route) => {
     expect(route.request().method()).toBe('POST');
@@ -230,3 +234,90 @@ for (const [name, size] of [
     await page.screenshot({ path: testInfo.outputPath(`round-two-open-${name}.png`) });
   });
 }
+
+for (const [name, gm_climax] of [
+  [
+    'ordinary',
+    'This counts as an ordinary fight. ' +
+      'Beat #12 ("Search the crypt") is still open in this episode. ' +
+      'The stake "The well runs dry" has no loss written.',
+  ],
+  ['deciding', 'This fight decides the story.'],
+] as const) {
+  // Issue #6145: before the fight starts, its GM reads whether it counts as deciding and
+  // what is missing. The server's own answer is in test_audere_peak_journeys.py.
+  test(`a GM reads what a fight decides before round one, ${name}`, async ({ page }, testInfo) => {
+    await openTheFightAsItsGm(page, { open: false, presses: 0 }, { round_number: 0, gm_climax });
+    await page
+      .getByRole('navigation', { name: 'Sidebar modes' })
+      .getByRole('button', { name: 'Combat', exact: true })
+      .click();
+    await page.getByTestId('rail-tab-gm').click();
+
+    const note = page.getByTestId('gm-encounter-controls').getByTestId('gm-climax');
+    await expect(note).toHaveText(gm_climax);
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`before-round-one-${name}.png`) });
+  });
+}
+
+// Issue #6175: the GM reads which escalation curve the game suggests, picks another for a
+// fight that matters more, and takes the suggestion back.
+test('a GM reads the suggested escalation and picks another', async ({ page }, testInfo) => {
+  const curves = ['Duel', 'Chapter Climax', 'Story Climax'];
+  // The longest name the default rows can suggest.
+  const suggested = { escalation_curve: null, escalation_curve_name: 'Chapter Climax' };
+  const state = { open: false, presses: 0 };
+  // Before round one, the server sends what the fight decides until its GM picks a curve.
+  const decides = 'This fight decides the chapter.';
+  const changes = { round_number: 0, gm_climax: decides, ...suggested };
+  await openTheFightAsItsGm(page, state, changes);
+  await page.route('**/api/combat/escalation-curves/**', (route) =>
+    route.fulfill({
+      json: { ...EMPTY, count: 3, results: curves.map((name, i) => ({ id: i + 1, name })) },
+    })
+  );
+  await page.route(`**/api/combat/${ENCOUNTER_ID}/settings/`, async (route) => {
+    const picked = route.request().postDataJSON().escalation_curve;
+    Object.assign(
+      changes,
+      picked === null
+        ? { ...suggested, gm_climax: decides }
+        : {
+            escalation_curve: picked,
+            escalation_curve_name: curves[picked - 1],
+            gm_climax: null,
+          }
+    );
+    await route.fulfill({ json: { ...fight(false), ...changes } });
+  });
+  await page
+    .getByRole('navigation', { name: 'Sidebar modes' })
+    .getByRole('button', { name: 'Combat', exact: true })
+    .click();
+  await page.getByTestId('rail-tab-gm').click();
+
+  const select = page.getByTestId('encounter-curve-select');
+  await expect(select).toHaveText('Suggested: Chapter Climax');
+  await expect(page.getByTestId('gm-climax')).toHaveText(decides);
+  await page.screenshot({ path: testInfo.outputPath('escalation-suggested.png') });
+  const words = await select
+    .locator('span')
+    .first()
+    .evaluate((span) => [span.getBoundingClientRect().height, span.scrollWidth, span.clientWidth]);
+  expect(words[0]).toBeLessThan(24);
+  expect(words[1]).toBeLessThanOrEqual(words[2]);
+
+  await select.click();
+  await expect(page.getByRole('option')).toHaveText(['Suggested', ...curves]);
+  await page.screenshot({ path: testInfo.outputPath('escalation-list.png') });
+  await page.getByRole('option', { name: 'Story Climax' }).click();
+  await expect(select).toHaveText('Story Climax');
+  await expect(page.getByTestId('gm-climax')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('escalation-picked.png') });
+
+  await select.click();
+  await page.getByRole('option', { name: 'Suggested' }).click();
+  await expect(select).toHaveText('Suggested: Chapter Climax');
+});

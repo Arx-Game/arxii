@@ -32,3 +32,5 @@ choices (no per-family list, no capacity). Aspects on `Family` (two homes for on
 fact; contradicts ADR-0268). Generalizing holdings now (#3618 owns it). Names
 Position, Appointment, Seat, Station, Role, Standing, Regard (each already means
 something else here).
+
+**Amended by ADR-6162 (#6162, 2026-12-31):** openness is no longer enforced only at finalize. While the application is written, `holds.lost_pick_errors` reports a Vacancy, slot, pool place or land that another live application holds or that is plainly gone, and `reachable_vacancies(draft, require_open=True)` leaves held openings out. `require_open=False` and `take_vacancy`'s `VacancyExhaustedError` stay as the last guard at approval.

@@ -39,19 +39,13 @@ class SeedDramaticSurgeContentTests(TestCase):
         self.assertGreater(curve.hated_foe_spike_intensity_amount, 0)
         self.assertTrue(curve.surge_narration)
 
-    def test_seeds_all_five_stakes_rows_with_default_curve_from_regional_up(self):
+    def test_seeds_all_five_stakes_rows_with_default_curve(self):
         seed_dramatic_surge_content()
 
         rows = {row.stakes_level: row for row in StakesEscalationModifier.objects.all()}
         self.assertEqual(set(rows), {sl.value for sl in StakesLevel})
-        self.assertIsNone(rows[StakesLevel.LOCAL].default_curve)
-        for level in (
-            StakesLevel.REGIONAL,
-            StakesLevel.NATIONAL,
-            StakesLevel.CONTINENTAL,
-            StakesLevel.WORLD,
-        ):
-            self.assertIsNotNone(rows[level].default_curve)
+        for row in rows.values():
+            self.assertIsNotNone(row.default_curve)
 
     def test_idempotent(self):
         seed_relationship_scale_content()

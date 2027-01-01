@@ -226,12 +226,12 @@ The reserved combat primitive for a multi-round contest against one NPC (the "be
 _Avoid_: contest, struggle, beam struggle, push (colloquial in code for Clash's tug-of-war progress — see `clash.py` — but ambiguous with Strain and Knockback; prefer "clash"); backfire / rejection / dissonance for unrelated opposing-resonance effects
 
 **Fight intensity**:
-What a fight as a whole has reached (`fight_intensity`, ADR-6136): each fight-wide Dramatic Surge counted once, plus what the fight decides in its story (`climax_of`) and what that story has already risked. An Audere needs it at `AudereThreshold.minimum_fight_intensity`. Fury and rolled surges never raise it.
+The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. How much it climbs is its **Escalation curve**. Rounds, knockouts and boss moments stop at that curve's **ceiling**. A big moment (`BIG_KINDS`: a blow that could kill, bleeding out, a GM's beat) goes past the ceiling and raises it (ADR-6186). One character's dying counts once, for the bigger moment, and a fight has one GM's beat. In a non-lethal story it stops one short of `AudereThreshold.minimum_fight_intensity`, which an Audere needs. Fury and rolled surges never raise it.
 _Avoid_: escalation level (rounds counted on one character), encounter risk
 
 **Dramatic Surge**:
-A discontinuous, one-shot jump to `CharacterEngagement.intensity_modifier` at a dramatic combat beat: an ally entering mortal peril or falling, a companion falling (its ALLY `CombatOpponent` defeated, #3575), a hated NPC foe entering the fight, a high-stakes encounter igniting, or (#3387) a SENIOR GM manually spotlighting a beat the automatic detectors miss (`SurgeTriggerKind.GM_MANUAL`, via `GMTriggerDramaticBeatAction`), written through the single shared `apply_dramatic_surge` primitive and deduped per (encounter, participant, trigger kind, subject) via `DramaticSurgeRecord`: once per encounter for the fixed-amount kinds, but once per round per subject for the four rolled kinds (`DramaticSurgeRecord.repeat_round` is set, ADR-4737; see **Rolled surge**). A manual trigger's `reason` is staff-facing provenance on the record, never broadcast. Narrated generically in the combat log; never names the bond, label, subject, or (for a manual trigger) the GM's stated reason.
-A beat that belongs to the whole fight (`FIGHT_WIDE_KINDS`) lifts every active fighter (`lift_the_fight`, ADR-6136); a rolled surge lifts only its own character.
+A discontinuous, one-shot jump in intensity at a dramatic combat beat: an ally entering mortal peril or falling, a companion falling (its ALLY `CombatOpponent` defeated, #3575), a hated NPC foe entering the fight, a high-stakes encounter igniting, or (#3387) a SENIOR GM manually spotlighting a beat the automatic detectors miss (`SurgeTriggerKind.GM_MANUAL`, via `GMTriggerDramaticBeatAction`), written through the single shared `apply_dramatic_surge` primitive and deduped per (encounter, participant, trigger kind, subject) via `DramaticSurgeRecord`: once per encounter for the fixed-amount kinds, but once per round per subject for the four rolled kinds (`DramaticSurgeRecord.repeat_round` is set, ADR-4737; see **Rolled surge**). A manual trigger's `reason` is staff-facing provenance on the record, never broadcast. Narrated generically in the combat log; never names the bond, label, subject, or (for a manual trigger) the GM's stated reason.
+A beat that belongs to the whole fight (`FIGHT_WIDE_KINDS`) raises the fight's intensity (`lift_the_fight`, ADR-6136); a rolled surge lifts only its own character.
 _Avoid_: clash (reserved, see above), spike (ambiguous with the pre-existing #872 grief "spike" internals — "surge" is the player-facing term), burst, power-up
 
 **Rolled surge** (#4737, ADR-4737):
@@ -262,10 +262,16 @@ _Avoid_: taunt difficulty, taunt damage
 `DramaticSurgeRecord.cause`: the line the surged player, GMs and staff read for a rolled surge, written when it happened ("Mira taunts Tomas.", "Mira rallies Tomas.", the opponent's authored taunt line as the room is told it, or "Tomas, bonded to Mira, loses 60% of their health."). Third person with persona names, never the character sheet label, because GMs and staff read the same line for someone else's beat. Every other viewer reads only the generic curve line, so the cause never names a bond, a foe or a roll to them.
 _Avoid_: reason (that is the staff-stated provenance of a GM_MANUAL surge), provenance
 
+**Escalation curve**:
+How intense one kind of fight gets (`EscalationCurve`, ADR-6175): its climb each round, what each dramatic moment adds, and its ceiling. `CombatEncounter.curve` is the GM's pick, or the **suggested curve** for what the fight is.
+_Avoid_: intensity setting (in code), difficulty
+
 **Escalation intensity**:
-`CharacterEngagement.intensity_modifier`. The one lever the escalation tick, every
-`SurgeTriggerKind` beat, and `AudereThreshold.intensity_bonus` write. Drives anima cost,
-Soulfray and the Audere gates.
+`CharacterEngagement.intensity`, the sum of two numbers. `CombatEncounter.intensity` is the
+fight's, shared by everyone in it: the escalation tick and the surges in `FIGHT_WIDE_KINDS`
+raise it through `raise_intensity`. `CharacterEngagement.intensity_modifier` is the fighter's
+own: Fury, digging deep, every other surge and `AudereThreshold.intensity_bonus`. The sum
+drives anima cost, Soulfray and Audere's personal gate; the fight's number alone is its other.
 _Avoid_: intensity bonus
 
 **Vulnerability power bonus**:

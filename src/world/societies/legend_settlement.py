@@ -37,7 +37,7 @@ adapts its own world into a claim.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 from typing import TYPE_CHECKING
 
@@ -188,6 +188,8 @@ class LegendClaim:
     description: str = ""
     scene: Scene | None = None
     story: Story | None = None
+    #: Whether the deed was done in a non-lethal story, which pays none. None when nothing says.
+    is_non_lethal: bool | None = None
     concealed: bool = False
     interaction: object | None = None
     crime_kinds: Sequence | None = None
@@ -320,6 +322,27 @@ def _stations_and_values(
     return stations, values
 
 
+def _without_non_lethal_deeds(claim: LegendClaim) -> LegendClaim:
+    """The claim without anyone who earned it in a non-lethal story (#6146).
+
+    The place the deed was done decides, or the claim's story. A claim with neither (a fight
+    of a mission, a crossing) goes by the story each earner is playing.
+    """
+    from world.stories.services.lethality import is_in_non_lethal_story  # noqa: PLC0415
+
+    non_lethal = claim.is_non_lethal
+    if non_lethal is None and claim.story is not None:
+        non_lethal = claim.story.is_non_lethal
+    if non_lethal is not None:
+        return replace(claim, participants=()) if non_lethal else claim
+    return replace(
+        claim,
+        participants=[
+            p for p in claim.participants if not is_in_non_lethal_story(p.persona.character_sheet)
+        ],
+    )
+
+
 def settle_legend_for(claim: LegendClaim) -> SettlementReport:
     """Price and mint the Legend a claim earned. The only mint seam.
 
@@ -331,6 +354,9 @@ def settle_legend_for(claim: LegendClaim) -> SettlementReport:
     if claim.stage is None and claim.foe is None:
         msg = "a LegendClaim needs a stage or a notable foe"
         raise ValueError(msg)
+    claim = _without_non_lethal_deeds(claim)
+    if not claim.participants:
+        return SettlementReport(minted=False, reason="a non-lethal story pays no Legend")
 
     sizes = LegendSizes()
     target_level = max((unit.target_level for unit in claim.units), default=0)

@@ -74,7 +74,11 @@ async function answerApi(page: Page, isStaff: boolean) {
   await page.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === `/api/character-creation/drafts/${DRAFT_ID}/`) {
-      Object.assign(draft, route.request().postDataJSON() ?? {});
+      const body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+      Object.assign(draft, body);
+      // The server answers a saved land as the draft's ``claimed_title`` (#6162).
+      if ('claimed_title_id' in body)
+        Object.assign(draft, { claimed_title: body.claimed_title_id });
       await route.fulfill({ json: draft });
     } else if (pathname in answers) {
       await route.fulfill({ json: answers[pathname] });

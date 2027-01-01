@@ -3,16 +3,24 @@ import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { CHAPTERS } from '@/character-creation/folio';
+import { STAGE_LABELS, type Stage } from '@/character-creation/types';
 import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listControls';
 import { useFeedbackList } from '@/staff/queries';
 import type { SubmissionStatus } from '@/staff/types';
-import { STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { feedbackSender, STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
 import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+
+const STEP_OPTIONS: { label: string; value: Stage | undefined }[] = [
+  { label: 'Any step', value: undefined },
+  ...CHAPTERS.map(({ stage }) => ({ label: STAGE_LABELS[stage], value: stage })),
+];
 
 export function StaffFeedbackPage() {
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus | undefined>(undefined);
+  const [step, setStep] = useState<Stage | undefined>(undefined);
   const [page, setPage] = useState(1);
-  const { data, isLoading } = useFeedbackList(statusFilter, page);
+  const { data, isLoading } = useFeedbackList(statusFilter, page, step);
   const items = data?.results;
 
   const renderItems = () => {
@@ -36,7 +44,9 @@ export function StaffFeedbackPage() {
                         : item.description}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {item.reporter_persona_name} ({item.reporter_account_username}) &middot;{' '}
+                      {feedbackSender(item)}
+                      {item.creation_stage &&
+                        ` · ${STAGE_LABELS[item.creation_stage]}`} &middot;{' '}
                       {new Date(item.created_at).toLocaleDateString()}
                     </p>
                   </div>
@@ -66,6 +76,15 @@ export function StaffFeedbackPage() {
         value={statusFilter}
         onChange={(value) => {
           setStatusFilter(value);
+          setPage(1);
+        }}
+      />
+
+      <StatusFilterBar
+        options={STEP_OPTIONS}
+        value={step}
+        onChange={(value) => {
+          setStep(value);
           setPage(1);
         }}
       />

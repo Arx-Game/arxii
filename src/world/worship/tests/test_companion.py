@@ -55,6 +55,11 @@ class BeingCompanionTests(TestCase):
             resonance=ResonanceFactory(name="Ferox"),
             tier=BeingResonanceTier.ASSOCIATED,
         )
+        BeingResonanceFactory(
+            being=cls.being,
+            resonance=ResonanceFactory(name="Tremora"),
+            tier=BeingResonanceTier.ASSOCIATED,
+        )
         BeingFacetFactory(being=cls.being, facet=FacetFactory(name="Scythe"))
         feud = BeingRelationship(
             being_a=cls.being, being_b=cls.calyx, valence=BeingRelationshipValence.FEUD
@@ -90,8 +95,8 @@ class BeingCompanionTests(TestCase):
                 "Feast Days",
                 "Tarot Cards",
                 "Favored Resonance",
-                "Associated Resonance",
-                "Facets",
+                "Associated Resonances",
+                "Facet",
             ],
         )
         self.assertEqual(rail["Domains"], ["Carnage, Hunters"])
@@ -102,8 +107,8 @@ class BeingCompanionTests(TestCase):
         )
         self.assertEqual(rail["Tarot Cards"], ["Death", "The Tower reversed"])
         self.assertEqual(rail["Favored Resonance"], ["Saevus"])
-        self.assertEqual(rail["Associated Resonance"], ["Ferox"])
-        self.assertEqual(rail["Facets"], ["Scythe"])
+        self.assertEqual(rail["Associated Resonances"], ["Ferox", "Tremora"])
+        self.assertEqual(rail["Facet"], ["Scythe"])
         feast_items = next(g for g in companion["rail"] if g["label"] == "Feast Days")["items"]
         self.assertIsNone(feast_items[0]["anchor"])
         self.assertEqual(feast_items[1]["anchor"], "feast-10-18")
@@ -154,14 +159,14 @@ class BeingCompanionTests(TestCase):
         from world.societies.houses.almanach import publish_house
 
         before = self._retrieve(self.entry)
-        self.assertNotIn("Sworn Houses", [g["label"] for g in before["rail"]])
+        self.assertNotIn("Sworn House", [g["label"] for g in before["rail"]])
 
         piropa = publish_house(OrganizationFactory(name="House Piropa", patron=self.being))
         OrganizationFactory(name="House Unpublished", patron=self.being)
         publish_house(OrganizationFactory(name="House Elsewhere", patron=self.calyx))
 
         companion = self._retrieve(self.entry)
-        sworn = next(g for g in companion["rail"] if g["label"] == "Sworn Houses")
+        sworn = next(g for g in companion["rail"] if g["label"] == "Sworn House")
         self.assertEqual(
             sworn["items"],
             [
@@ -174,7 +179,44 @@ class BeingCompanionTests(TestCase):
             ],
         )
         # The group comes last on the rail, after the relationships.
-        self.assertEqual(companion["rail"][-1]["label"], "Sworn Houses")
+        self.assertEqual(companion["rail"][-1]["label"], "Sworn House")
+
+    def test_a_label_is_singular_for_one_item_and_plural_for_several(self):
+        """#6139: this god has the other count of each group the first god has."""
+        from world.societies.factories import OrganizationFactory
+        from world.societies.houses.almanach import publish_house
+
+        entry = CodexEntryFactory(name="The Sentinel", is_public=True)
+        being = WorshippedBeingFactory(name="The Sentinel", domains="", codex_entry=entry)
+        BeingNicknameFactory(being=being, name="The Brave")
+        BeingTarotCard.objects.create(being=being, card=self.death)
+        for name in ("Fortis", "Firma"):
+            BeingResonanceFactory(
+                being=being,
+                resonance=ResonanceFactory(name=name),
+                tier=BeingResonanceTier.FAVORED,
+            )
+        BeingResonanceFactory(
+            being=being,
+            resonance=ResonanceFactory(name="Fidelis"),
+            tier=BeingResonanceTier.ASSOCIATED,
+        )
+        for name in ("Shield", "Sword"):
+            BeingFacetFactory(being=being, facet=FacetFactory(name=name))
+        for name in ("House Vigil", "House Watch"):
+            publish_house(OrganizationFactory(name=name, patron=being))
+
+        self.assertEqual(
+            [group["label"] for group in self._retrieve(entry)["rail"]],
+            [
+                "Theonym",
+                "Tarot Card",
+                "Favored Resonances",
+                "Associated Resonance",
+                "Facets",
+                "Sworn Houses",
+            ],
+        )
 
     def test_the_other_god_tells_its_own_side(self):
         companion = self._retrieve(self.calyx_entry, self.staff)

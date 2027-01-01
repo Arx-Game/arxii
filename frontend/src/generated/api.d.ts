@@ -1824,11 +1824,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /**
-     * @description ViewSet for Beat — includes all Phase 2 predicate config fields.
-     *
-     *     Access delegated to episode story ownership (same as EpisodeViewSet).
-     */
+    /** @description Preload which beats of the page still lack their outcomes (#6146). */
     get: operations['beats_list'];
     put?: never;
     /**
@@ -26209,7 +26205,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Open a speaker queue in the caller's room. */
+    /** @description Open a speaker queue in the room the page shows. */
     post: operations['speaker_queues_open_create'];
     delete?: never;
     options?: never;
@@ -26964,6 +26960,23 @@ export interface paths {
      *     Returns 201 with the created NarrativeMessage.
      */
     post: operations['stories_send_ooc_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/stories/{id}/set-non-lethal/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description POST /api/stories/{id}/set-non-lethal/: the GM says whether this story can kill. */
+    post: operations['stories_set_non_lethal_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -31211,6 +31224,12 @@ export interface components {
       readonly scenario: {
         [key: string]: unknown;
       } | null;
+      /**
+       * @description ``beats_without_outcomes`` for the story's GMs; always false for everybody else.
+       *
+       *     ``BeatViewSet.list`` preloads the page's answers under ``context["unwritten_beats"]``.
+       */
+      readonly outcomes_unwritten: boolean;
       opponent_lines?: components['schemas']['BeatOpponentLine'][];
       staged_templates?: components['schemas']['BeatStagedTemplate'][];
       staged_battle?: components['schemas']['BeatStagedBattle'] | null;
@@ -33266,6 +33285,7 @@ export interface components {
       readonly claimed_kin_slot: number;
       readonly claimed_kin_pool: number;
       readonly selected_vacancy: number;
+      readonly claimed_title: number;
       readonly served_house: number;
       defer_parents?: boolean;
       readonly second_parent_species: number;
@@ -33405,6 +33425,7 @@ export interface components {
       claimed_kin_slot_id?: number | null;
       claimed_kin_pool_id?: number | null;
       selected_vacancy_id?: number | null;
+      claimed_title_id?: number | null;
       served_house_id?: number | null;
       defer_parents?: boolean;
       second_parent_species_id?: number | null;
@@ -35044,6 +35065,20 @@ export interface components {
      */
     CreationProvenanceEnum: 'staff' | 'gm_table' | 'player';
     /**
+     * @description * `1` - Origin
+     *     * `2` - Heritage
+     *     * `3` - Lineage
+     *     * `5` - Path
+     *     * `6` - Gift
+     *     * `7` - Attributes & Skills
+     *     * `8` - Appearance
+     *     * `9` - Identity
+     *     * `10` - Final Touches
+     *     * `11` - Review
+     * @enum {integer}
+     */
+    CreationStageEnum: 1 | 2 | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+    /**
      * @description Read-only bestiary catalog listing for the GM spawn-from-template picker (#3424).
      *
      *     Deliberately thin — no phase/break-bar internals (leak table in the #3424
@@ -36369,7 +36404,7 @@ export interface components {
       risk_level?: components['schemas']['RiskLevelEnum'];
       pace_mode?: components['schemas']['PaceModeEnum'];
       pace_timer_minutes?: number;
-      /** @description Set the escalation curve; null clears it (#3552). */
+      /** @description Pick the escalation curve; null takes the suggested one (#3552). */
       escalation_curve?: number | null;
       scene: number;
       encounter_type?: components['schemas']['EncounterTypeEnum'];
@@ -36442,6 +36477,7 @@ export interface components {
        */
       readonly resolution_order: number[];
       escalation_curve?: number | null;
+      /** @description The fight's curve, for its GMs and staff: the name can say what the fight decides. */
       readonly escalation_curve_name: string | null;
       readonly escalation_start_round: number | null;
       readonly escalation_tick_narration: string | null;
@@ -36458,6 +36494,14 @@ export interface components {
       readonly protection_commitments: components['schemas']['ProtectionCommitment'][];
       readonly standoff: components['schemas']['StandoffView'] | null;
       readonly gm_standoff: components['schemas']['GMStandoffView'] | null;
+      /**
+       * @description Before round one, for the scene's GMs and staff: whether this fight decides anything.
+       *
+       *     It explains the suggested curve, so a fight whose GM picked one has no line.
+       *     It names other beats and stakes of the story, so a scene GM who does not lead it gets
+       *     None.
+       */
+      readonly gm_climax: string | null;
       readonly standoff_summary: components['schemas']['StandoffSummary'] | null;
       readonly is_lethal: boolean;
       readonly duel_winner: components['schemas']['DuelWinner'] | null;
@@ -37285,6 +37329,10 @@ export interface components {
       readonly standing: number | null;
       /** @description Whether a new character can still be seated here: an unclaimed open seat or a pool with openings left (#5130). */
       readonly has_open_seat: boolean;
+      /** @description How many new characters can still be seated here: unclaimed open seats plus the places left in its pools, less what other applications hold (#6163). */
+      readonly available_characters: number;
+      /** @description The long description of the house rooted in this family; '' when there is no house, no text, or a placeholder (#6163). */
+      readonly house_description: string;
     };
     /** @description Mirrors ``almanach_pages.FamilyDocument``. */
     FamilyDocument: {
@@ -40622,7 +40670,6 @@ export interface components {
       readonly family: number;
       /** @description Player-facing pool blurb, e.g. "children of the current nobles". */
       readonly description: string;
-      /** @description Slots left in this pool; claiming decrements. */
       readonly count_remaining: number;
       readonly age_min: number | null;
       readonly age_max: number | null;
@@ -40824,6 +40871,12 @@ export interface components {
       comes_with: string;
       chain_top_id: number;
       claimant_name: string;
+      /** @description The holding house's family, null for none (#6163). */
+      family_id: number | null;
+      /** @description The land's short line (its area's description); '' for none (#6163). */
+      land_line: string;
+      /** @description The land's long text (its domain's description); '' for none (#6163). */
+      land_text: string;
     };
     LandShape: {
       readonly id: number;
@@ -48602,7 +48655,7 @@ export interface components {
       readonly thumbnail_media_url: string | null;
       /** @description Escalation pressure on this combatant — public dramatic state. */
       readonly escalation_level: number | null;
-      /** @description Process-derived intensity bonus from her engagement, whatever its type. */
+      /** @description Her own process-derived intensity and the fight's, whatever her engagement's type. */
       readonly intensity_modifier: number | null;
       /** @description Process-derived control bonus from her engagement, whatever its type. */
       readonly control_modifier: number | null;
@@ -48893,6 +48946,7 @@ export interface components {
       claimed_kin_slot_id?: number | null;
       claimed_kin_pool_id?: number | null;
       selected_vacancy_id?: number | null;
+      claimed_title_id?: number | null;
       served_house_id?: number | null;
       defer_parents?: boolean;
       second_parent_species_id?: number | null;
@@ -49743,8 +49797,8 @@ export interface components {
     };
     /** @description Read serializer for staff review. */
     PatchedPlayerFeedbackDetailRequest: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona?: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description?: string;
       /** @description Room the submitter was in at the time, if any. */
@@ -50057,6 +50111,8 @@ export interface components {
       subject_label?: string;
       /** @description Player-facing line shown at opt-in: what is wagered, how badly. */
       player_summary?: string;
+      win_summary?: string;
+      loss_summary?: string;
     };
     /**
      * @description Full serializer for StakeResolution (#1770 pillar 1).
@@ -51559,30 +51615,62 @@ export interface components {
     /**
      * @description Write serializer - player creates feedback.
      *
-     *     Frontend supplies ``reporter_persona``; the serializer validates
-     *     that the requesting account currently plays that persona.
+     *     A supplied ``reporter_persona`` must be one the requesting account
+     *     currently plays. A player with no character sends none (#6180).
      *     ``location`` is auto-populated server-side and is not accepted as
      *     input.
      */
     PlayerFeedbackCreate: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description: string;
+      /**
+       * @description The character creation step it was written on, if any.
+       *
+       *     * `1` - Origin
+       *     * `2` - Heritage
+       *     * `3` - Lineage
+       *     * `5` - Path
+       *     * `6` - Gift
+       *     * `7` - Attributes & Skills
+       *     * `8` - Appearance
+       *     * `9` - Identity
+       *     * `10` - Final Touches
+       *     * `11` - Review
+       */
+      creation_stage?:
+        (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /**
      * @description Write serializer - player creates feedback.
      *
-     *     Frontend supplies ``reporter_persona``; the serializer validates
-     *     that the requesting account currently plays that persona.
+     *     A supplied ``reporter_persona`` must be one the requesting account
+     *     currently plays. A player with no character sends none (#6180).
      *     ``location`` is auto-populated server-side and is not accepted as
      *     input.
      */
     PlayerFeedbackCreateRequest: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description: string;
+      /**
+       * @description The character creation step it was written on, if any.
+       *
+       *     * `1` - Origin
+       *     * `2` - Heritage
+       *     * `3` - Lineage
+       *     * `5` - Path
+       *     * `6` - Gift
+       *     * `7` - Attributes & Skills
+       *     * `8` - Appearance
+       *     * `9` - Identity
+       *     * `10` - Final Touches
+       *     * `11` - Review
+       */
+      creation_stage?:
+        (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /** @description Read serializer for staff review. */
     PlayerFeedbackDetail: {
@@ -51590,11 +51678,27 @@ export interface components {
       /** @description The account that submitted this. */
       readonly reporter_account: number;
       readonly reporter_account_username: string;
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
-      readonly reporter_persona_name: string;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
+      readonly reporter_persona_name: string | null;
       /** @description Freeform feedback text from the player. */
       description: string;
+      /**
+       * @description The character creation step it was written on, if any.
+       *
+       *     * `1` - Origin
+       *     * `2` - Heritage
+       *     * `3` - Lineage
+       *     * `5` - Path
+       *     * `6` - Gift
+       *     * `7` - Attributes & Skills
+       *     * `8` - Appearance
+       *     * `9` - Identity
+       *     * `10` - Final Touches
+       *     * `11` - Review
+       */
+      readonly creation_stage:
+        (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
       /** @description Room the submitter was in at the time, if any. */
       location?: number | null;
       /** Format: date-time */
@@ -51603,8 +51707,8 @@ export interface components {
     };
     /** @description Read serializer for staff review. */
     PlayerFeedbackDetailRequest: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description: string;
       /** @description Room the submitter was in at the time, if any. */
@@ -55921,6 +56025,8 @@ export interface components {
       subject_label?: string;
       /** @description Player-facing line shown at opt-in: what is wagered, how badly. */
       player_summary: string;
+      win_summary?: string;
+      loss_summary?: string;
     };
     /**
      * @description Full serializer for StakeResolution (#1770 pillar 1).
@@ -56679,6 +56785,11 @@ export interface components {
        *     * `world` - World
        */
       scope?: components['schemas']['ImpactTierEnum'];
+      /**
+       * Non-lethal
+       * @description The GM's choice that nobody can die in this story (#6146). It pays no Legend and its stakes stay at Personal scope, but characters can still lose things. While this is off, death is possible.
+       */
+      readonly is_non_lethal: boolean;
       readonly owners: string[];
       readonly active_gms: components['schemas']['GMProfile'][];
       /** @description The character this sheet belongs to */
@@ -56863,6 +56974,10 @@ export interface components {
       readonly created_at: string;
       /** Format: date-time */
       readonly updated_at: string;
+    };
+    /** @description Input for POST /api/stories/{id}/set-non-lethal/ (#6146). */
+    StoryNonLethalRequest: {
+      is_non_lethal: boolean;
     };
     /**
      * @description List + create serializer for StoryNote (append-only, GM/staff/owner only).
@@ -89301,6 +89416,21 @@ export interface operations {
       query?: {
         created_after?: string;
         created_before?: string;
+        /**
+         * @description The character creation step it was written on, if any.
+         *
+         *     * `1` - Origin
+         *     * `2` - Heritage
+         *     * `3` - Lineage
+         *     * `5` - Path
+         *     * `6` - Gift
+         *     * `7` - Attributes & Skills
+         *     * `8` - Appearance
+         *     * `9` - Identity
+         *     * `10` - Final Touches
+         *     * `11` - Review
+         */
+        creation_stage?: 1 | 10 | 11 | 2 | 3 | 5 | 6 | 7 | 8 | 9 | null;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
@@ -96742,6 +96872,32 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['StoryDetailRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StoryDetail'];
+        };
+      };
+    };
+  };
+  stories_set_non_lethal_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this story. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StoryNonLethalRequest'];
       };
     };
     responses: {

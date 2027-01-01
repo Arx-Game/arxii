@@ -3741,16 +3741,10 @@ def _probe_surrounded_condition_bundle() -> ProbeResult:
 def _probe_escalation_curves() -> ProbeResult:
     """Every `StakesLevel` has a `StakesEscalationModifier` row with a `default_curve`.
 
-    Consumer: `world/combat/escalation.py` (`assign_default_escalation_curve`,
-    `_stakes_intensity_step_bonus`). Both already fall back gracefully (no curve
-    assigned, a zero intensity bonus) for a stakes level with no row or no
-    `default_curve` - a high-stakes fight just needs a GM to set its curve by
-    hand instead of escalating on its own. REQUIRED, not TUNING, though:
-    `assign_default_escalation_curve` is a code path a player hits on every
-    encounter creation, and a single uncovered stakes level (e.g. WORLD) is a
-    real per-level gap, not a config the whole game runs fine without - partial
-    coverage must report missing, not present, so this checks ALL levels, not
-    "at least one."
+    Consumer: `world/combat/escalation.py` (`suggested_curve`, `_stakes_intensity_step_bonus`).
+    The `default_curve` is what a fight climbs by when no GM picked a curve and none is
+    suggested for its kind (`EscalationCurve.suggested_for`, which may stay empty). Without
+    one the fight never climbs, so this checks ALL levels, not "at least one."
     """
     from world.combat.constants import StakesLevel  # noqa: PLC0415
     from world.combat.models import StakesEscalationModifier  # noqa: PLC0415
@@ -5731,15 +5725,10 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="stakes-escalation-curves",
             label="Stakes escalation curves",
             tier=DependencyTier.REQUIRED,
-            consumer=(
-                "world/combat/escalation.py (assign_default_escalation_curve, "
-                "_stakes_intensity_step_bonus)"
-            ),
+            consumer=("world/combat/escalation.py (suggested_curve, _stakes_intensity_step_bonus)"),
             consequence=(
                 "A high-stakes fight with no authored curve for its stakes level "
-                "silently never auto-escalates - no traceback, a GM must notice "
-                "and set its escalation curve by hand instead of it happening "
-                "automatically."
+                "never climbs unless its GM picks a curve."
             ),
             probe=CustomProbe(fn=_probe_escalation_curves),
             admin_model="StakesEscalationModifier",
@@ -8194,6 +8183,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             "make-it-yours panel.",
             probe=CustomProbe(fn=_probe_personalization_copy),
             admin_model="CGExplanation",
+        ),
+        ContentDependency(
+            key="pick-a-family-paragraph",
+            label="Pick a Family paragraph",
+            tier=DependencyTier.TUNING,
+            consumer="frontend/src/character-creation/components/lineage/HousesOverview.tsx",
+            consequence="Players see the houses of their realm with no paragraph above them.",
+            probe=FilteredRowProbe(
+                label="CGExplanation",
+                filters=(("key", "family_overview_intro"), ("text__regex", r"\S")),
+                absent_detail="The family_overview_intro text is not written.",
+            ),
         ),
         ContentDependency(
             key="standoff-cause-glosses",

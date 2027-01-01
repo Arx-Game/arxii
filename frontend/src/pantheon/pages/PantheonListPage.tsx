@@ -14,6 +14,8 @@ import { StatusFilterBar } from '@/staff/components/listControls';
 import { VisibilityBadge } from '../components/VisibilityBadge';
 import { useBeings } from '../queries';
 import type { Visibility } from '../types';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 const VISIBILITY_OPTIONS: { label: string; value: Visibility | undefined }[] = [
   { label: 'All', value: undefined },
@@ -81,22 +83,22 @@ export function PantheonListPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Deity Editor</h1>
-          <p className="text-sm text-muted-foreground">The pantheon as authorable data.</p>
-        </div>
-        <Button asChild>
-          <Link to="/staff/pantheon/new" data-testid="add-god">
-            + Add God
-          </Link>
-        </Button>
-      </div>
+      <StaffPageHeader
+        parents={[STAFF_HOME]}
+        title="Deity Editor"
+        actions={
+          <Button asChild>
+            <Link to="/staff/pantheon/new" data-testid="add-god">
+              + Add God
+            </Link>
+          </Button>
+        }
+      />
       <div className="mb-4">
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by name or nickname…"
+          placeholder="Search by name or theonym…"
           className="max-w-sm"
           aria-label="Search the pantheon"
         />

@@ -469,8 +469,8 @@ The highest `TitleTier` an undefined house may sit at for a player whose given
 `character_creation.OriginTemplate` (Upbringing) they came from — blank means unbounded. `world.societies.houses.creator
 .permitted_tier_rank(template)` converts it to a `TITLE_TIER_RANK` integer ceiling (99 when
 unbounded); `_validate_seat_gates` refuses a title outranking it server-side ("Your upbringing
-does not reach that seat"), and the definer Seat picker (`SeatPicker.tsx`'s `permittedRank`) reads
-the same ceiling to grey out a row before the definer ever tries. This field lives on the Upbringing
+does not reach that seat"), and the Pick a Family overview (`permittedRank` in `almanach/definer/steps.ts`) reads
+the same ceiling to leave a land unavailable before the definer ever tries. This field lives on the Upbringing
 itself (`character_creation`), not on a `Title` or `HouseTemplate` — a realm's own charter says
 what a house of a given seat looks like; the definer's Upbringing says how high they may reach.
 _Avoid_: max tier (too generic — this is specifically the Upbringing's own ceiling, not a realm or

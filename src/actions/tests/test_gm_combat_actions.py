@@ -647,11 +647,11 @@ class UpdateEncounterSettingsActionTests(GMCombatActionTestBase):
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.escalation_curve_id, curve.pk)
 
-    def test_gm_can_clear_curve_with_none(self) -> None:
+    def test_gm_can_take_the_suggested_curve(self) -> None:
         curve = EscalationCurveFactory(name="Slow Burn")
         self.encounter.escalation_curve = curve
         self.encounter.save(update_fields=["escalation_curve"])
-        result = UpdateEncounterSettingsAction().run(self.gm_actor, escalation_curve="none")
+        result = UpdateEncounterSettingsAction().run(self.gm_actor, escalation_curve="suggested")
         self.assertTrue(result.success, result.message)
         self.encounter.refresh_from_db()
         self.assertIsNone(self.encounter.escalation_curve_id)

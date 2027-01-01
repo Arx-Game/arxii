@@ -47,6 +47,8 @@ What changes:
   has since arrived (#2000, ADR-0097): non-staff GMs are capped at their
   `GMLevelCap.max_beat_risk`/`allow_custom_stakes` (staff still bypass); see
   `docs/roadmap/gm-system.md`'s "Trust and Feedback" section.
+- **Outcomes first (#6146):** a new beat asks what a win and a loss lead to, a beat that
+  needs them and lacks them is marked for its GM, and a story can be marked as non-lethal.
 - **Per-story OOC notes ledger** (author + timestamp), separate from
   per-node pitch text, never player-visible.
 

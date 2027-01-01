@@ -1393,7 +1393,6 @@ def open_place_encounter(*, battle_place: BattlePlace) -> CombatEncounter:
     )
     from world.combat.chosen_ground import compute_on_chosen_ground  # noqa: PLC0415
     from world.combat.constants import EncounterType  # noqa: PLC0415
-    from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
     from world.combat.models import CombatEncounter  # noqa: PLC0415
 
     if battle_place.combat_encounter_id is not None:
@@ -1408,7 +1407,6 @@ def open_place_encounter(*, battle_place: BattlePlace) -> CombatEncounter:
         status=RoundStatus.BETWEEN_ROUNDS,
         on_chosen_ground=compute_on_chosen_ground(room),
     )
-    assign_default_escalation_curve(enc)
 
     battle_place.combat_encounter = enc
     battle_place.save(update_fields=["combat_encounter"])

@@ -20,12 +20,12 @@ async function openRoom(page: Page, panel: object) {
   await page.route('**/api/buildings/manager/for-room/**', (route) =>
     route.fulfill({ json: { ...PANEL, ...panel } })
   );
-  await reachReadySession(page, { scene: false });
-  return page.getByTestId('play-sidebar-scroll');
+  const [connection] = await reachReadySession(page, { scene: false });
+  return { here: page.getByTestId('play-sidebar-scroll'), connection };
 }
 
 test("the Visitor's Entry in a Circle", async ({ page }, testInfo) => {
-  const here = await openRoom(page, {
+  const { here, connection } = await openRoom(page, {
     visitor_entries: [
       { room_id: 1, name: 'Example Resident' },
       { room_id: 2, name: 'Another Resident' },
@@ -34,15 +34,73 @@ test("the Visitor's Entry in a Circle", async ({ page }, testInfo) => {
   });
   await expect(here.getByRole('button', { name: 'Example Resident' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('visitors-entry.png') });
+
+  // #6125: the walk shows the room, so the page asks for no second look at it.
+  await page.route('**/api/actions/characters/*/dispatch/', (route) =>
+    route.fulfill({ json: { success: true, message: '' } })
+  );
+  const before = connection.sent.length;
+  await here.getByRole('button', { name: 'Example Resident' }).click();
+  await expect(here.getByRole('button', { name: 'Example Resident' })).toBeEnabled();
+  expect(connection.sent.slice(before).filter((frame) => frame.includes('look'))).toEqual([]);
+});
+
+test('a guest reads the words a resident just wrote (#6125)', async ({ page }, testInfo) => {
+  const { here, connection } = await openRoom(page, { visitor_entries: [], resident_room: null });
+  await here.getByText('Description', { exact: true }).click();
+  await expect(here.getByText('Rain rests on the stones.')).toBeVisible();
+  connection.route.send(
+    JSON.stringify([
+      'room_state',
+      [],
+      {
+        room: { dbref: '#2', name: 'Quiet courtyard', description: 'Lorem ipsum.' },
+        characters: [],
+        objects: [],
+        exits: [],
+        scene: null,
+      },
+    ])
+  );
+  await expect(here.getByText('Lorem ipsum.')).toBeVisible();
+  await expect(here.getByText('Rain rests on the stones.')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('guest-reads-new-words.png') });
 });
 
 test('a resident at home', async ({ page }, testInfo) => {
-  const here = await openRoom(page, {
+  const { here } = await openRoom(page, {
+    is_tenant: true,
+    is_primary_home_here: true,
     visitor_entries: [],
-    resident_room: { exit_id: 5, allows_forcing: false, has_own_text: true },
+    resident_room: { exit_id: 5, allows_forcing: false, has_own_text: false },
   });
   await expect(here.getByRole('button', { name: 'Allow forcing the door' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('resident-controls.png') });
+  await here.getByRole('button', { name: 'Edit', exact: true }).click(); // #6125
+  await expect(page.getByLabel('Description')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('resident-edits.png') });
+
+  // The first words of their own bring the button that takes them back.
+  const restore = here.getByRole('button', { name: 'Restore the room' });
+  await expect(restore).toHaveCount(0);
+  await page.route('**/api/actions/characters/*/dispatch/', (route) =>
+    route.fulfill({ json: { success: true, message: 'Room updated.' } })
+  );
+  await page.route('**/api/buildings/manager/for-room/**', (route) =>
+    route.fulfill({
+      json: {
+        ...PANEL,
+        is_tenant: true,
+        visitor_entries: [],
+        resident_room: { exit_id: 5, allows_forcing: false, has_own_text: true },
+      },
+    })
+  );
+  await page.getByLabel('Description').fill('Lorem ipsum.');
+  const sent = page.waitForRequest('**/dispatch/');
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect((await sent).postDataJSON().kwargs).toEqual({ description: 'Lorem ipsum.' });
+  await expect(restore).toBeVisible();
 });
 
 const SHEET = {

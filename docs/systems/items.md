@@ -1129,8 +1129,10 @@ The weekly economy calls `accrue_holding_materials` (`materials_production.py`) 
 
 - A bulk source yields quality times `BULK_YIELD_PER_QUALITY`.
 - A gem mine calls `roll_gem_haul` (`gems/mining.py`): a common value, plus rarely one to four
-  uncut stones. Mine quality raises the chance and every axis roll. Size and purity of a found
-  stone are floored above the lowest grade; its type is not.
+  uncut stones. A gem type of a higher level is
+  always rarer than one of a lower level, and so is a better size or purity (`rung_weights`).
+  Mine quality raises the chance of a find and makes the better results less rare. Size and purity of a found stone
+  are floored above the lowest grade; its type is not.
 
 Everything waits uncollected on the holding's income stream (`StreamMaterialPool`, and
 `PendingRareFind` for stones), and a holding with no stream accrues nothing. Only the active
@@ -1155,7 +1157,7 @@ handler — no schema change required.
 | `BASE_MAX_QUALITY_RUNG` / `BASE_MAX_ACCENT_LEVEL` | int | `9` / `4` — thread-capped ceilings (#2878): +1 rung per Thread on the recipe's skill; divine+ is Gifted-only |
 | `ACCENT_CHECK_PENALTY` / `ACCENT_SCORE_PER_LEVEL` | int | `10` / `15` — each Accent subtracts 10 tenths, one rank at the crafter's own level (#6099), from every roll, stacking (#2886: accents are master-tier statements; skill-toward-100 levels matter); accent-check score ÷ divisor = realized rung (PLACEHOLDER) |
 | `ACCENT_CRAFT_COST_BASE` / `REFINEMENT_PACE_MULTIPLIER` | int | `2` / `4` — AP/anima ×2 per accent at the forge; refinement thresholds steepened to weeks-per-rung (PLACEHOLDER) |
-| `QUALITY_LUCK_OFFSET` / `QUALITY_LUCK_DIVISOR` / `THREAD_CRAFT_CHECK_BONUS` | int | `45` / `5` / `2` — the craft's own d100 spreads the score ≈ −9…+11; each woven thread adds 2 tenths of a rank at the crafter's own level (#6099) to craft and accent rolls (#2886) |
+| `QUALITY_LUCK_OFFSET` / `QUALITY_LUCK_DIVISOR` / `THREAD_CRAFT_CHECK_BONUS` | int | `45` / `5` / `2` — the craft's own d100 spreads the score ≈ −9…+11; each woven thread adds 2 tenths of a rank at the thread's own level (10 stored thread levels make one, never below 1) to craft and accent rolls (#2886) |
 | `REFINEMENT_VALUE_PER_PROGRESS` / `REFINEMENT_TIME_LIMIT_DAYS` | int | `100` / `365` — refinement threshold = item value × target rung ÷ 100 progress (PLACEHOLDER) |
 | `CRAFTING_FAME_ACCENT_WEIGHT` | float | `0.2` — per-accent-rung multiplier on first-making fame (PLACEHOLDER) |
 
@@ -1365,7 +1367,7 @@ gem, its grades), plus `lore_value`.
   (`_resolve_accents`); realized rung is thread-capped. Read by
   `crafted_modifier_value` (adds the rung on top of recipe modifiers; the
   equipment-walk prefetch covers `cached_item_accents`) and by
-  `_worn_accent_bonus` (flatters `present_outfit` fashion presentations).
+  `_worn_accent_bonus` (flatters `present_outfit` fashion presentations: a tenth of a rank per rung, at the level of the garment's quality).
   Axes are data: `ModifierTarget.is_styleable` (+ `styleable_adjective` for
   the display grammar). `Style.axis_lean` tags silhouettes for vogue rotation.
 - **Examine layer**: `crafted_provenance_line`

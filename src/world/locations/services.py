@@ -2176,6 +2176,8 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
         profile, _ = RoomProfile.objects.get_or_create(objectdb=room)
         profile.is_public = is_public
         profile.save(update_fields=["is_public"])
+    # Everybody in the room sees the new words in their panel.
+    room._broadcast_room_state()  # noqa: SLF001
 
 
 _AREA_ANCESTOR_WALK_CAP = 10  # defensive bound on parent-chain traversal

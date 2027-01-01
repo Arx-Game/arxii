@@ -346,6 +346,10 @@ export function RoomPanel({
     );
   }
 
+  // An owner or a tenant: `edit_room` takes both.
+  const mayEditRoom =
+    characterId != null && (Boolean(room.is_owner) || Boolean(forRoom.data?.is_tenant));
+
   const handleExit = (exit: RoomStateObject) => {
     send(character, exit.name);
   };
@@ -366,7 +370,7 @@ export function RoomPanel({
         roomIsPublic={Boolean(room.is_public)}
         onSetPrivacy={(privacy) => setPrivacy.mutate(privacy)}
         isPrivacyPending={setPrivacy.isPending || characterId == null}
-        canEdit={Boolean(room.is_owner) && characterId != null}
+        canEdit={mayEditRoom}
         onEditRoom={() => setEditOpen(true)}
         hasActiveEncounter={hasActiveEncounter}
         hasActiveBattle={hasActiveBattle}
@@ -377,7 +381,7 @@ export function RoomPanel({
 
       {scene && <RitualProposedChip sceneId={scene.id} />}
 
-      {room.is_owner && characterId != null && (
+      {mayEditRoom && (
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent {...NO_DESCRIPTION}>
             <DialogHeader>
@@ -390,6 +394,7 @@ export function RoomPanel({
               initialIsPublic={Boolean(room.is_public)}
               onSaved={() => {
                 setEditOpen(false);
+                queryClient.invalidateQueries({ queryKey: buildingKeys.forRoom(room.id) });
                 send(character, 'look');
               }}
               onCancel={() => setEditOpen(false)}

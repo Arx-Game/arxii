@@ -162,6 +162,11 @@ export interface Family {
   /** A new character can still be seated here: an open seat or a counted opening
    * (#5130). A family without one is not offered in character creation. */
   has_open_seat: boolean;
+  /** How many characters can still be seated here: open seats plus the places left in
+   * its pools, less what other applications hold (#6163). */
+  available_characters: number;
+  /** The long text of the house rooted in this family; '' for none or a placeholder. */
+  house_description: string;
 }
 
 /**
@@ -602,6 +607,8 @@ export interface CharacterDraft {
   claimed_kin_pool: number | null;
   /** The Vacancy chosen on the name path, when the Upbringing offers one (#3648). */
   selected_vacancy: number | null;
+  /** The land picked in the house builder, held for this application until it ends (#6162). */
+  claimed_title: number | null;
   /** The house the chosen Vacancy's holder serves, when the vacancy allows a choice (#3648). */
   served_house: number | null;
   defer_parents: boolean;
@@ -1376,6 +1383,7 @@ export interface DraftData {
 export interface CharacterDraftUpdate {
   claimed_kin_slot_id?: number | null;
   claimed_kin_pool_id?: number | null;
+  claimed_title_id?: number | null;
   defer_parents?: boolean;
   current_stage?: Stage;
   selected_area_id?: number | null;

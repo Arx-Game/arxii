@@ -41,13 +41,15 @@ def _reporter_summary(persona_name: str, account_username: str) -> str:
 
 
 def _feedback_to_item(obj: PlayerFeedback) -> InboxItem:
+    username = obj.reporter_account.username
+    persona = obj.reporter_persona
+    step = f" on {obj.get_creation_stage_display()}" if obj.creation_stage else ""
     return InboxItem(
         source_type=SubmissionCategory.PLAYER_FEEDBACK,
         source_pk=obj.pk,
-        title=f"Feedback: {obj.description[:60]}",
-        reporter_summary=_reporter_summary(
-            obj.reporter_persona.name,
-            obj.reporter_account.username,
+        title=f"Feedback{step}: {obj.description[:60]}",
+        reporter_summary=(
+            _reporter_summary(persona.name, username) if persona else f"Account {username}"
         ),
         created_at=obj.created_at,
         status=obj.status,

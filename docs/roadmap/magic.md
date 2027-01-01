@@ -1710,7 +1710,7 @@ others gives her strength. Built as one PR (one migration, eight columns, no tab
 - **Sineating** moves corruption in the resonance on the bond's thread with the most of the Sinner's own, pays her across
   the thread by the amounts imbued, and the Hollow guards any Abyssal resonance on the thread.
 - **Creation** asks for one Primal feeling and at most one Celestial or Abyssal resonance, then the split, with the aura
-  drawn as one swirling mass in each resonance's `color_hex` (`StrengthStep`, `AuraSwirl`); fifteen `gift_strength_*` text keys;
+  drawn as one swirling mass in each resonance's `color_hex` (`StrengthStep`, `AuraSwirl`); fourteen `gift_strength_*` text keys;
   a stored list that breaks the rule shows nothing chosen. `ResonanceWeights.tsx` is gone. Staff's Grant magic is unchanged.
 - **Journeys:** `integration_tests/test_strength_in_creation_journeys.py`, `test_cast_resonance_journeys.py`,
   `test_abyssal_temptation_journeys.py`.

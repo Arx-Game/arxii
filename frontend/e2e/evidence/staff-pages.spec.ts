@@ -191,6 +191,11 @@ test('staff pages: the category clicked, Back, the applications alert and one li
     'true'
   );
 
+  // The inbox was opened directly and the category changed in place, so nothing in the
+  // app is behind it: Back goes up to the staff hub.
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/staff$/);
+
   // The alert leads to the one list of applications, which holds both kinds.
   await page.getByRole('alert').getByRole('link', { name: 'Review' }).click();
   await expect(page).toHaveURL(/\/staff\/applications$/);

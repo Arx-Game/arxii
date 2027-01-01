@@ -31,6 +31,7 @@ import type { CheckCallTargetEntry } from '@/checks/types';
 import { CheckContext } from '@/quirks/components/CheckContext';
 import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
 import { refreshReveries } from '@/quirks/queries';
+import { sceneFeedAllKey } from '@/scenes/sceneFeedCache';
 import type { CheckContextDraft } from '@/quirks/types';
 
 function reportResult(result: DispatchResult, fallbackSuccess: string): void {
@@ -56,7 +57,10 @@ function CheckCallRow({ call, characterId }: { call: CheckCallTargetEntry; chara
       .then((result) => {
         reportResult(result, successMsg);
         queryClient.invalidateQueries({ queryKey: sceneCheckKeys.myCheckCalls() });
-        if (rolls) refreshReveries(queryClient);
+        if (rolls) {
+          refreshReveries(queryClient);
+          void queryClient.invalidateQueries({ queryKey: sceneFeedAllKey() });
+        }
       })
       .catch(() => toast.error('Could not respond to that call.'));
   }

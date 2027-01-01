@@ -91,7 +91,7 @@ def _granting_items(
     return items_by_template, row_by_template
 
 
-def _quality_level(item: ItemInstance) -> int | None:
+def quality_level(item: ItemInstance) -> int | None:
     """The level ``item``'s quality counts at, or None when it has none."""
     return item.quality_tier.modifier_level if item.quality_tier is not None else None
 
@@ -129,7 +129,7 @@ def reconcile_worn_conditions(
         elif instance.source_item_id not in {item.pk for item in granting}:
             instance.source_item = granting[0]
             # It counts at the level of the item that gives it now (#6100).
-            instance.modifier_level = _quality_level(granting[0]) or instance.modifier_level
+            instance.modifier_level = quality_level(granting[0]) or instance.modifier_level
             instance.save(update_fields=["source_item", "modifier_level"])
     for row in apply_rows:
         granting = items_by_template.get(row.condition_id)
@@ -142,7 +142,7 @@ def reconcile_worn_conditions(
             character,
             template,
             source_item=granting[0],
-            modifier_level=_quality_level(granting[0]),
+            modifier_level=quality_level(granting[0]),
         )
 
 

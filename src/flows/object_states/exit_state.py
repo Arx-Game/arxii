@@ -7,7 +7,7 @@ from django.db.models import prefetch_related_objects
 from evennia_extensions.cached_property import fill_cold_lists
 from evennia_extensions.constants import ExitKind
 from evennia_extensions.models import ObjectDisplayData
-from evennia_extensions.services.exits import profile_of
+from evennia_extensions.services.exits import is_locked, profile_of
 from flows.object_states.base_state import BaseState
 
 if TYPE_CHECKING:
@@ -122,7 +122,7 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
         return False
     if actor_obj is None:
         return True
-    if _standing_gate_refuses(exit_obj, actor_obj):
+    if _halves_refusing(exit_obj, actor_obj):
         return False
     from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
 
@@ -138,20 +138,41 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
     return destination_profile is None or destination_profile.published_at is not None
 
 
-def _standing_gate_refuses(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> bool:
-    """Whether a lock or bars on either side of the door stop this actor going through.
+NO_WAY_MESSAGE = "You cannot go that way."
+LOCKED_MESSAGE = "That way is locked."
+
+
+def traversal_refusal(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None") -> str:
+    """What to tell ``actor_obj``, whom ``exit_obj`` just refused.
+
+    An absent resident's door is never said to be there, so never said to be locked.
+    """
+    from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+    if (
+        actor_obj is None
+        or not any(is_locked(half) for half in _halves_refusing(exit_obj, actor_obj))
+        or exit_obj.pk in hidden_door_ids(exit_obj.location, actor_obj)
+    ):
+        return NO_WAY_MESSAGE
+    return LOCKED_MESSAGE
+
+
+def _halves_refusing(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> "list[ObjectDB]":
+    """The exits of this door whose lock or bars stop this actor going through.
 
     They stop a stranger going into the room they guard, never out of it (#5829).
     """
     from world.apartments.doors import holding_halves, room_the_lock_guards  # noqa: PLC0415
 
+    refusing = []
     for half in holding_halves(exit_obj):
         room = room_the_lock_guards(half)
         if room is None or room == exit_obj.location:
             continue
         if _actor_lacks_room_standing(actor_obj, room):
-            return True
-    return False
+            refusing.append(half)
+    return refusing
 
 
 class ExitState(BaseState):

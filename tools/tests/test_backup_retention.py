@@ -17,6 +17,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from unittest.mock import Mock
 
 from hypothesis import given, settings, strategies as st
 
@@ -361,7 +362,9 @@ class ListedStore:
 
 def test_the_offsite_run_says_when_the_recent_rule_does_not_work(monkeypatch, capsys):
     """Exit 1 keeps the retention stamp stale, which is what the heartbeat alerts on."""
-    now = datetime.now(UTC)
+    # On the real clock this failed in the first hour of every month (#6191).
+    now = NOW
+    monkeypatch.setattr(retention, "datetime", Mock(wraps=datetime, now=lambda _tz: now))
     monkeypatch.setenv("R2_KEY", "stand-in")
     monkeypatch.setattr(retention.shutil, "which", lambda _name: "/usr/local/bin/aws")
     today = StoredObject(dump_key(now - timedelta(hours=1)), 1000)

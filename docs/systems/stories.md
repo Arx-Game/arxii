@@ -48,9 +48,11 @@ lifecycle/standing/regard, faction standing, or the ASSET status transition;
 WIN branches also mount `RewardLinesEditor` for money/resonance payouts).
 Every write goes straight through the existing `Stake`/`StakeResolution`/
 `StakeRewardLine` CRUD endpoints - no new write surface. "Add stake" reads
-from the `StakeTemplate` catalog banded to the beat's risk; a custom stake is
-offered only when the caller's `GMLevelCap.allow_custom_stakes` (or staff)
-permits it. The form disables under an open activation, same lock the
+from the `StakeTemplate` catalog banded to the beat's risk, or takes a custom
+stake; both ask what a win and a loss lead to. A new beat's form asks the same
+under "Outcomes" and adds the stake once the beat is saved (#6146). Custom
+stakes are hidden where staff turned off the level's
+`GMLevelCap.allow_custom_stakes`. The form disables under an open activation, same lock the
 serializers already enforce. See [stakes.md](stakes.md)'s "Resolution"
 section for how a named branch is now selected (by authored key, not a GM
 pick after the fact) and the "API" table for the editor's endpoints.
@@ -957,10 +959,9 @@ write-up.
 
 | Function | Returns |
 |----------|---------|
-| `climax_of(beat)` | The `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`), or `None`. It must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
-| `severity_risked_before(beat)` | The summed stake severity of the story's other beats whose stakes have been resolved. |
+| `climax_of(beat)` | A `ClimaxReport`: `scope`, the `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`) or `None`, and `missing`, a sentence for the GM on each thing that keeps the fight ordinary. The beat must be settled by its fight's outcome in a story that is not marked as non-lethal, it must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
 
-Both feed the fight's own intensity (`world/combat/escalation.py` `fight_intensity`).
+`climax_of` decides which curve is suggested for the fight, and so how fast and how far its intensity climbs (`world/combat/escalation.py` `suggested_curve`). A GM can pick another curve.
 
 ### episodes.py
 
@@ -1184,7 +1185,7 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 
 | ViewSet | Base URL | Writable by |
 |---------|----------|-------------|
-| StoryViewSet | `/api/stories/` | Staff (the story's own row; its parts are below) |
+| StoryViewSet | `/api/stories/` | Staff (the story's own row; its parts are below); `set-non-lethal` is the Lead GM's too |
 | ChapterViewSet | `/api/chapters/` | Whoever runs the story, staff |
 | EpisodeViewSet | `/api/episodes/` | Whoever runs the story, staff |
 | BeatViewSet | `/api/beats/` | Whoever runs the story, staff |
@@ -1222,7 +1223,25 @@ viewset the rows of the stories the caller may see, through its `story_path`:
 these. A GM who takes on a story is not copied into `owners`: when the table or its GM changes, the
 new GM runs the story and the former one does not. `drop_former_gm` also takes the former GM
 off `owners` and `active_gms`: a GM who made the story's character for the table is among them.
-The story's own row stays staff-only to change or delete.
+The story's own row stays staff-only to change or delete, except whether it is non-lethal (below).
+
+**Non-lethal stories (#6146, ADR-6146).** A story can kill unless `Story.is_non_lethal` is on.
+`POST /api/stories/{id}/set-non-lethal/` sets it, for the Lead GM and staff; the author page has
+the switch and players see a badge. It is refused while the story is being played
+(`story_is_being_played`: an active scene that runs or is linked to it, an active mission of it, or a
+locked contract on an open beat), and while an open beat has a stake wider than Personal or a branch that kills.
+`services/lethality.py` answers for play: `is_in_non_lethal_story(sheet)` reads the battle the
+character fights in, then the scene in their room, then their missions, and
+`story_forbids_death(sheet, attacker)` adds story protection. There a blow stops at 1 health, no
+death check kills, stakes stay Personal and nothing pays Legend. `LegendClaim.is_non_lethal`
+carries the answer of the place a deed was done, so Legend never depends on where its earner is when
+it pays; only a claim with no place and no story asks about the earner.
+
+**Outcomes written beforehand (#6146).** `beats_without_outcomes(beats)` names the open beats that
+should say what a win and a loss lead to and do not: any beat with a risk, and in a story that can
+kill also every beat of an ending or of a story wider than Local. `BeatSerializer.outcomes_unwritten`
+carries it to the story's GMs, and the author page marks the beat. It never stops a beat from
+being saved or run.
 
 **Secret beats (#5764).** `beats_seen_by(user, beats)` leaves a SECRET beat out for everybody
 except staff, whoever runs its story, and an Assistant GM with an APPROVED claim on that beat.

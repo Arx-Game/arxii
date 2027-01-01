@@ -12,7 +12,7 @@ from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import CharacterIncapacitatedPayload
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus
+from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.escalation import (
     apply_relationship_escalation_spike,
     install_escalation_room_triggers,
@@ -73,7 +73,7 @@ class EscalationSpikeTests(FightSetup, TestCase):
         )
 
     def _intensity(self, character) -> int:
-        return CharacterEngagement.objects.get(character=character.sheet_data).intensity_modifier
+        return CharacterEngagement.objects.get(character=character.sheet_data).intensity
 
     def test_direct_service_noop_without_escalating_encounter(self):
         plain_encounter = CombatEncounterFactory(escalation_curve=None)
@@ -81,6 +81,7 @@ class EscalationSpikeTests(FightSetup, TestCase):
         apply_relationship_escalation_spike(
             fallen_character=self.char_b,
             room=plain_encounter.room,
+            trigger_kind=SurgeTriggerKind.ALLY_FALLEN,
         )
 
         self.assertEqual(self._intensity(self.char_a), 0)

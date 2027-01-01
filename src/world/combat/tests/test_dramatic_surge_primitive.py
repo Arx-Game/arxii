@@ -38,13 +38,13 @@ class ApplyDramaticSurgeTests(FightSetup, TestCase):
             encounter=self.encounter,
             participant=self.participant,
             amount=4,
-            trigger_kind=SurgeTriggerKind.HIGH_STAKES,
+            trigger_kind=SurgeTriggerKind.INTERFERENCE,
         )
         self.assertEqual(self._intensity(), 4)
         self.assertEqual(DramaticSurgeRecord.objects.count(), 1)
         self.assertIsNotNone(beat)
         self.assertEqual(beat.amount, 4)
-        self.assertEqual(beat.trigger_kind, SurgeTriggerKind.HIGH_STAKES)
+        self.assertEqual(beat.trigger_kind, SurgeTriggerKind.INTERFERENCE)
         self.assertEqual(beat.narration, f"{self.character.db_key}'s power surges.")
 
     def test_second_identical_call_is_a_no_op(self):
@@ -52,13 +52,13 @@ class ApplyDramaticSurgeTests(FightSetup, TestCase):
             encounter=self.encounter,
             participant=self.participant,
             amount=4,
-            trigger_kind=SurgeTriggerKind.HIGH_STAKES,
+            trigger_kind=SurgeTriggerKind.INTERFERENCE,
         )
         beat = apply_dramatic_surge(
             encounter=self.encounter,
             participant=self.participant,
             amount=4,
-            trigger_kind=SurgeTriggerKind.HIGH_STAKES,
+            trigger_kind=SurgeTriggerKind.INTERFERENCE,
         )
         self.assertIsNone(beat)
         self.assertEqual(self._intensity(), 4)

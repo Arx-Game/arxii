@@ -326,6 +326,16 @@ Every game output (Legend, XP, resonance, money, damage, conditions, check rolls
 owner seam listed in `tools/owned_outputs.py`; a new decider of an existing output is a
 defect (#4599), and the `owned-outputs` hook blocks a new bypass.
 
+**Ask "is this the simplest way?" together with "does it exist?", at every stage**
+(owner ruling 2026-12-31). Store as little as possible, prefer one more input to an
+existing check over a new value or a second path, and let a rule read a value without
+knowing where it came from. Before anything is built, have a fresh agent argue against
+the design: tell it to read `tools/skills/scope-simplicity-critic/SKILL.md` and follow
+it, and give it the requester's own words. A small change with no spec needs this too
+when it stores a value, adds a rule or a setting, or gives a player a new way to do a
+thing; a plain bug fix does not. On the code, `lean-diff-reviewer` asks the same
+questions.
+
 **Search by what the player is saying, not by the new effect.** Before a design adds
 a control, picker or request field, find where a player already says the same thing
 and make that control do the new effect. A reviewer's overlap finding means reuse;

@@ -361,10 +361,10 @@ test.describe('Deity Editor (#3780)', () => {
     await expect(page.getByRole('heading', { name: 'Editing: Fleshreaper' })).toBeVisible();
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Fleshreaper');
     // Open every section so the screenshot shows the whole page as the demo draws it.
-    for (const section of ['Nicknames', 'Feast Days', 'Tarot', 'Relationships', 'GM Notes']) {
+    for (const section of ['Theonyms', 'Feast Days', 'Tarot Cards', 'Relationships', 'GM Notes']) {
       await page.getByRole('button', { name: new RegExp(`^${section}`) }).click();
     }
-    await expect(page.getByRole('button', { name: '+ Add nickname' })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: '+ Add theonym' })).toHaveAttribute(
       'title',
       /.+/
     );

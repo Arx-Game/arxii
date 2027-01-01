@@ -823,7 +823,7 @@ def _resolve_encounter_curve(curve_arg: Any) -> EscalationCurve | None | object 
     if curve_arg is None:
         return _UNSET
     curve_name = str(curve_arg).strip()
-    if curve_name.lower() == "none":  # noqa: STRING_LITERAL - telnet keyword, not an enum
+    if curve_name.lower() == "suggested":  # noqa: STRING_LITERAL - telnet keyword, not an enum
         return None
     resolved_curve = EscalationCurve.objects.filter(name__iexact=curve_name).first()
     if resolved_curve is None:
@@ -978,7 +978,7 @@ class SetEncounterTimerAction(UpdateEncounterSettingsAction):
 
 @dataclass
 class SetEncounterCurveAction(UpdateEncounterSettingsAction):
-    """GM: set the live encounter's escalation curve, or clear it with ``none`` (#3552)."""
+    """GM: set the live encounter's escalation curve, or take the ``suggested`` one (#3552)."""
 
     key: str = "set_encounter_curve"
     name: str = "Set Encounter Curve"
@@ -1153,9 +1153,7 @@ class GMTriggerDramaticBeatAction(Action):
     ``escalation_curve.spike_intensity_amount`` when set, else the same
     fallback constant (``2``) that field itself defaults to.
 
-    A repeat trigger on the same character in the same encounter is a dedup
-    no-op at the ``DramaticSurgeRecord`` layer — surfaced as a distinct refusal message, not a
-    silently-reported success.
+    A fight has one dramatic beat (#6186), whoever it is about. A second is refused.
     """
 
     key: str = "gm_trigger_dramatic_beat"
@@ -1206,7 +1204,7 @@ class GMTriggerDramaticBeatAction(Action):
                 message=f"{target.key} is not a participant in this encounter.",
             )
 
-        curve = encounter.escalation_curve
+        curve = encounter.curve
         amount = curve.spike_intensity_amount if curve is not None else self._DEFAULT_SURGE_AMOUNT
         if amount <= 0:
             return ActionResult(
@@ -1216,6 +1214,7 @@ class GMTriggerDramaticBeatAction(Action):
 
         lifted = lift_the_fight(
             encounter,
+            curve,
             amount=amount,
             trigger_kind=SurgeTriggerKind.GM_MANUAL,
             subject_sheet=participant.character_sheet,
@@ -1224,7 +1223,7 @@ class GMTriggerDramaticBeatAction(Action):
         if not lifted:
             return ActionResult(
                 success=False,
-                message=f"{target.key} has already been spotlighted in this encounter.",
+                message="This fight has already had its dramatic beat.",
             )
 
         return ActionResult(

@@ -88,8 +88,7 @@ Timed pace a sweep resolves it on a clock, and switching to Timed during declara
 that clock. "How a fight goes from round to round" in `combat-resolution-loop.md` has the flow.
 
 Changing risk or stakes does not rescale opponents already on the field. The GM sets the pace,
-the escalation curve and the other settings through `update_encounter_settings`; clearing the
-curve also removes its room triggers. The curve catalog is readable only by GMs and staff.
+the escalation curve and the other settings through `update_encounter_settings`. The curve catalog is readable only by GMs and staff.
 
 ### How a fight ends
 
@@ -244,8 +243,8 @@ Starting a round resets the per-round reaction and dodge counts, refills barrier
 the escalation curve and dissolves mentor bonds that the adjusted character has outgrown.
 
 The stakes of an encounter can feed it too. A `StakesEscalationModifier` row for a stakes level
-adds intensity on each escalation tick, surges once, and names a default curve that a new
-encounter at that level takes when nobody chose one.
+adds to the fight's intensity on each escalation tick, surges once, and names the curve of a fight
+at that level when nobody chose one and none is suggested for its kind.
 
 When a round resolves, a compelled character's resist roll comes first, then boss windows are
 held, then NPCs choose their actions. The round then starts (upkeep is paid and combos are
@@ -538,9 +537,21 @@ encounter and records a `DramaticSurgeRecord` so that one cause surges once. An
 escalation curve sets the amounts. Surges come from an ally falling or in mortal peril, a hated
 foe, high stakes, a boss's phases and break, a missed attack, a companion's fall, an
 emotional condition, a GM, and the rolled causes below. A moment that belongs to the whole fight
-(`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, a boss's
-phase, enrage or break, a GM's beat) lifts every active fighter through `lift_the_fight`, and
-those moments add up to the fight's own intensity, which an Audere asks for (ADR-6136). A GM's
+(`FIGHT_WIDE_KINDS`: a fall, a blow that could kill, a mortal peril, a hated foe, high stakes, a boss's
+phase, enrage or break, a GM's beat) goes through `lift_the_fight`, which raises
+`CombatEncounter.intensity`, the number every fighter shares and an Audere asks for (ADR-6136). The
+other causes raise one character's own.
+
+How fast a fight climbs, and how much each moment adds, is its curve: `CombatEncounter.curve`
+(ADR-6175). That is the `EscalationCurve` its GM picked, or the one `suggested_curve` works out
+each time it is read. What the fight decides in its story comes first, then a boss in it, then a
+duel (`EscalationCurve.suggested_for`), then the default curve of its stakes level. Rounds,
+knockouts and boss moments stop at the curve's `ceiling`. A blow that could kill, a character
+starting to bleed out and a GM's beat (`BIG_KINDS`) always count in full, and raise the ceiling by
+as much for the rest of the fight (ADR-6186). A character who is struck down and bleeds out counts
+once, for the bigger of the two, and a fight has one GM's beat. A non-lethal story never reaches what an Audere asks
+for. Only GMs and staff are sent the curve's name, because it can say what the fight decides. Before
+round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing, unless a GM picked its curve. A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
 
 ### Rolled surges

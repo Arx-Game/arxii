@@ -47,7 +47,8 @@ stakes. Lives in `world/mechanics` (cross-cutting concern).
 - `source_content_type` — FK to ContentType (generic relation to source)
 - `source_id` — PositiveIntegerField (ID of the source object)
 - `escalation_level` — PositiveIntegerField, default 0
-- `intensity_modifier` — IntegerField, default 0 (process-derived intensity bonus)
+- `intensity_modifier` — IntegerField, default 0 (her own process-derived intensity). The
+  property `intensity` adds the fight's to it, and every reader uses that
 - `control_modifier` — IntegerField, default 0 (process-derived control bonus)
 - `started_at` — DateTimeField, auto_now_add
 
@@ -79,7 +80,7 @@ on failed checks, a casual challenge might not escalate at all.
 
 **Process modifiers vs identity modifiers.** The `intensity_modifier` and
 `control_modifier` fields on CharacterEngagement are for transient process
-state — escalation ticking up intensity, Audere's boost, taking a hit that
+state — Fury, a rolled surge, Audere's boost, taking a hit that
 spikes intensity. These are anonymous (no source tracking needed), temporary
 (gone when engagement ends), and don't participate in CharacterModifier's
 amplification/immunity rules.
@@ -109,7 +110,7 @@ Currently returns base values. Becomes:
 ```
 runtime_intensity = technique.intensity
                   + get_modifier_total(character_sheet, intensity_target)  # identity
-                  + engagement.intensity_modifier                          # process
+                  + engagement.intensity                                   # process: her own and the fight's
 
 runtime_control = technique.control
                 + get_modifier_total(character_sheet, control_target)      # identity
@@ -151,10 +152,6 @@ as a table for factory/test flexibility.
 - `anima_pool_bonus` — PositiveIntegerField (temporary max anima increase)
 - `warp_multiplier` — PositiveIntegerField (Soulfray severity increment multiplier)
 - `minimum_fight_intensity` — PositiveIntegerField (what the fight itself must reach)
-- `episode_climax_intensity`, `chapter_climax_intensity`, `story_climax_intensity` —
-  PositiveIntegerFields (what a fight that decides one starts with)
-- `climax_intensity_per_severity` — PositiveIntegerField (added for each point of stake
-  severity the story has already played out, in a deciding fight only)
 
 All values are authored and tunable without code changes.
 
@@ -171,26 +168,38 @@ All four must be met simultaneously:
    intensity, then compare tier ordering)
 2. Character has an active Soulfray condition at or above `AudereThreshold.minimum_warp_stage`
 3. Character has an active CharacterEngagement
-4. The fight has reached its own peak: `fight_has_peaked` compares
-   `fight_intensity(encounter, threshold)` with `minimum_fight_intensity`. An engagement that
+4. The fight has reached its peak: `fight_has_peaked` compares
+   `CombatEncounter.intensity` with `minimum_fight_intensity`. An engagement that
    is not a fight counts 0. Audere Majora asks for the same peak.
 
-#### The fight's own intensity (ADR-6136)
+#### Fight intensity and her own (ADR-6136)
 
-`fight_intensity` (`world/combat/escalation.py`) is worked out from the records each time and
-stored nowhere. It adds up:
+There are two numbers. `CombatEncounter.intensity` is the fight's, and everyone in it shares it.
+`CharacterEngagement.intensity_modifier` is her own: Fury, digging deep and every rolled surge.
+They add up (`CharacterEngagement.intensity`) for casts, rolls and the Pressure card. The Audere
+offer asks for enough of the sum, as before, and for enough of the fight's alone.
 
-- **Dramatic moments**, each counted once however many fighters it lifted. Only
-  `FIGHT_WIDE_KINDS` count: an ally falling or in mortal peril, a hated foe, high stakes,
-  a boss's phase, enrage or break, and a GM's dramatic beat. These go
-  through `lift_the_fight`, which raises every active fighter.
-- **What the fight decides**. `climax_of(beat)` (`world/stories/services/climax.py`) answers
-  episode, chapter, story or nothing. It asks that the fight's beat is the last open one in its
-  episode, carries a risk and stakes, and has a written summary for the loss of every stake.
-- **What the story has already risked**, through `severity_risked_before(beat)`.
+`raise_intensity` (`world/combat/escalation.py`) is the only writer of the fight's:
 
-Round ticks, Fury and every rolled surge (a taunt, a Rally, a hurt ally, a dig deep) raise
-the character's own intensity and never the fight's.
+- **Each round** (`apply_escalation_tick`) from the curve's `start_round`: `intensity_step`, plus
+  the stakes level's `intensity_step_bonus`. The curve is the one its GM picked, or the one
+  suggested for that kind of fight (`suggested_curve`, ADR-6175).
+- **Each dramatic moment** (`lift_the_fight`, `FIGHT_WIDE_KINDS`), once however many fight: an
+  ally falling, struck down or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
+  and a GM's dramatic beat.
+
+Rounds, knockouts and boss moments stop at the curve's `ceiling` (ADR-6186). Three big moments
+(`BIG_KINDS`) always count in full and raise the ceiling by as much for the rest of the fight: a
+blow that could kill a character (`CHARACTER_KILLED`, whether or not the death check spares them),
+a character starting to bleed out, and a GM's dramatic beat. What they have added is summed from
+their `DramaticSurgeRecord` rows. One character's killing blow and bleeding out (`DYING_KINDS`)
+count for the bigger of the two, whichever comes first, and a fight has one GM's beat. So a fight reaches `minimum_fight_intensity` when its curve's
+ceiling is that high, or when enough big moments happen in it. In a non-lethal story it always
+stops one short. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
+decides. It asks that the fight's beat is the last open one in its episode, carries a risk and
+stakes, and has a written summary for the loss of every stake, in a story where something
+serious can be lost. Before the fight the GM reads the same report, with what is missing: in the
+beat's readiness and on the fight's GM controls (#6145).
 
 The engagement gate is a narrative guardrail. While it should be nearly
 impossible to accumulate the required intensity and Soulfray outside of dangerous
@@ -357,13 +366,13 @@ This section used to list relationship-driven intensity spikes as a future hook
 waiting on a combat event system and Thread integration. Both exist now, as
 dramatic surges: `SurgeTriggerKind` (`world/combat/constants.py`) names the
 triggers (the rolled ones are `ROLLED_SURGE_TRIGGER_KINDS`, below), and `apply_dramatic_surge` (`world/combat/escalation.py`) is the shared
-seam every one of them writes through, adding its amount straight onto
-`engagement.intensity_modifier`. Two of the triggers are the relationship-event
-spikes this section asked for: `ALLY_FALLEN` (`apply_relationship_escalation_spike`,
-fired off the `CHARACTER_INCAPACITATED`/`CHARACTER_KILLED` events via
-`relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
+seam every one of them writes through, adding its amount to
+`engagement.intensity_modifier`, or to the fight for a kind in `FIGHT_WIDE_KINDS`. Three of the triggers are the relationship-event
+spikes this section asked for: `ALLY_FALLEN` and `ALLY_STRUCK_DOWN`
+(`apply_relationship_escalation_spike`, fired off the `CHARACTER_INCAPACITATED` and
+`CHARACTER_KILLED` events via `relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
 fired off `CONDITION_APPLIED` entering an acute-peril condition via
-`peril_spike_handler`). Both lift every active fighter, bonded or not (ADR-6136). Bonds
+`peril_spike_handler`). All raise the whole fight, bonded or not (ADR-6136). Bonds
 decide only who rolls for a hurt ally, below. The other triggers cover
 combat drama outside the relationship axis and are not part of this hook.
 
@@ -422,14 +431,14 @@ One naming note: the depth signal these two triggers read is a bonded
 "Thread bonds" in the original wording overstated the mechanism. The intensity
 these surges add feeds the Audere gates exactly as described above: Audere's
 first gate reads the runtime intensity tier, which sums
-`engagement.intensity_modifier`.
+`engagement.intensity`: her own and the fight's.
 
 ### Escalation Tick Triggers
 
 CharacterEngagement has an `escalation_level` field, but Scope #2 doesn't
 build the systems that increment it. Each engaging system owns its own
 escalation rules:
-- Combat: per-round intensity increase, possibly accelerating
+- Combat: built. `apply_escalation_tick` raises `CombatEncounter.intensity` each round
 - Missions: depends on risk level (not all missions escalate)
 - Challenges: depends on the challenge (life-or-death vs casual)
 
@@ -557,7 +566,7 @@ Scope #2 additions:
   use_technique() Step 1:
     technique.intensity
       + get_modifier_total(char_sheet, intensity_target)   # identity stream
-      + engagement.intensity_modifier                       # process stream
+      + engagement.intensity                                # process stream
 
     technique.control
       + get_modifier_total(char_sheet, control_target)     # identity stream

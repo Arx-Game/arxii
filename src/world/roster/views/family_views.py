@@ -21,6 +21,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.text import authored_text_or_blank
 from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.roster.filters import FamilyFilterSet
@@ -36,10 +37,10 @@ from world.roster.serializers import (
 from world.roster.services.kinship import (
     OMNISCIENT,
     FamilyTreePayload,
+    available_characters_by_family,
     derive_relationship,
     family_tree_for,
     kin_tree_for_sheet,
-    open_seat_family_ids,
     open_slots_for,
     relations_to,
 )
@@ -62,8 +63,11 @@ def acting_viewer_entry(request: Request, persona: "Persona | None") -> object:
     return persona.character_sheet.roster_entry_or_none
 
 
-def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
+def _inherited_by_family(families: list[Family]) -> tuple[dict[int, dict], dict[int, str]]:
     """One fixed batch of flat queries for every family's inherited house facts.
+
+    Returns those facts, and each house's text as a player may read it (#6163): a
+    family with no house, or a house with no text or a placeholder, has no text.
 
     Mirrors ``character_creation.views._claimable_kind_ids_by_template`` -
     bounded to four queries regardless of how many families are being
@@ -81,21 +85,27 @@ def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
     from world.societies.models import Organization  # noqa: PLC0415
 
     grouping: dict[int, dict] = {}
+    texts: dict[int, str] = {}
     if not families:
-        return grouping
+        return grouping, texts
     family_ids = [f.pk for f in families]
     # Lowest pk per family mirrors ``family.organizations.first()``'s
     # (unordered-by-default) result closely enough for a house lookup - a
     # family has at most one org in practice.
     org_by_family: dict[int, int] = {}
-    for org_id, family_id in (
+    for org_id, family_id, description in (
         Organization.objects.filter(family_id__in=family_ids)
         .order_by("family_id", "pk")
-        .values_list("pk", "family_id")
+        .values_list("pk", "family_id", "description")
     ):
-        org_by_family.setdefault(family_id, org_id)
+        if family_id in org_by_family:
+            continue
+        org_by_family[family_id] = org_id
+        text = authored_text_or_blank(description)
+        if text:
+            texts[family_id] = text
     if not org_by_family:
-        return grouping
+        return grouping, texts
     org_ids = list(org_by_family.values())
     family_id_by_org_id = {org_id: family_id for family_id, org_id in org_by_family.items()}
 
@@ -127,7 +137,7 @@ def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
             "features": features_by_org.get(org_id, []),
             "liege_name": liege_name_by_org.get(org_id, ""),
         }
-    return grouping
+    return grouping, texts
 
 
 def _tree_response(payload: FamilyTreePayload, request: Request) -> Response:
@@ -173,22 +183,31 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         # Serialize with batched groupings, not one lookup per row. Mirrors
         # CGOriginTemplateViewSet.list() (this ViewSet also opts out of pagination,
         # so there is no page branch to preserve).
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             particles_for_families,
             standings_for_families,
         )
 
         families = list(self.filter_queryset(self.get_queryset()))
+        # What other live applications hold against the viewer (#6162).
+        held = held_against(request.user)
+        inherited, house_texts = _inherited_by_family(families)
         context = {
             **self.get_serializer_context(),
-            "inherited_by_family": _inherited_by_family(families),
+            "inherited_by_family": inherited,
             # #3654: born/taken-in particles batched the same way, three flat
             # queries instead of ~six per housed family (resolve_particle).
             "particles_by_family": particles_for_families(families),
             # #4060 slice 4: how each family is doing, two grouped queries for the list.
             "standing_by_family": standings_for_families(families),
-            # #5130: which families still have a seat to take, two flat queries.
-            "open_seat_family_ids": open_seat_family_ids(family.pk for family in families),
+            # #5130, #6163: how many characters each family can still seat (its
+            # yes or no is read off the same count), two flat queries.
+            "available_by_family": available_characters_by_family(
+                (family.pk for family in families), held=held
+            ),
+            # #6163: each house's long text, read off the same rows as its facts.
+            "house_description_by_family": house_texts,
         }
         serializer = self.get_serializer_class()(families, many=True, context=context)
         return Response(serializer.data)
@@ -211,13 +230,17 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         are read off the public record: this is open to anyone in character
         creation, whoever they are.
         """
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             head_of_family,
             tree_names_for,
         )
 
         family = self.get_object()
-        nodes, pools = open_slots_for(family)
+        # A seat another live application holds is not offered, and a pool reads the
+        # places left once theirs are counted (#6162).
+        held = held_against(request.user)
+        nodes, pools = open_slots_for(family, held=held)
         head = head_of_family(family)
         head_name = tree_names_for([head], within=family)[head.pk].short if head else ""
         seats = OpenSeatSerializer(
@@ -227,7 +250,7 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             {
                 "head_name": head_name,
                 "slots": seats.data,
-                "pools": KinSlotPoolSerializer(pools, many=True).data,
+                "pools": KinSlotPoolSerializer(pools, many=True, context={"held": held}).data,
             }
         )
 

@@ -225,7 +225,7 @@ def _open_round(  # noqa: PLR0915 - one ordered round opening
         install_escalation_room_triggers,
     )
 
-    if enc.escalation_curve is not None:
+    if enc.curve is not None:
         install_escalation_room_triggers(enc)
         apply_escalation_tick(enc)
         # Emotional conditions feed intensity (#4739): one surge per player character per

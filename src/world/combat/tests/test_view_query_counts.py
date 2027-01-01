@@ -182,7 +182,10 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # Who is ready, for every participant, comes from lists the fight and its participants
         # keep until somebody declares, so the warm call adds none. The commitments the page
         # shows come from the same lists.
-        with self.assertNumQueries(22):
+        # The suggested escalation curve (#6175) adds two while no GM picked one: the curves
+        # suggested for a kind of fight, and the stakes row's default. It is worked out from
+        # what the fight is now, once per request, whoever is in it.
+        with self.assertNumQueries(24):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

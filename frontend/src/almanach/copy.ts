@@ -35,10 +35,13 @@ export const REVIEW_NOTE = 'Houses will be reviewed by staff before approval';
 export const DISTRICT = 'district';
 
 /** Definer Almanach (#3983 Plan B) — the CG-mounted `.bar` crumb (plates
- * F-I onward) and the Seat's Claim button label. */
-export const DEFINER_CRUMB = ['Character creation', 'Lineage', 'Define a house'];
-
-export const CLAIM = 'Claim';
+ * F-I onward). The page says "Customize", never "define" (#6163, owner ruling
+ * 2026-12-31: "I think 'define' might be more confusing for people"); the code
+ * keeps the word. */
+export const DEFINE_A_HOUSE = 'Customize';
+export const DEFINER_CRUMB = ['Character creation', 'Lineage', DEFINE_A_HOUSE];
+/** The Lineage step that shows the realm's houses and free lands (#6163). */
+export const PICK_A_FAMILY = 'Pick a Family';
 
 /** "House <name>" for a heading, without doubling the word when the name
  * already carries it: the seed families are named "House Veyrane PLACEHOLDER"

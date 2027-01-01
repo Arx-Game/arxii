@@ -72,7 +72,9 @@ class CombatCastPathTests(TestCase):
         CombatParticipantFactory(encounter=self.encounter, character_sheet=self.sheet)
         CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)
         CharacterAnimaFactory(character=self.sheet, current=20, maximum=20)
-        CharacterEngagementFactory(character=self.sheet, engagement_type=EngagementType.COMBAT)
+        CharacterEngagementFactory(
+            character=self.sheet, engagement_type=EngagementType.COMBAT, source=self.encounter
+        )
         self.ultimate = UltimateTechniqueFactory(action_template=template)
 
     def _combat_ids(self) -> dict[int, bool]:

@@ -129,7 +129,7 @@ character-creation/
     │                        #   family selection, the life grids (no spouse, child or
     │                        #   twin: those come after creation, ADR-5102-A); keeps
     │                        #   InventedParentsCard, FamilyNamePreview, KinSlotPicker,
-    │                        #   TarotNamingRitual, TarotCardItem, FamilyCard (exported
+    │                        #   TarotNamingRitual, TarotCardItem (exported
     │                        #   for lineage/). TarotNamingRitual keeps its 78 cards
     │                        #   folded behind "Choose a card" (#5201): the surname, the
     │                        #   draw and the orientation switch are all that show until
@@ -183,9 +183,9 @@ character-creation/
     │                        #   side, then the split of the server's
     │                        #   `resonance_creation_points` with the aura drawn beside it;
     │                        #   saves `draft_data.gift_resonance_weights` as one whole list
-    │                        #   obeying the server's rule; the whole step is drawn from the
-    │                        #   start (the aura is grey for a feeling not yet picked and the
-    │                        #   slider is disabled), and a stored list that breaks the rule
+    │                        #   obeying the server's rule; each question is drawn once the
+    │                        #   one before it is answered, the slider only with two picks
+    │                        #   to balance, and a stored list that breaks the rule
     │                        #   shows nothing chosen so the player picks again;
     │                        #   `resonanceWeights.ts` holds the pure helpers)
     │                        #   → [fighting style, #4921] → [magical training, #4659],
@@ -365,6 +365,7 @@ character-creation/
     │                            #   stores (`VisibilityChoice.as_draft_keys`), so the
     │                            #   stage's change check compares like with like
     ├── ReviewStage.tsx      # Stage 11: Review and submit. The whole character grouped
+    ├── StepFeedback.tsx     # The Feedback button at the foot of every step and its box (#6180)
     │                        #   by stage (#5203, `reviewGroups.ts`, from `useReviewSheet`:
     │                        #   `GET .../drafts/{id}/review/`, the waiting sheet's payload
     │                        #   at any point in creation, keyed under the waiting sheet's
@@ -420,7 +421,7 @@ character-creation/
     │   │                        #   `AuraSwirl` (`@/magic/components`); words from the
     │   │                        #   `gift_strength_*` CG explanation keys; each affinity's
     │   │                        #   staff-written description (`affinities` prop, from
-    │   │                        #   `useAffinities`) sits under the question for its
+    │   │                        #   `useAffinities`) sits above the question for its
     │   │                        #   cards, nothing while it is blank (#5293)
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
     │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a
@@ -596,7 +597,17 @@ character-creation/
         │                         #   Since #5130 the claim path lists only families with
         │                         #   `has_open_seat` (plus the one the draft holds), shows
         │                         #   the seat picker under the Vacancy heading, and never
-        │                         #   the parents card (a seat's parents are staff's)
+        │                         #   the parents card (a seat's parents are staff's).
+        │                         #   Since #6163 a house-allowing claim path opens on
+        │                         #   Pick a Family (the definer's first step); a joined
+        │                         #   family shows its tree (`KinTreeGraph`) and places
+        ├── HousesOverview.tsx    # Pick a Family (#6163): the realm's lands as cards
+        │                         #   under the land each is sworn to (one card for a
+        │                         #   county's unnamed baronies), a house's characters and
+        │                         #   the free lands counted, a panel to "Join House X"
+        │                         #   or "Customize" a free land, and a row for houses
+        │                         #   with characters and no land. Its paragraph is the
+        │                         #   `family_overview_intro` copy row, drawn only when set
         ├── FamilyTemplateForm.tsx # Aspect-pick + features form for a Family Template,
         │                         #   used by the name path (#3648); the claim path's
         │                         #   own charter form is

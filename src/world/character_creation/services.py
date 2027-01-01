@@ -1879,12 +1879,14 @@ def _apply_character_mechanics(
 
     Centralized so both player and GM finalize flows share the same mechanics setup.
     """
+    from world.items.services.narrative_grants import apply_starting_items  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
 
     _create_stat_values(character, draft, Trait, TraitType, CharacterTraitValue)
     _create_skill_values(character, draft)
     _build_and_create_goals(character, draft)
     _create_distinctions(character, draft)
+    apply_starting_items(character.sheet_data, draft.selected_beginnings)
     _create_worship_declaration(character, draft)
     _create_path_history(character, draft)
     _stamp_default_class_level(character)
@@ -4070,6 +4072,18 @@ def drop_unfitting_family_answers(draft: CharacterDraft) -> list[str]:
     return changed
 
 
+def let_go_of_unfiled_land(draft: CharacterDraft) -> None:
+    """Drop the land picked for a house, unless the house is already filed (#6162).
+
+    A route or family path the player has left has no house builder to drop it from, so
+    the land would stay held, for a staff account with no time limit.
+    """
+    from world.societies.houses.models import HouseClaim  # noqa: PLC0415
+
+    if draft.claimed_title_id and not HouseClaim.objects.filter(draft=draft).exists():
+        draft.claimed_title = None
+
+
 def clear_family_selection(draft: CharacterDraft) -> None:
     """Clear everything anchored to the family path/Upbringing (#3648 review fix).
 
@@ -4089,6 +4103,7 @@ def clear_family_selection(draft: CharacterDraft) -> None:
     draft.claimed_kin_pool = None
     draft.selected_vacancy = None
     draft.served_house = None
+    let_go_of_unfiled_land(draft)
     for key in _UPBRINGING_DRAFT_KEYS:
         draft.draft_data.pop(key, None)
     drop_unfitting_family_answers(draft)
@@ -4168,6 +4183,7 @@ def set_family_path(draft: CharacterDraft, path: str) -> None:
     draft.claimed_kin_pool = None
     draft.selected_vacancy = None
     draft.served_house = None
+    let_go_of_unfiled_land(draft)
     changed = drop_unfitting_family_answers(draft)
     draft.save(
         update_fields={
@@ -4176,6 +4192,7 @@ def set_family_path(draft: CharacterDraft, path: str) -> None:
             "claimed_kin_slot",
             "claimed_kin_pool",
             "selected_vacancy",
+            "claimed_title",
             "served_house",
             "draft_data",
             *changed,

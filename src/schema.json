@@ -2638,10 +2638,7 @@ paths:
   /api/beats/:
     get:
       operationId: beats_list
-      description: |-
-        ViewSet for Beat — includes all Phase 2 predicate config fields.
-
-        Access delegated to episode story ownership (same as EpisodeViewSet).
+      description: Preload which beats of the page still lack their outcomes (#6146).
       parameters:
       - in: query
         name: agm_eligible
@@ -34394,6 +34391,35 @@ paths:
         schema:
           type: string
           format: date-time
+      - in: query
+        name: creation_stage
+        schema:
+          type: integer
+          nullable: true
+          enum:
+          - 1
+          - 10
+          - 11
+          - 2
+          - 3
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+        description: |-
+          The character creation step it was written on, if any.
+
+          * `1` - Origin
+          * `2` - Heritage
+          * `3` - Lineage
+          * `5` - Path
+          * `6` - Gift
+          * `7` - Attributes & Skills
+          * `8` - Appearance
+          * `9` - Identity
+          * `10` - Final Touches
+          * `11` - Review
       - name: page
         required: false
         in: query
@@ -41701,7 +41727,7 @@ paths:
   /api/speaker-queues/open/:
     post:
       operationId: speaker_queues_open_create
-      description: Open a speaker queue in the caller's room.
+      description: Open a speaker queue in the room the page shows.
       tags:
       - speaker-queues
       requestBody:
@@ -43252,6 +43278,35 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StoryDetailRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryDetail'
+          description: ''
+  /api/stories/{id}/set-non-lethal/:
+    post:
+      operationId: stories_set_non_lethal_create
+      description: 'POST /api/stories/{id}/set-non-lethal/: the GM says whether this
+        story can kill.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this story.
+        required: true
+      tags:
+      - stories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoryNonLethalRequest'
         required: true
       security:
       - cookieAuth: []
@@ -51242,6 +51297,13 @@ components:
             gate as ``internal_description`` above) -- node/option keys are GM
             planning detail, not player-visible.
           readOnly: true
+        outcomes_unwritten:
+          type: boolean
+          description: |-
+            ``beats_without_outcomes`` for the story's GMs; always false for everybody else.
+
+            ``BeatViewSet.list`` preloads the page's answers under ``context["unwritten_beats"]``.
+          readOnly: true
         opponent_lines:
           type: array
           items:
@@ -51263,6 +51325,7 @@ components:
       - id
       - internal_description
       - outcome
+      - outcomes_unwritten
       - scenario
       - story_id
       - story_title
@@ -55672,6 +55735,9 @@ components:
         selected_vacancy:
           type: integer
           readOnly: true
+        claimed_title:
+          type: integer
+          readOnly: true
         served_house:
           type: integer
           readOnly: true
@@ -55905,6 +55971,7 @@ components:
       - cg_points_spent
       - claimed_kin_pool
       - claimed_kin_slot
+      - claimed_title
       - colorings
       - crime_kinds
       - derived_anchors
@@ -56048,6 +56115,10 @@ components:
           writeOnly: true
           nullable: true
         selected_vacancy_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        claimed_title_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -59748,6 +59819,30 @@ components:
         * `staff` - Staff-created
         * `gm_table` - GM-created (for a table)
         * `player` - Player-created
+    CreationStageEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      - 5
+      - 6
+      - 7
+      - 8
+      - 9
+      - 10
+      - 11
+      type: integer
+      description: |-
+        * `1` - Origin
+        * `2` - Heritage
+        * `3` - Lineage
+        * `5` - Path
+        * `6` - Gift
+        * `7` - Attributes & Skills
+        * `8` - Appearance
+        * `9` - Identity
+        * `10` - Final Touches
+        * `11` - Review
     CreatureTemplate:
       type: object
       description: |-
@@ -62694,7 +62789,7 @@ components:
         escalation_curve:
           type: integer
           nullable: true
-          description: Set the escalation curve; null clears it (#3552).
+          description: Pick the escalation curve; null takes the suggested one (#3552).
         scene:
           type: integer
         encounter_type:
@@ -62852,16 +62947,18 @@ components:
           nullable: true
         escalation_curve_name:
           type: string
-          readOnly: true
           nullable: true
+          description: 'The fight''s curve, for its GMs and staff: the name can say
+            what the fight decides.'
+          readOnly: true
         escalation_start_round:
           type: integer
-          readOnly: true
           nullable: true
+          readOnly: true
         escalation_tick_narration:
           type: string
-          readOnly: true
           nullable: true
+          readOnly: true
         forced_escape:
           type: boolean
           readOnly: true
@@ -62925,6 +63022,16 @@ components:
           - $ref: '#/components/schemas/GMStandoffView'
           nullable: true
           readOnly: true
+        gm_climax:
+          type: string
+          nullable: true
+          description: |-
+            Before round one, for the scene's GMs and staff: whether this fight decides anything.
+
+            It explains the suggested curve, so a fight whose GM picked one has no line.
+            It names other beats and stakes of the story, so a scene GM who does not lead it gets
+            None.
+          readOnly: true
         standoff_summary:
           allOf:
           - $ref: '#/components/schemas/StandoffSummary'
@@ -62951,6 +63058,7 @@ components:
       - escalation_start_round
       - escalation_tick_narration
       - forced_escape
+      - gm_climax
       - gm_standoff
       - held_positions
       - id
@@ -64634,9 +64742,22 @@ components:
           description: 'Whether a new character can still be seated here: an unclaimed
             open seat or a pool with openings left (#5130).'
           readOnly: true
+        available_characters:
+          type: integer
+          description: 'How many new characters can still be seated here: unclaimed
+            open seats plus the places left in its pools, less what other applications
+            hold (#6163).'
+          readOnly: true
+        house_description:
+          type: string
+          description: The long description of the house rooted in this family; ''
+            when there is no house, no text, or a placeholder (#6163).
+          readOnly: true
       required:
+      - available_characters
       - born_particle
       - has_open_seat
+      - house_description
       - id
       - inherited
       - kind
@@ -71918,7 +72039,6 @@ components:
         count_remaining:
           type: integer
           readOnly: true
-          description: Slots left in this pool; claiming decrements.
         age_min:
           type: integer
           readOnly: true
@@ -72324,16 +72444,31 @@ components:
           type: integer
         claimant_name:
           type: string
+        family_id:
+          type: integer
+          nullable: true
+          description: The holding house's family, null for none (#6163).
+        land_line:
+          type: string
+          description: The land's short line (its area's description); '' for none
+            (#6163).
+        land_text:
+          type: string
+          description: The land's long text (its domain's description); '' for none
+            (#6163).
       required:
       - chain_top_id
       - claimable
       - claimant_name
       - comes_with
       - demesne
+      - family_id
       - house_id
       - house_name
       - is_defined
       - is_seat_of
+      - land_line
+      - land_text
       - level
       - name
       - parent_title_id
@@ -86211,8 +86346,8 @@ components:
         intensity_modifier:
           type: integer
           nullable: true
-          description: Process-derived intensity bonus from her engagement, whatever
-            its type.
+          description: Her own process-derived intensity and the fight's, whatever
+            her engagement's type.
           readOnly: true
         control_modifier:
           type: integer
@@ -86805,6 +86940,10 @@ components:
           writeOnly: true
           nullable: true
         selected_vacancy_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        claimed_title_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -88228,7 +88367,9 @@ components:
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           minLength: 1
@@ -88775,6 +88916,12 @@ components:
           type: string
           minLength: 1
           description: 'Player-facing line shown at opt-in: what is wagered, how badly.'
+        win_summary:
+          type: string
+          writeOnly: true
+        loss_summary:
+          type: string
+          writeOnly: true
     PatchedStakeResolutionRequest:
       type: object
       description: |-
@@ -91763,40 +91910,82 @@ components:
       description: |-
         Write serializer - player creates feedback.
 
-        Frontend supplies ``reporter_persona``; the serializer validates
-        that the requesting account currently plays that persona.
+        A supplied ``reporter_persona`` must be one the requesting account
+        currently plays. A player with no character sends none (#6180).
         ``location`` is auto-populated server-side and is not accepted as
         input.
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           description: Freeform feedback text from the player.
+        creation_stage:
+          nullable: true
+          description: |-
+            The character creation step it was written on, if any.
+
+            * `1` - Origin
+            * `2` - Heritage
+            * `3` - Lineage
+            * `5` - Path
+            * `6` - Gift
+            * `7` - Attributes & Skills
+            * `8` - Appearance
+            * `9` - Identity
+            * `10` - Final Touches
+            * `11` - Review
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/CreationStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - description
-      - reporter_persona
     PlayerFeedbackCreateRequest:
       type: object
       description: |-
         Write serializer - player creates feedback.
 
-        Frontend supplies ``reporter_persona``; the serializer validates
-        that the requesting account currently plays that persona.
+        A supplied ``reporter_persona`` must be one the requesting account
+        currently plays. A player with no character sends none (#6180).
         ``location`` is auto-populated server-side and is not accepted as
         input.
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           minLength: 1
           description: Freeform feedback text from the player.
+        creation_stage:
+          nullable: true
+          description: |-
+            The character creation step it was written on, if any.
+
+            * `1` - Origin
+            * `2` - Heritage
+            * `3` - Lineage
+            * `5` - Path
+            * `6` - Gift
+            * `7` - Attributes & Skills
+            * `8` - Appearance
+            * `9` - Identity
+            * `10` - Final Touches
+            * `11` - Review
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/CreationStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - description
-      - reporter_persona
     PlayerFeedbackDetail:
       type: object
       description: Read serializer for staff review.
@@ -91813,13 +92002,35 @@ components:
           readOnly: true
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         reporter_persona_name:
           type: string
           readOnly: true
+          nullable: true
         description:
           type: string
           description: Freeform feedback text from the player.
+        creation_stage:
+          readOnly: true
+          nullable: true
+          description: |-
+            The character creation step it was written on, if any.
+
+            * `1` - Origin
+            * `2` - Heritage
+            * `3` - Lineage
+            * `5` - Path
+            * `6` - Gift
+            * `7` - Attributes & Skills
+            * `8` - Appearance
+            * `9` - Identity
+            * `10` - Final Touches
+            * `11` - Review
+          oneOf:
+          - $ref: '#/components/schemas/CreationStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
         location:
           type: integer
           nullable: true
@@ -91832,11 +92043,11 @@ components:
           $ref: '#/components/schemas/StatusD66Enum'
       required:
       - created_at
+      - creation_stage
       - description
       - id
       - reporter_account
       - reporter_account_username
-      - reporter_persona
       - reporter_persona_name
     PlayerFeedbackDetailRequest:
       type: object
@@ -91844,7 +92055,9 @@ components:
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           minLength: 1
@@ -91857,7 +92070,6 @@ components:
           $ref: '#/components/schemas/StatusD66Enum'
       required:
       - description
-      - reporter_persona
     PlayerMail:
       type: object
       description: Serialize player mail messages.
@@ -101156,6 +101368,12 @@ components:
           type: string
           minLength: 1
           description: 'Player-facing line shown at opt-in: what is wagered, how badly.'
+        win_summary:
+          type: string
+          writeOnly: true
+        loss_summary:
+          type: string
+          writeOnly: true
       required:
       - beat
       - player_summary
@@ -102660,6 +102878,13 @@ components:
             * `regional` - Regional
             * `nation` - Nation
             * `world` - World
+        is_non_lethal:
+          type: boolean
+          readOnly: true
+          title: Non-lethal
+          description: The GM's choice that nobody can die in this story (#6146).
+            It pays no Legend and its stakes stay at Personal scope, but characters
+            can still lose things. While this is off, death is possible.
         owners:
           type: array
           items:
@@ -102736,6 +102961,7 @@ components:
       - created_at
       - description
       - id
+      - is_non_lethal
       - owners
       - primary_table
       - progress
@@ -103058,6 +103284,14 @@ components:
       - participants_count
       - title
       - updated_at
+    StoryNonLethalRequest:
+      type: object
+      description: Input for POST /api/stories/{id}/set-non-lethal/ (#6146).
+      properties:
+        is_non_lethal:
+          type: boolean
+      required:
+      - is_non_lethal
     StoryNote:
       type: object
       description: |-

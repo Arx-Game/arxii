@@ -40,6 +40,7 @@ import {
 } from '@/gm-adjudication/queries';
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { SituationFinder } from '@/gm-adjudication/SituationFinder';
+import { extractErrorMessage } from '@/lib/errors';
 import { getMissionTemplate, listMissionTemplates } from '@/missions/api';
 import { OpponentLineDraft, OpponentLinesEditor } from './OpponentLinesEditor';
 import { placementFieldsFromLine, placementPayload } from './placementDraft';
@@ -50,9 +51,17 @@ import {
   battlePrepDraftToPayload,
 } from './BattlePrepEditor';
 import { ConsequencePoolPicker } from './ConsequencePoolPicker';
+import { StakeDraftFields } from './stakes/StakeDraftFields';
+import {
+  BLANK_STAKE,
+  customStakeBody,
+  isStakeWritten,
+  useMayWriteStakes,
+} from './stakes/stakeDraft';
 import { StakesPanel } from './stakes/StakesPanel';
 import {
   useCreateBeat,
+  useCreateStake,
   useUpdateBeat,
   useCreateBeatScenario,
   useStoryList,
@@ -1142,7 +1151,13 @@ export function BeatFormDialog({
 
   const createMutation = useCreateBeat();
   const updateMutation = useUpdateBeat();
-  const isPending = createMutation.isPending || updateMutation.isPending;
+  const stakeMutation = useCreateStake();
+  const isPending = createMutation.isPending || updateMutation.isPending || stakeMutation.isPending;
+
+  const mayWriteStakes = useMayWriteStakes();
+  const [stake, setStake] = useState(BLANK_STAKE);
+  // The new beat, once saved. When its stake is refused, the next submit goes on from here.
+  const [savedBeat, setSavedBeat] = useState<Beat | null>(null);
 
   function handlePredicateTypeChange(newType: BeatPredicateType) {
     setPredicateType(newType);
@@ -1186,6 +1201,8 @@ export function BeatFormDialog({
     setPrepMode(beat?.staged_battle ? 'battle' : 'opponents');
     setBattlePrep(battlePrepDraftFromBeat(beat));
     setFieldErrors({});
+    setStake(BLANK_STAKE);
+    setSavedBeat(null);
   }
 
   function handleOpenChange(next: boolean) {
@@ -1263,29 +1280,42 @@ export function BeatFormDialog({
     e.preventDefault();
     setFieldErrors({});
     const payload = buildPayload();
+    const existing = beat ?? savedBeat;
 
-    if (isEdit && beat) {
+    if (existing) {
       updateMutation.mutate(
-        { id: beat.id, data: payload },
-        {
-          onSuccess: (updated) => {
-            toast.success('Beat updated');
-            handleOpenChange(false);
-            onSuccess?.(updated);
-          },
-          onError: handleError,
-        }
+        { id: existing.id, data: payload },
+        { onSuccess: saveStake, onError: handleError }
       );
     } else {
-      createMutation.mutate(payload, {
-        onSuccess: (created) => {
-          toast.success('Beat created');
-          handleOpenChange(false);
-          onSuccess?.(created);
-        },
-        onError: handleError,
-      });
+      createMutation.mutate(payload, { onSuccess: saveStake, onError: handleError });
     }
+  }
+
+  function saveStake(saved: Beat) {
+    if (isEdit || !isStakeWritten(stake)) {
+      finish(saved);
+      return;
+    }
+    setSavedBeat(saved);
+    stakeMutation.mutate(
+      { beatId: saved.id, ...customStakeBody(saved.id, stake) },
+      {
+        onSuccess: () => finish(saved),
+        onError: (err: unknown) =>
+          setFieldErrors({
+            non_field_errors: [
+              `The beat is saved, but not its outcomes. ${extractErrorMessage(err)}`,
+            ],
+          }),
+      }
+    );
+  }
+
+  function finish(saved: Beat) {
+    toast.success(isEdit ? 'Beat updated' : 'Beat created');
+    handleOpenChange(false);
+    onSuccess?.(saved);
   }
 
   const nonFieldErrors = fieldErrors.non_field_errors ?? [];
@@ -1360,6 +1390,20 @@ export function BeatFormDialog({
                 </p>
               )}
             </div>
+
+            {/* What a win and a loss lead to (#6146), asked before the beat is played. */}
+            {!isEdit && (
+              <fieldset className="space-y-2 rounded-md border p-3" data-testid="beat-outcomes">
+                <legend className="px-1 text-sm font-semibold">Outcomes</legend>
+                {mayWriteStakes ? (
+                  <StakeDraftFields value={stake} onChange={setStake} />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Save the beat, then pick a stake template.
+                  </p>
+                )}
+              </fieldset>
+            )}
 
             {/* Player hint */}
             <div className="space-y-1.5">
@@ -1521,18 +1565,8 @@ export function BeatFormDialog({
               <ScenarioSection beat={beat} onCreated={setRequiredMission} />
             )}
 
-            {/* Stakes (#3561) - a stake is minted against an existing beat id, so
-                create mode just tells the author to save first. */}
-            {beat ? (
-              <StakesPanel beat={beat} />
-            ) : (
-              <div className="space-y-1.5" data-testid="beat-stakes-section">
-                <Label>Stakes</Label>
-                <p className="text-xs text-muted-foreground">
-                  Save the beat, then declare its stakes.
-                </p>
-              </div>
-            )}
+            {/* Stakes (#3561). A new beat asks for its first one under Outcomes, above. */}
+            {beat && <StakesPanel beat={beat} />}
 
             {/* Readiness (#3562) - GM readiness dashboard, edit mode only. */}
             {isEdit && readinessQuery.data && (

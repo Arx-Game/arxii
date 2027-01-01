@@ -360,7 +360,8 @@ export function Header() {
                     Staff {pendingCount && pendingCount > 0 ? `(${pendingCount})` : ''}
                     {waitingApplications > 0 ? (
                       <span className="ml-2 text-destructive">
-                        {waitingApplications} applications waiting
+                        {waitingApplications}{' '}
+                        {waitingApplications === 1 ? 'application' : 'applications'} waiting
                       </span>
                     ) : null}
                   </Link>

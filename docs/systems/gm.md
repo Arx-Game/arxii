@@ -32,6 +32,7 @@ trust (ADR-0097). `GM_LEVEL_ORDER` and `gm_level_index` order it.
 
 - A GM with no `GMProfile`, or a level with no cap row, gets the narrowest reading: no beat
   risk, the Personal story scope, check level 1, and no custom stakes or item rewards.
+- Every level may write custom stakes (#6146); staff can turn that off for a level in admin.
 - Every door that sets a capped value asks the shared function, so web and telnet cannot drift:
   `danger_problem` (declared danger and encounter risk), `impact_tier_problem` (how wide a story
   may be), and `check_level_refusal` (a scene's level, a beat's target level, a typed opponent
@@ -173,7 +174,7 @@ active scene where the actor stands.
 | `gm_award_progression` | scene GM and Junior | XP, development points, a Golden Hare, a stat point, or a technique. |
 | `gm_apply_condition`, `gm_remove_condition`, `gm_list_conditions` | scene GM and Junior | Authored conditions only. |
 | `summon_player` | scene GM and Junior | An invitation the player accepts or declines. |
-| `gm_trigger_dramatic_beat` | Senior, scene GM | Mid-combat surge on one participant. |
+| `gm_trigger_dramatic_beat` | Senior, scene GM | Mid-combat surge about one participant, once a fight. |
 | `set_situation`, `place_challenge`, `grant_item` | Junior | These mint live rows or items. |
 | Stage positions, `pemit` | Starting | Cosmetic or reversible. |
 

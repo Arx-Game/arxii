@@ -67,12 +67,16 @@ class FamilyFilterSet(django_filters.FilterSet):
     def filter_has_open_kin_slots(
         self, queryset: QuerySet[Family], name: str, value: bool
     ) -> QuerySet[Family]:
-        if value:
-            return queryset.filter(
-                Q(members__is_appable=True, members__sheet__isnull=True)
-                | Q(kin_slot_pools__count_remaining__gt=0)
-            ).distinct()
-        return queryset
+        """Families with a seat the viewer may still take: the one seat rule, holds included."""
+        if not value:
+            return queryset
+        from world.character_creation.holds import held_against  # noqa: PLC0415
+        from world.roster.services.kinship import open_seat_family_ids  # noqa: PLC0415
+
+        held = held_against(self.request.user)
+        return queryset.filter(
+            pk__in=open_seat_family_ids(queryset.values_list("pk", flat=True), held=held)
+        )
 
     def filter_by_area(self, queryset: QuerySet[Family], name: str, value: str) -> QuerySet[Family]:
         """

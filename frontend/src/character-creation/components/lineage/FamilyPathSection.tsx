@@ -10,7 +10,9 @@
 import { HelpWord } from '@/help/HelpWord';
 import { useEffect, useState } from 'react';
 import { DefinerAlmanach } from '@/almanach/definer/DefinerAlmanach';
-import { houseHeading } from '@/almanach/copy';
+import { PICK_A_FAMILY, houseHeading } from '@/almanach/copy';
+import { KinTreeGraph } from '@/kinship/components/KinTreeGraph';
+import { useFamilyTree } from '@/kinship/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,7 +34,6 @@ import type {
   OriginTemplate,
 } from '../../types';
 import {
-  FamilyCard,
   FamilyNamePreview,
   InventedParentsCard,
   KinSlotPicker,
@@ -68,10 +69,18 @@ function pathLabel(path: FamilyPath, template: OriginTemplate): string {
   return `A new ${[...kinds][0].toLowerCase()} family`;
 }
 
+/**
+ * The server's three lines for a pick another application took while the player was away
+ * ("That position was already claimed.", "That opening has been filled.", "Another
+ * application is defining that house.", #6162). They name no family, so the filter below
+ * would drop them; the server's own words are what get printed.
+ */
+const LOST_PICK_LINE = /already claimed|been filled|defining that house/i;
+
 /** Server-side collision authority (validators.get_lineage_errors) for this stage. */
 function familyErrorsFor(draft: CharacterDraft): string[] {
-  return (draft.stage_errors[Stage.LINEAGE] ?? []).filter((error) =>
-    error.toLowerCase().includes('family')
+  return (draft.stage_errors[Stage.LINEAGE] ?? []).filter(
+    (error) => error.toLowerCase().includes('family') || LOST_PICK_LINE.test(error)
   );
 }
 
@@ -320,58 +329,71 @@ function ClaimedFamilyPath({
 }: ClaimedFamilyPathProps) {
   const updateDraft = useUpdateDraft();
 
-  const handleFamilySelect = (familyId: string) => {
-    updateDraft.mutate({
-      draftId: draft.id,
-      data: { family_id: parseInt(familyId, 10) },
-    });
+  const handleFamilySelect = (familyId: number) => {
+    updateDraft.mutate({ draftId: draft.id, data: { family_id: familyId } });
   };
 
   // A family with no seat to take is not offered (#5130). The one the draft
   // already holds stays, so its error has something to stand beside.
   const offered = families?.filter((f) => f.has_open_seat || f.id === draft.family?.id) ?? [];
-  const houseFamilies = offered.filter((f) => f.kind.styles_as_house);
   const otherFamilies = offered.filter((f) => !f.kind.styles_as_house);
+  // The overview draws every house on its land, a house with no character left too (#6163).
+  const houses = families?.filter((f) => f.kind.styles_as_house) ?? [];
   // Defining asks whether this beginning claims houses at all, seats or no seats.
-  const claimsHouses = families?.some((f) => f.kind.styles_as_house) ?? false;
-  const showHouseDefining =
-    !draft.family && (template.claimable_kind_ids.length === 0 || claimsHouses);
+  const canDefineHouse = template.claimable_kind_ids.length === 0 || houses.length > 0;
   const selectedFamily = families?.find((f) => f.id === draft.family?.id);
   // The house the player defined is still theirs to go back to after a click on another
   // family (#5773); on this path nothing else clears that pick.
   const { data: claim } = useHouseClaim(draft.id);
   const definedHouse = draft.family && claim && claim.status !== 'rejected' ? claim : null;
+  // A house that was joined is its own screen; another family keeps its list beside it.
+  const inHouse = !!draft.family && !!selectedFamily?.kind.styles_as_house;
 
   return (
     <div className="space-y-4">
+      {/* The way back to the overview, or to the house the player defined (#6142). After
+          a refused house it reads "Pick a Family": the overview is drawn under the refusal. */}
+      {draft.family && (definedHouse || canDefineHouse) && (
+        <Button
+          variant="outline"
+          onClick={() => updateDraft.mutate({ draftId: draft.id, data: { family_id: null } })}
+        >
+          {definedHouse ? houseHeading(definedHouse.house_name) : PICK_A_FAMILY}
+        </Button>
+      )}
+
+      {!draft.family && canDefineHouse && (
+        <DefinerAlmanach
+          draft={draft}
+          houses={houses}
+          onJoin={(familyId) =>
+            updateDraft.mutate(
+              { draftId: draft.id, data: { family_id: familyId } },
+              {
+                // Join sits under the cards; the house's family opens at its top.
+                onSuccess: () => {
+                  document.documentElement.scrollTop = 0;
+                  document.body.scrollTop = 0;
+                },
+              }
+            )
+          }
+        />
+      )}
+
       {familiesLoading ? (
         <div className="h-10 animate-pulse rounded bg-muted" />
       ) : (
         <div className="space-y-6">
-          {houseFamilies.length > 0 && (
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">
-                <HelpWord>Houses</HelpWord>
-              </Label>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {houseFamilies.map((family) => (
-                  <FamilyCard
-                    key={family.id}
-                    family={family}
-                    isSelected={draft.family?.id === family.id}
-                    onSelect={() => handleFamilySelect(family.id.toString())}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {otherFamilies.length > 0 && (
+          {otherFamilies.length > 0 && !inHouse && (
             <div className="space-y-2">
               <Label className="text-sm font-medium text-muted-foreground">
                 <HelpWord>Families</HelpWord>
               </Label>
-              <Select value={draft.family?.id?.toString() ?? ''} onValueChange={handleFamilySelect}>
+              <Select
+                value={draft.family?.id?.toString() ?? ''}
+                onValueChange={(id) => handleFamilySelect(parseInt(id, 10))}
+              >
                 <SelectTrigger className="w-full max-w-xs">
                   <SelectValue placeholder="Select a family" />
                 </SelectTrigger>
@@ -405,21 +427,28 @@ function ClaimedFamilyPath({
       )}
 
       {draft.family && <InheritedFactsPanel family={selectedFamily} />}
+      {draft.family && <FamilyTree familyId={draft.family.id} />}
       {draft.family && (
         <ClaimVacancies draft={draft} organizationFamilyId={draft.family.id} copy={copy} />
       )}
-
-      {definedHouse && (
-        <Button
-          variant="outline"
-          onClick={() => updateDraft.mutate({ draftId: draft.id, data: { family_id: null } })}
-        >
-          {houseHeading(definedHouse.house_name)}
-        </Button>
-      )}
-
-      {showHouseDefining && <DefinerAlmanach draft={draft} />}
     </div>
+  );
+}
+
+/** The family a player joined, as its family page draws it (#6163), above its places. */
+function FamilyTree({ familyId }: { familyId: number }) {
+  const { data: tree } = useFamilyTree(familyId);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const nodes = tree?.nodes ?? [];
+  if (nodes.length === 0) return null;
+  return (
+    <KinTreeGraph
+      nodes={nodes}
+      parentage={tree?.parentage ?? []}
+      unions={tree?.unions ?? []}
+      selectedNodeId={selectedId}
+      onSelectNode={(node) => setSelectedId(node.id)}
+    />
   );
 }
 

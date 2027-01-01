@@ -9,6 +9,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from core.text import authored_text_or_blank
 from world.roster.constants import RelationshipType
 from world.roster.models import Family, FamilyKind, KinSlotPool, Kinsperson
 from world.societies.serializers import OrganizationShopWindowSerializer
@@ -46,6 +47,18 @@ class FamilySerializer(serializers.ModelSerializer):
             "or a pool with openings left (#5130)."
         )
     )
+    available_characters = serializers.SerializerMethodField(
+        help_text=(
+            "How many new characters can still be seated here: unclaimed open seats plus "
+            "the places left in its pools, less what other applications hold (#6163)."
+        )
+    )
+    house_description = serializers.SerializerMethodField(
+        help_text=(
+            "The long description of the house rooted in this family; '' when there is "
+            "no house, no text, or a placeholder (#6163)."
+        )
+    )
 
     class Meta:
         model = Family
@@ -62,6 +75,8 @@ class FamilySerializer(serializers.ModelSerializer):
             "inherited",
             "standing",
             "has_open_seat",
+            "available_characters",
+            "house_description",
         ]
         read_only_fields = ["id"]
 
@@ -133,13 +148,36 @@ class FamilySerializer(serializers.ModelSerializer):
         }
 
     def get_has_open_seat(self, obj: Family) -> bool:
-        """The list view's batched set (``open_seat_family_ids``), else one lookup."""
-        open_ids = self.context.get("open_seat_family_ids")
-        if open_ids is None:
-            from world.roster.services.kinship import open_seat_family_ids  # noqa: PLC0415
+        """Whether the family's count of available characters is above zero."""
+        return self.get_available_characters(obj) > 0
 
-            open_ids = open_seat_family_ids([obj.id])
-        return obj.id in open_ids
+    def get_available_characters(self, obj: Family) -> int:
+        """The list view's batched counts (``available_by_family``), else one lookup.
+
+        The lookup leaves out what other live applications hold against the viewer
+        (#6162) when there is a request to name one; with none it holds nothing back.
+        """
+        counts = self.context.get("available_by_family")
+        if counts is None:
+            from world.character_creation.holds import held_against  # noqa: PLC0415
+            from world.roster.services.kinship import (  # noqa: PLC0415
+                available_characters_by_family,
+            )
+
+            request = self.context.get("request")
+            held = held_against(request.user) if request else None
+            counts = available_characters_by_family([obj.id], held=held)
+        return counts.get(obj.id, 0)
+
+    def get_house_description(self, obj: Family) -> str:
+        """The list view's batched texts (``house_description_by_family``), else one lookup."""
+        texts = self.context.get("house_description_by_family")
+        if texts is not None:
+            return texts.get(obj.id, "")
+        from world.societies.houses.services import house_for_family  # noqa: PLC0415
+
+        house = house_for_family(obj)
+        return authored_text_or_blank(house.description) if house is not None else ""
 
     def get_standing(self, obj) -> int | None:
         by_family = self.context.get("standing_by_family")
@@ -298,6 +336,9 @@ class KinSlotPoolSerializer(serializers.ModelSerializer):
         many=True, read_only=True, slug_field="display_name"
     )
     parent_names = serializers.SerializerMethodField()
+    # The places left for the viewer: other live applications' picks are taken off
+    # when the view passes their hold set as ``held`` (#6162).
+    count_remaining = serializers.SerializerMethodField()
 
     class Meta:
         model = KinSlotPool
@@ -315,3 +356,7 @@ class KinSlotPoolSerializer(serializers.ModelSerializer):
 
     def get_parent_names(self, obj: KinSlotPool) -> list[str]:
         return [p.display_name for p in obj.parents.all()]
+
+    def get_count_remaining(self, obj: KinSlotPool) -> int:
+        held = self.context.get("held")
+        return held.pool_room(obj) if held is not None else obj.count_remaining
