@@ -1910,7 +1910,6 @@
   - protected_by_recognition_evidence <- societies.LegendRecognitionEvidence
   - crown_votes <- societies.CrownVote
   - org_obligations <- societies.OrganizationObligation
-  - title_claims <- societies.TitleClaim
   - created_gifts <- magic.Gift
   - character_gifts <- magic.CharacterGift
   - character_traditions <- magic.CharacterTradition
@@ -10418,6 +10417,7 @@
   - vacancies <- societies.Vacancy
   - held_positions <- societies.Vacancy
   - titles_held <- societies.Title
+  - title_claims <- societies.TitleClaim
   - pact_commitments <- societies.PactCommitment
   - betrothals_as_a <- societies.Betrothal
   - betrothals_as_b <- societies.Betrothal
@@ -11971,7 +11971,6 @@
   - fealty <- societies.FealtyEdge
   - vassal_edges <- societies.FealtyEdge
   - titles <- societies.Title
-  - title_claims <- societies.TitleClaim
   - domains <- societies.Domain
   - owned_holdings <- societies.DomainHolding
   - org_crises <- societies.DomainCrisis
@@ -12272,7 +12271,6 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
-  - chosen_heir -> roster.Kinsperson [FK] (nullable)
   - codex_entry -> codex.CodexEntry [FK] (nullable)
 **Pointed to by:**
   - houses_defaulting <- societies.Organization
@@ -12305,8 +12303,7 @@
 ### TitleClaim
 **Foreign Keys:**
   - title -> societies.Title [FK]
-  - claimant -> character_sheets.CharacterSheet [FK] (nullable)
-  - house -> societies.Organization [FK] (nullable)
+  - claimant -> roster.Kinsperson [FK]
 
 ### Turf
 **Foreign Keys:**

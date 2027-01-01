@@ -3,7 +3,8 @@
  *
  * Opens on the testament (the realm's pitch, authored as movements that each end on a
  * motto line), in the realm's own palette for the visit, with a rail above it that
- * jumps to the hub sections: Societies, Houses and organizations, Names spoken here
+ * jumps to the hub sections: Who rules (each crown with its ruler, government, charter
+ * and claimants, #6197), Societies, Houses and organizations, Names spoken here
  * (two boards: renown and legend; names and the phrase the world speaks, never a
  * number), Characters (the roster filtered to the realm). Every hub section reads
  * rows kept for other reasons; the only authored thing here is the testament.
@@ -18,12 +19,19 @@ import { urls } from '@/utils/urls';
 import { CharacterAvatarLink, CharacterLink } from '@/components/character';
 import { REALM_THEMES, useRealmTheme } from '@/components/realm-theme-provider';
 import type { RealmTheme } from '@/components/realm-theme-provider';
-import { useRealm, useRealmNotables, useRealmOrganizations, useRealmRoster } from '../queries';
-import type { RankingRow, RealmDetail, RealmOrganization } from '../types';
+import {
+  useRealm,
+  useRealmCrowns,
+  useRealmNotables,
+  useRealmOrganizations,
+  useRealmRoster,
+} from '../queries';
+import type { RankingRow, RealmCrown, RealmDetail, RealmOrganization } from '../types';
 import '../realm.css';
 
 const SECTIONS = [
   { id: 'testament', label: 'Testament' },
+  { id: 'crowns', label: 'Who rules' },
   { id: 'societies', label: 'Societies' },
   { id: 'houses', label: 'Houses and organizations' },
   { id: 'names', label: 'Names spoken here' },
@@ -86,6 +94,52 @@ function Board({ title, rows }: { title: string; rows: RankingRow[] | undefined 
   );
 }
 
+/** Lands or people with staff's note beside each: a charter, or the claims on a crown. */
+function NoteList({ title, rows }: { title: string; rows: RealmCrown['claims'] }) {
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h4>{title}</h4>
+      <ul>
+        {rows.map((row) => (
+          <li key={row.name}>
+            {row.name}
+            {row.note && <em>{row.note}</em>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Crown({ crown }: { crown: RealmCrown }) {
+  const ruler = crown.ruler || crown.ruling_body;
+  const vacancy = crown.dormant ? 'A crown of the past' : 'No ruler';
+  return (
+    <div className="realm-card realm-crown">
+      <h3>{crown.name}</h3>
+      <dl>
+        <dt>Ruler</dt>
+        <dd>
+          {ruler || vacancy}
+          {crown.ruler && crown.ruling_body && (
+            <span className="realm-sub">{crown.ruling_body}</span>
+          )}
+        </dd>
+        {crown.government && (
+          <>
+            <dt>Government</dt>
+            <dd>{crown.government}</dd>
+          </>
+        )}
+      </dl>
+      {crown.government_description && <p>{crown.government_description}</p>}
+      <NoteList title="Lands in its charter" rows={crown.charter} />
+      <NoteList title="Claimants" rows={crown.claims} />
+    </div>
+  );
+}
+
 function groupByKind(orgs: RealmOrganization[]): [string, RealmOrganization[]][] {
   const groups = new Map<string, RealmOrganization[]>();
   for (const org of orgs) {
@@ -119,6 +173,7 @@ export function RealmPage() {
   const { slug } = useParams<{ slug: string }>();
   const { data: realm, isLoading, isError } = useRealm(slug);
   const { data: orgs } = useRealmOrganizations(slug);
+  const { data: crowns } = useRealmCrowns(slug);
   const { data: boards } = useRealmNotables(slug);
   const { data: roster } = useRealmRoster(slug);
   const { setForcedRealm } = useRealmTheme();
@@ -205,6 +260,19 @@ export function RealmPage() {
             <Link to="/realms">All realms</Link>
           </span>
         </aside>
+      </section>
+
+      <section id="crowns" className="realm-section">
+        <h2>Who rules</h2>
+        {crowns && crowns.length > 0 ? (
+          <div className="realm-cards realm-crowns">
+            {crowns.map((crown) => (
+              <Crown key={crown.id} crown={crown} />
+            ))}
+          </div>
+        ) : (
+          <p className="realm-empty">No crowns are recorded for this realm yet.</p>
+        )}
       </section>
 
       <section id="societies" className="realm-section">

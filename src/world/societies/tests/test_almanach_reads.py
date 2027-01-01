@@ -7,7 +7,6 @@ from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import area_subtree_pks
 from world.character_creation.factories import RealmFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.constants import NOBLE_KIND_NAME, MembershipBasis
 from world.roster.factories import FamilyFactory, FamilyKindFactory, KinspersonFactory
 from world.roster.services.kinship import add_membership
@@ -190,7 +189,7 @@ class LadderReadTests(TestCase):
             station=TitleStation.TITULAR,
         )
         charter_fief(title=old_crown, fief=self.fervor, basis="Before the conquest")
-        sharlotte = CharacterSheetFactory()
+        sharlotte = KinspersonFactory(name="Sharlotte")
         record_claim(title=old_crown, claimant=sharlotte, basis="The exiled queen")
         set_pledged_liege(self.fervor, old_crown)
         doc = rung_document(old_crown)
@@ -198,7 +197,7 @@ class LadderReadTests(TestCase):
         assert [f["title_id"] for f in doc.chartered_fiefs] == [self.fervor.pk]
         assert doc.chartered_fiefs[0]["basis"] == "Before the conquest"
         assert doc.claims[0]["basis"] == "The exiled queen"
-        assert doc.claims[0]["claimant_sheet_id"] == sharlotte.pk
+        assert doc.claims[0]["claimant_id"] == sharlotte.pk
         assert doc.chain == [{"title_id": None, "name": "Inferna", "tier": "realm"}]
         fervor_doc = rung_document(self.fervor)
         assert fervor_doc.title["pledged_liege"] == {

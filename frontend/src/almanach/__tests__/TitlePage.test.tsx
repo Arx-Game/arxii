@@ -23,6 +23,9 @@ const doc: RungDocument = {
     holder: 'Kathryn mar Katta',
     sworn_to: 'The Umbral Crown',
     succession: 'Umbral enatic',
+    passes: 'By blood',
+    heirs: [{ id: 31, name: 'Beatrys' }],
+    seat_open: true,
     seat: 'the Katta seat',
     is_claimable: false,
     chain_top_id: 3,
@@ -72,8 +75,7 @@ const doc: RungDocument = {
     {
       claim_id: 1,
       claimant: 'Sharlotte',
-      claimant_sheet_id: 44,
-      house_id: null,
+      claimant_id: 44,
       basis: 'The exiled duchess',
       since: '2026-11-03',
     },
@@ -317,6 +319,16 @@ test('a barony page: its people and capacity, and staff name the capacity or han
   } finally {
     currentDoc = doc;
   }
+});
+
+test('the government, the heir by law, and the seat when the ruler is dead (#6197)', () => {
+  renderWithProviders(<TitlePage titleId={3} />);
+  const government = screen.getByText('government').parentElement!;
+  expect(government).toHaveTextContent('Umbral enatic');
+  expect(government).toHaveTextContent('By blood');
+  expect(screen.getByText('heir by law').parentElement).toHaveTextContent(
+    'Beatrysthe ruler is dead; the seat is open'
+  );
 });
 
 test('the rung page: Historical Charter, the claims, the chain up and the door to the map', () => {

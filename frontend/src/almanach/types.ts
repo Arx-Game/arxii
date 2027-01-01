@@ -338,7 +338,11 @@ export interface RungDocument {
     holder_id: number | null;
     holder: string;
     sworn_to: string;
+    /** the title's government, how it passes ("By blood"), and who can take it, heir first */
     succession: string;
+    passes: string;
+    heirs: { id: number; name: string }[];
+    seat_open: boolean;
     seat: string;
     is_claimable: boolean;
     chain_top_id: number;
@@ -402,8 +406,7 @@ export interface AlmanachCharterRow {
 export interface AlmanachClaimRow {
   claim_id: number;
   claimant: string;
-  claimant_sheet_id: number | null;
-  house_id: number | null;
+  claimant_id: number;
   basis: string;
   since: string;
 }

@@ -219,18 +219,17 @@ a `Vacancy` with nobody in it.
 A realm's law deciding whether a newborn belongs to a parent's house — `HouseRecognitionRule` rows applied to public-record parentage edges by `recognize_birth`. The mother's-option case is an explicit human call (`acknowledge_into_family`), never auto-resolved.
 _Avoid_: legitimacy check (wedlock is one input, not the concept), auto-enrollment.
 
-**Succession Law**:
-Candidate derivation + ordering for a title (`SuccessionLaw`): house default on the org, per-title override (Imperial Tanistry). The ordering rule ranks; `gender_tiebreak` (#4201) breaks a tie in the rule's measure and never outranks it. Runs on the omniscient public record; an empty candidate list is a succession crisis — story fuel, deliberately unresolved.
+**Government** (`SuccessionLaw`, #6197; was **Succession Law**):
+A kind of rule (a theocracy, a regency council, a realm's feudal law) and how its titles pass: by blood, by vote, or only by story. A house has one, and a title can have its own. By blood names an heir from the public family tree; the others name none. The heir is a suggestion, and staff seat the next ruler.
 _Avoid_: heir formula, inheritance rule (that's estates/wills, #1985).
 
 **Claim (on a title)** (`TitleClaim`, #4983; was **Contested Title** on `Title.claimant_org`,
 #3983):
-A character's, or a house's, claim to rule a `Title`: "I should be the ruler of this barony,
-county, duchy, kingdom or empire". Any tier, a seated or a dormant title, several claimants per
-title, one row per claimant (`claimant` → `CharacterSheet` or `house` → `Organization`, exactly
-one), with `basis` and `since`. `Title.house` stays the incumbent; a claim changes nothing about
-who holds the title (ADR-0313, extended by ADR-4983). No service presses a claim into a holder
-change yet. The Almanach title page lists every claim as "claimed by X".
+A person's claim to rule a `Title`: "I should be the ruler of this barony, county, duchy,
+kingdom or empire". Any tier, a seated or a dormant title, several claimants per title, one
+row per claimant (`claimant` → `Kinsperson`), with `basis` and `since`. A house as a whole
+never claims (owner ruling 2026-12-31). `Title.house` stays the incumbent; a claim changes
+nothing about who holds the title (ADR-4983, ADR-6197). Claims on a crown show on the realm page.
 _Avoid_: claimable title (that's `Title.is_claimable`, the unrelated unclaimed/Phase-D app-in
 concept); contested title (the old one-house name); charter (what a title covers, not who wants
 it, see **Chartered fief**); succession crisis (that's `SuccessionLaw`'s empty-candidate-list
@@ -447,8 +446,7 @@ tree — a `ClaimKinRelation` (HEAD/MOTHER/FATHER/SPOUSE/SIBLING/CHILD/GRANDPARE
 defaulting to HEAD. `materialize_house_claim` places the definer's node LAST, through the same
 `record_kin` engine every definer-written kin row goes through, passing the definer's own node
 (`node=definer`) instead of minting a fresh one. `founder_is_heir` is a claim fact only — `Title`
-carries no heir field of its own (`SuccessionLaw.chosen_heir` is a different, law-level concept),
-so nothing writes it anywhere.
+carries no heir field of its own, so nothing writes it anywhere.
 _Avoid_: role (too generic); relation (bare — that's `ClaimKinRelation`, the choice set itself,
 not this specific "where the definer goes" field).
 

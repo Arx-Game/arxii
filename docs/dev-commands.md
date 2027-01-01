@@ -126,12 +126,13 @@ Django-only command that doesn't fully initialize Evennia.
 The admin is the tool of last resort: players and GMs never reach it, so a tool
 (the almanach, the world builder) is the right home for anything they touch. When you
 do need it, a model's admin section is its `verbose_name`, which usually matches the
-class name spelled out ("Succession Law" is `SuccessionLaw`). These
-22 admin sections do not, so a search by class name finds nothing:
+class name spelled out ("Chartered Fief" is `CharteredFief`). These
+23 admin sections do not, so a search by class name finds nothing:
 
 | Admin section | Class |
 |---|---|
 | Family Template | `HouseTemplate` |
+| Government | `SuccessionLaw` |
 | Upbringing | `OriginTemplate` |
 | Upbringing Prompt | `OriginTemplateSlot` |
 | Upbringing Prompt Choice | `OriginTemplateSlotChoice` |

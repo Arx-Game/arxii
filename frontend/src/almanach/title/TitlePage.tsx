@@ -304,10 +304,28 @@ export function TitlePage({ titleId }: { titleId: number }) {
               </div>
             </div>
             <div className="field">
-              <span className="label">succession</span>
-              <div className="val">{title.succession || <span className="meta">none</span>}</div>
+              <span className="label">government</span>
+              <div className="val">
+                {title.succession || <span className="meta">none</span>}
+                {title.passes && <span className="meta">{title.passes}</span>}
+              </div>
             </div>
           </div>
+          {(title.seat_open || title.heirs.length > 0) && (
+            <div className="field">
+              <span className="label">
+                {title.passes === 'By vote' ? 'who can stand' : 'heir by law'}
+              </span>
+              <div className="val">
+                {title.heirs.map((heir) => heir.name).join(', ') || (
+                  <span className="meta">none</span>
+                )}
+                {title.seat_open && (
+                  <span className="meta">the ruler is dead; the seat is open</span>
+                )}
+              </div>
+            </div>
+          )}
           {title.chain_top_id === title.title_id && (
             <div className="field">
               {/* On a held title this hands it to another house, so it says so (#5112):

@@ -382,15 +382,15 @@ class SuccessionTests(TestCase):
         cls.ruler = KinspersonFactory(name="Ruler", age=60, family=cls.family)
         cls.wedlock = UnionKindFactory(name="Marriage", confers_wedlock=True)
 
-    def _heirs(self, *, derivation=SuccessionDerivation.BLOOD, holder=None, **settings):
+    def _heirs(self, *, derivation=SuccessionDerivation.BLOOD, **settings):
         settings.setdefault("ordering_rule", SuccessionOrdering.MOST_POWERFUL_GIFTED)
-        law = SuccessionLaw.objects.create(name="Law", derivation=derivation, **settings)
+        law = SuccessionLaw.objects.create(name=derivation, derivation=derivation, **settings)
         title = Title.objects.create(
-            name="Seat",
+            name=f"Seat by {derivation}",
             tier="duchy",
             realm=self.realm,
             house=self.org,
-            holder=holder or self.ruler,
+            holder=self.ruler,
             succession_law=law,
         )
         return [heir.name for heir in derive_succession_candidates(title)]
@@ -458,8 +458,6 @@ class SuccessionTests(TestCase):
         self.assertEqual(
             set(self._heirs(derivation=SuccessionDerivation.VOTE)), {"Elector A", "Elector B"}
         )
-        SuccessionLaw.objects.all().update(name="Before")
-        Title.objects.all().delete()
         self.assertEqual(self._heirs(derivation=SuccessionDerivation.STORY), [])
 
     def test_a_title_follows_its_house_unless_it_has_a_government_of_its_own(self):

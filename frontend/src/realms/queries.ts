@@ -11,8 +11,20 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchRosterEntries } from '@/roster/api';
 import type { RosterEntryData } from '@/roster/types';
 import type { PaginatedResponse } from '@/shared/types';
-import { getRealm, getRealmNotables, getRealmOrganizations, getRealms } from './api';
-import type { RealmBoards, RealmDetail, RealmListItem, RealmOrganization } from './types';
+import {
+  getRealm,
+  getRealmCrowns,
+  getRealmNotables,
+  getRealmOrganizations,
+  getRealms,
+} from './api';
+import type {
+  RealmBoards,
+  RealmCrown,
+  RealmDetail,
+  RealmListItem,
+  RealmOrganization,
+} from './types';
 
 const FIVE_MINUTES = 5 * 60 * 1000;
 
@@ -21,6 +33,7 @@ export const realmKeys = {
   list: () => [...realmKeys.all, 'list'] as const,
   detail: (slug: string) => [...realmKeys.all, 'detail', slug] as const,
   organizations: (slug: string) => [...realmKeys.all, 'organizations', slug] as const,
+  crowns: (slug: string) => [...realmKeys.all, 'crowns', slug] as const,
   notables: (slug: string) => [...realmKeys.all, 'notables', slug] as const,
   roster: (slug: string) => [...realmKeys.all, 'roster', slug] as const,
 };
@@ -46,6 +59,15 @@ export function useRealmOrganizations(slug: string | undefined) {
   return useQuery<RealmOrganization[]>({
     queryKey: realmKeys.organizations(slug ?? ''),
     queryFn: () => getRealmOrganizations(slug as string),
+    enabled: !!slug,
+    staleTime: FIVE_MINUTES,
+  });
+}
+
+export function useRealmCrowns(slug: string | undefined) {
+  return useQuery<RealmCrown[]>({
+    queryKey: realmKeys.crowns(slug ?? ''),
+    queryFn: () => getRealmCrowns(slug as string),
     enabled: !!slug,
     staleTime: FIVE_MINUTES,
   });

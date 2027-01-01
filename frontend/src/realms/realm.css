@@ -249,6 +249,49 @@
 .realm-card p {
   margin: 0.4rem 0 0;
 }
+.realm-crowns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.realm-crown h3 {
+  font-family: theme('fontFamily.serif');
+  font-weight: 600;
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem;
+}
+.realm-crown h4 {
+  font-family: theme('fontFamily.serif');
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin: 0.9rem 0 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid hsl(var(--border));
+}
+.realm-crown dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 1rem;
+  margin: 0;
+}
+.realm-crown dt,
+.realm-crown li em {
+  color: hsl(var(--muted-foreground));
+}
+.realm-crown dd {
+  margin: 0;
+}
+.realm-crown .realm-sub,
+.realm-crown li em {
+  display: block;
+  font-size: 0.875rem;
+}
+.realm-crown ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.realm-crown li {
+  padding: 0.3rem 0;
+}
 .realm-orgs {
   margin: 0.6rem 0 0;
   padding: 0;

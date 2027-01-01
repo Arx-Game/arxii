@@ -1,6 +1,6 @@
 # ADR-0098: Houses are Organizations; recognition/succession derive from kinship; pacts are union-bound
 
-**Status:** Accepted (#1884)
+**Status:** Accepted (#1884). Superseded in part by ADR-6197 (what a succession law holds).
 
 A house is not a new model — it is an `Organization` with a `family` FK into the
 kinship graph (#2062, ADR-0097). Recognition (who is born INTO the house) is a
