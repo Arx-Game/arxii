@@ -825,7 +825,6 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
        ``DriftConfig.creation_points`` (#5123), exactly one of them Primal and at most
        one more, Celestial or Abyssal (#5231). A draft saved under the old rule reads
        incomplete with that reason.
-    5. A Tradition that teaches a combat style needs one of its styles chosen (#4921).
 
     The stage asks for no stat and no skill (#5394): "the anima check that is in CG is
     dated and is no longer used" (owner, 2026-12-01). The character's magic check rolls

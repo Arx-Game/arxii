@@ -33,8 +33,8 @@ Character creation is a multi-stage process that guides players through creating
 4. **Distinctions** - Advantages and disadvantages
 5. **Path** - Class/path selection. Each Path card names the stats and the skill the Path's
    magic check rolls (`PathSerializer.stats`, `skill`, #5394); the stat has no minimum
-6. **Gift** - Tradition, Gift + Technique catalog picks, gift resonance, then a fighting
-   style and the magical training allocation when they apply (renders the `GiftStage`
+6. **Gift** - Tradition, Gift + Technique catalog picks, gift resonance, then the
+   magical training allocation when it applies (renders the `GiftStage`
    funnel component; #2426 Task 10). There is no Anima Check: the stage asks for no stat,
    skill or ritual name (#5394, ADR-5394)
 7. **Attributes & Skills** - Primary stat allocation plus skill point allocation (moved in

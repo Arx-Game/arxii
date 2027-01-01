@@ -4001,8 +4001,8 @@ export interface paths {
      *     state (``BeginningTradition.state``): a ``TraditionStateLine`` row keyed
      *     to that state may name a drawback distinction the pick carries for free,
      *     applied by ``reconcile_offer_picks`` after the save. Clearing the tradition
-     *     removes whatever it carried the same way. ``reconcile_magic_training`` then clears
-     *     a combat style the new tradition does not teach (#4921).
+     *     removes whatever it carried the same way. ``reconcile_magic_training`` then drops
+     *     training points on a skill the new tradition does not teach (#5326).
      */
     post: operations['character_creation_drafts_select_tradition_create'];
     delete?: never;

@@ -1462,8 +1462,8 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         state (``BeginningTradition.state``): a ``TraditionStateLine`` row keyed
         to that state may name a drawback distinction the pick carries for free,
         applied by ``reconcile_offer_picks`` after the save. Clearing the tradition
-        removes whatever it carried the same way. ``reconcile_magic_training`` then clears
-        a combat style the new tradition does not teach (#4921).
+        removes whatever it carried the same way. ``reconcile_magic_training`` then drops
+        training points on a skill the new tradition does not teach (#5326).
         """
         draft = self.get_object()
         tradition_id = request.data.get("tradition_id")
