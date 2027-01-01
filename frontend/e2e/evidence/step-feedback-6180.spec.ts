@@ -10,6 +10,7 @@ import { mockRestRoutes } from '../support/gameHarness';
  */
 
 const API = '/api/character-creation';
+const REVIEW = 11;
 const FEEDBACK = '/api/player-submissions/feedback/';
 
 async function openIdentity(page: Page, answers: Record<string, unknown> = {}) {
@@ -60,6 +61,28 @@ test('a note not sent is still there after a reload (#6265)', async ({ page }, t
   await page.reload();
   await open();
   await expect(box).toHaveValue('');
+});
+
+test('a note for staff survives another step and a reload (#6265)', async ({ page }, testInfo) => {
+  const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
+  // Not sent to staff yet, and no summary of the other steps: the note is all this looks at.
+  await page.route(/\/drafts\/\d+\/(application|review)\/$/, (route) =>
+    route.fulfill({ status: 404, json: {} })
+  );
+  const openStage = async (stage: number) => {
+    draft.current_stage = stage;
+    await page.goto('/characters/create');
+  };
+  const box = page.getByRole('textbox', { name: 'Notes for staff (optional)' });
+  await openStage(REVIEW);
+  await box.fill('Lorem ipsum.');
+  await openStage(9);
+  await expect(page.locator('.page-turn')).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await openStage(REVIEW);
+  await expect(box).toHaveValue('Lorem ipsum.');
+  await box.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('note-kept.png') });
 });
 
 test('a blank label takes the button away', async ({ page }) => {
