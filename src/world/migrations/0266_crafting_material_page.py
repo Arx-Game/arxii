@@ -4,7 +4,7 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0262_drop_the_single_apartment_beginning")]
+    dependencies = [("arxii", "0265_governments_contract")]
 
     operations = [
         migrations.CreateModel(

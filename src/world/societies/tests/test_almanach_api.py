@@ -38,7 +38,7 @@ class AlmanachApiTests(TestCase):
         cls.realm = RealmFactory(name="Inferna")
         cls.law = SuccessionLaw.objects.create(
             name="Almanach API Test Law",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
+            derivation=SuccessionDerivation.BLOOD,
         )
         # A family (not just an org): the houses viewset queryset is
         # `family__isnull=False` (#3983 Task 5 ruling 2) — a real house

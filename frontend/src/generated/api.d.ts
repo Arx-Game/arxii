@@ -22669,6 +22669,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/realms/{slug}/crowns/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Who rules the realm, under what government, and who disputes it (#6197). */
+    get: operations['realms_crowns_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/realms/{slug}/notables/': {
     parameters: {
       query?: never;
@@ -53016,6 +53033,26 @@ export interface components {
     RealmCharterParticle: {
       born: string;
       taken_in: string;
+    };
+    /** @description One kingdom or empire as the realm page shows it (``almanach_pages.crowns_of``). */
+    RealmCrown: {
+      id: number;
+      name: string;
+      /** @description A crown nobody wears now, kept for its history. */
+      dormant: boolean;
+      ruler: string;
+      ruling_body: string;
+      government: string;
+      government_description: string;
+      heir: string;
+      charter: components['schemas']['RealmCrownNote'][];
+      chartered_by: components['schemas']['RealmCrownNote'][];
+      claims: components['schemas']['RealmCrownNote'][];
+    };
+    /** @description A land on a crown's charter, or a person who claims the crown, with staff's note. */
+    RealmCrownNote: {
+      name: string;
+      note: string;
     };
     /** @description One card on the Realms hub: name, formal name, first motto, and the route key. */
     RealmDetail: {
@@ -91188,6 +91225,40 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RealmDetail'];
+        };
+      };
+    };
+  };
+  realms_crowns_list: {
+    parameters: {
+      query?: {
+        /**
+         * @description Visual theme applied in the frontend when this realm is active.
+         *
+         *     * `default` - Default
+         *     * `arx` - Arx
+         *     * `umbros` - Umbros
+         *     * `luxen` - Luxen
+         *     * `inferna` - Inferna
+         *     * `ariwn` - Ariwn
+         *     * `aythirmok` - Aythirmok
+         */
+        theme?: 'ariwn' | 'arx' | 'aythirmok' | 'default' | 'inferna' | 'luxen' | 'umbros';
+      };
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RealmCrown'][];
         };
       };
     };

@@ -702,9 +702,8 @@ class AlmanachUncharterFiefAction(_AlmanachAction):
 
 @dataclass
 class AlmanachRecordClaimAction(_AlmanachAction):
-    """Record a claim to rule a title (#4983): a character's (``sheet_id``) or, for a
-    carried contested-title claim, a house's (``house_id``). Kwargs also ``title_id``, ``basis``.
-    """
+    """Record a person's claim to rule a title (#4983). Kwargs: ``title_id``,
+    ``kinsperson_id`` (anyone in the family tree, with a sheet or without), ``basis``."""
 
     key: str = "almanach_record_claim"
     name: str = "Record a Claim"
@@ -716,28 +715,20 @@ class AlmanachRecordClaimAction(_AlmanachAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.roster.models import Kinsperson  # noqa: PLC0415
         from world.societies.houses.almanach import record_claim  # noqa: PLC0415
         from world.societies.houses.models import Title  # noqa: PLC0415
         from world.societies.houses.services import HousesServiceError  # noqa: PLC0415
-        from world.societies.models import Organization  # noqa: PLC0415
 
         title = Title.objects.filter(pk=kwargs.get("title_id")).first()
         if title is None:
             return ActionResult(success=False, message=_NO_SUCH_TITLE)
-        sheet = None
-        house = None
-        if kwargs.get("sheet_id") is not None:
-            sheet = CharacterSheet.objects.filter(pk=kwargs.get("sheet_id")).first()
-            if sheet is None:
-                return ActionResult(success=False, message="No such character.")
-        if kwargs.get("house_id") is not None:
-            house = Organization.objects.filter(pk=kwargs.get("house_id")).first()
-            if house is None:
-                return ActionResult(success=False, message="No such house.")
+        claimant = Kinsperson.objects.filter(pk=kwargs.get("kinsperson_id")).first()
+        if claimant is None:
+            return ActionResult(success=False, message="Pick a claimant from the family tree.")
         try:
             claim = record_claim(
-                title=title, claimant=sheet, house=house, basis=str(kwargs.get("basis") or "")
+                title=title, claimant=claimant, basis=str(kwargs.get("basis") or "")
             )
         except HousesServiceError as exc:
             return _refusal(exc)
@@ -770,7 +761,7 @@ class AlmanachWithdrawClaimAction(_AlmanachAction):
 
         claim = (
             TitleClaim.objects.filter(pk=kwargs.get("claim_id"))
-            .select_related("title", "house", "claimant__character")
+            .select_related("title", "claimant__sheet__character")
             .first()
         )
         if claim is None:

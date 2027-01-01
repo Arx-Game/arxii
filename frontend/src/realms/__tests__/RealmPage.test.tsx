@@ -32,6 +32,7 @@ const realm: RealmDetail = {
 const mocks = vi.hoisted(() => ({
   realm: { data: undefined as unknown, isLoading: false, isError: false },
   orgs: { data: undefined as unknown },
+  crowns: { data: undefined as unknown },
   boards: { data: undefined as unknown },
   roster: { data: undefined as unknown },
 }));
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../queries', () => ({
   useRealm: () => mocks.realm,
   useRealmOrganizations: () => mocks.orgs,
+  useRealmCrowns: () => mocks.crowns,
   useRealmNotables: () => mocks.boards,
   useRealmRoster: () => mocks.roster,
 }));
@@ -57,6 +59,7 @@ describe('RealmPage (#3725)', () => {
     setForcedRealm.mockClear();
     mocks.realm = { data: realm, isLoading: false, isError: false };
     mocks.orgs = { data: undefined };
+    mocks.crowns = { data: undefined };
     mocks.boards = { data: undefined };
     mocks.roster = { data: undefined };
   });
@@ -81,7 +84,7 @@ describe('RealmPage (#3725)', () => {
       within(rail)
         .getAllByRole('link')
         .map((a) => a.getAttribute('href'))
-    ).toEqual(['#testament', '#societies', '#houses', '#names', '#characters']);
+    ).toEqual(['#testament', '#crowns', '#societies', '#houses', '#names', '#characters']);
     expect(screen.getByText('The Peerage')).toBeInTheDocument();
     expect(screen.getByText(/its enforcer: The Tannistry/)).toBeInTheDocument();
     expect(
@@ -89,6 +92,60 @@ describe('RealmPage (#3725)', () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText('No names yet.')).toHaveLength(2);
     expect(screen.getByText(/No characters of Umbros are on the roster yet/)).toBeInTheDocument();
+  });
+
+  it('lists each crown line by line, and leaves out the empty lines (#6197)', () => {
+    mocks.crowns = {
+      data: [
+        {
+          id: 4,
+          name: 'The Republic',
+          dormant: false,
+          ruler: 'Dominus Aldous',
+          ruling_body: 'The Church',
+          government: 'Theocracy',
+          government_description: 'The Church names its own.',
+          heir: 'Corin',
+          charter: [],
+          chartered_by: [{ name: 'The Old Empire', note: 'Lost in the revolt' }],
+          claims: [{ name: 'Beatrys', note: 'By her husband' }],
+        },
+        {
+          id: 5,
+          name: 'The Old Empire',
+          dormant: true,
+          ruler: '',
+          ruling_body: '',
+          government: '',
+          government_description: '',
+          heir: '',
+          charter: [{ name: 'The Republic', note: 'In revolt, at war' }],
+          chartered_by: [],
+          claims: [],
+        },
+      ],
+    };
+    renderPage();
+    const republic = screen.getByRole('heading', { name: 'The Republic' }).parentElement!;
+    for (const text of [
+      'Dominus Aldous',
+      'The Church',
+      'Theocracy',
+      'Beatrys',
+      'By her husband',
+      'Lost in the revolt',
+      'Ruler:',
+      'Heir:',
+      'Corin',
+      'Claim:',
+      'Chartered To:',
+    ]) {
+      expect(within(republic).getByText(text)).toBeInTheDocument();
+    }
+    const empire = screen.getByRole('heading', { name: 'The Old Empire' }).parentElement!;
+    expect(within(empire).getByText('Titular')).toBeInTheDocument();
+    expect(within(empire).getByText('In revolt, at war')).toBeInTheDocument();
+    expect(within(empire).queryByText('Claims:')).not.toBeInTheDocument();
   });
 
   it('lists organizations by kind as links and boards as names with a phrase, never a number', () => {

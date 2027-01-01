@@ -155,11 +155,12 @@ test('every row carries its people, summed over the land beneath a duchy (#5069)
   expect(within(fervor).getByText('4,200')).toBeInTheDocument();
 });
 
-test(`a contested title gets the plate's cl row and "claimed by <name>" replaces sworn to`, () => {
+test(`a contested title gets the plate's cl row and "claimed by <name>" beside sworn to`, () => {
   const { container } = renderWithProviders(<LadderTable rows={[...rows, contestedRow]} />);
   expect(screen.getByText('claimed by Piropa')).toBeInTheDocument();
   expect(container.querySelector('tr.cl')).not.toBeNull();
   expect(container.querySelector('tr.cl')?.textContent).toContain('Brasa');
+  expect(container.querySelector('tr.cl')?.textContent).toContain(contestedRow.sworn_to);
 });
 
 describe('with rowHref', () => {

@@ -9,7 +9,7 @@ from django.test import TestCase
 from world.areas.tests.test_worldmap import tiny_map
 from world.areas.worldmap.services import create_region_map, import_region_map_file, set_footprint
 from world.character_creation.factories import RealmFactory
-from world.character_sheets.factories import CharacterSheetFactory
+from world.roster.factories import KinspersonFactory
 from world.societies.factories import OrganizationFactory
 from world.societies.houses.almanach import (
     assign_holder,
@@ -61,11 +61,7 @@ class TitleStationTests(TestCase):
         with self.assertRaises(ValidationError):
             CharteredFief(title=crown).full_clean()  # no fief yet: a form error, not a 500
         with self.assertRaises(ValidationError):
-            TitleClaim(title=crown).full_clean()  # neither claimant nor house
-        with self.assertRaises(ValidationError):
-            TitleClaim(
-                title=crown, claimant=CharacterSheetFactory(), house=OrganizationFactory()
-            ).full_clean()
+            TitleClaim(title=crown).full_clean()  # no claimant yet
 
     def test_a_charter_names_lower_tiers_in_its_realm(self) -> None:
         other_realm = RealmFactory(name="Inferna")
@@ -156,17 +152,12 @@ class ChartersClaimsAndOathsTests(TestCase):
         assert chartered_extent(self.old_crown) == {(1, 1), (2, 1)}
         assert [f.fief_id for f in self.old_crown.charter.all()] == [self.brittany.pk]
 
-    def test_record_and_withdraw_a_claim_by_a_person_and_by_a_house(self) -> None:
-        sharlotte = CharacterSheetFactory()
+    def test_record_and_withdraw_a_persons_claim(self) -> None:
+        sharlotte = KinspersonFactory(name="Sharlotte")
         claim = record_claim(title=self.old_crown, claimant=sharlotte, basis="The exiled queen")
-        house_claim = record_claim(title=self.brittany, house=self.throne, basis="Carried")
         assert claim.claimant_id == sharlotte.pk
-        assert claim.house_id is None
-        assert house_claim.house_id == self.throne.pk
         with self.assertRaises(HousesServiceError):
             record_claim(title=self.old_crown, claimant=sharlotte)
-        with self.assertRaises(HousesServiceError):
-            record_claim(title=self.old_crown)
         withdraw_claim(claim)
         assert not TitleClaim.objects.filter(title=self.old_crown).exists()
 

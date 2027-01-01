@@ -1,6 +1,7 @@
 # ADR-4983: Chartered fiefs and claims are two relations beside the land tree
 
-**Status:** Accepted (2026-11-03, #4983 slice 1, #4984). Extends ADR-0313.
+**Status:** Accepted (2026-11-03, #4983 slice 1, #4984). Extends ADR-0313. Superseded in part by
+ADR-6197: a claimant is a person in the family tree, never a house.
 
 The containment tree (`Area.parent`, footprints derived from it) stays the one de facto rule of
 who holds what. Beside it sit two separate relations: `CharteredFief` (title → fief: what a
