@@ -178,6 +178,19 @@ def _creation_wording() -> list[DefaultSpec]:
         )
         for key in PERSONALIZATION_COPY_KEYS
     ]
+    specs.append(
+        RowSpec(
+            group=group,
+            label="the Feedback button at the foot of each step (blank takes it away)",
+            model=CGExplanation,
+            lookup={"key": "feedback_link"},
+            fields={
+                "key": "feedback_link",
+                "text": "Feedback",
+                "help_text": "The button at the foot of every step. Blank takes it away.",
+            },
+        )
+    )
     return specs
 
 

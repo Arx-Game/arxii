@@ -8,6 +8,7 @@ export function FeedbackPage() {
       intro="Staff read all feedback."
       placeholder="What's on your mind?"
       successMessage="Thanks for your feedback. Staff will review it."
+      submitWithoutCharacter={(description) => submitFeedback({ description })}
       submitFn={submitFeedback}
     />
   );

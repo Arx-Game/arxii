@@ -5,7 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0253_outfits_gather_acclaim")]
+    dependencies = [("arxii", "0257_outfits_gather_acclaim")]
 
     operations = [
         migrations.CreateModel(

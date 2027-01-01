@@ -27,6 +27,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 2,
@@ -50,6 +53,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 3,
@@ -73,6 +79,9 @@ const rows = [
     chain_top_id: 3,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 
@@ -113,6 +122,9 @@ test('folds a march row into the County button instead of a separate March butto
       chain_top_id: 4,
       population: 0,
       claimant_name: '',
+      family_id: null,
+      land_line: '',
+      land_text: '',
     },
   ];
   renderWithProviders(

@@ -814,7 +814,7 @@ def _fire_discovery_if_authored(thread: Thread, perk: ThreadPerk) -> None:
         _fire_discovery(thread, perk)
 
 
-def _lock_owner(sheet_id: int) -> None:
+def lock_owner(sheet_id: int) -> None:
     """Hold the owner's sheet row until the transaction ends.
 
     A buy checks her other threads for the same perk and a refund checks the thread for an
@@ -869,7 +869,7 @@ def buy_thread_perk(  # noqa: PLR0913 - the holding's own columns
     )
 
     with transaction.atomic():
-        _lock_owner(thread.owner_id)
+        lock_owner(thread.owner_id)
         live = Thread.objects.select_for_update().filter(pk=thread.pk, retired_at__isnull=True)
         if not list(live.values_list("pk", flat=True)):
             raise PerkDoesNotFit
@@ -993,7 +993,7 @@ def refund_thread_perk(holding: ThreadPerkHolding) -> int:
     if in_a_fight(sheet) or _scene_runs_here(sheet):
         raise PerkRefundInScene
     with transaction.atomic():
-        _lock_owner(sheet.pk)
+        lock_owner(sheet.pk)
         still_held = ThreadPerkHolding.objects.select_for_update().filter(
             pk=holding.pk, refunded_at__isnull=True
         )

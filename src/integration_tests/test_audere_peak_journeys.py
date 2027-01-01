@@ -1,10 +1,12 @@
 """Journeys for when a fight may offer Audere, and for the damage deadly Soulfray deals.
 
 Ysmay is always at her own limit here: at Ripping, casting at 20 intensity where the offer asks
-for 15. Whether the offer opens is then the fight's doing. The fight must reach 20: an ally's
-fall and a GM's dramatic beat are worth 6 each. A round is worth what the fight's curve says: 1
-in an ordinary fight, 2 with a boss, 4 in the fight that decides the story. Only a curve that can
-peak goes past 19. Which curve a fight has comes from what it is, until its GM picks another.
+for 15. Whether the offer opens is then the fight's doing. The fight must reach 20. An ally
+knocked out, an ally struck down and a GM's dramatic beat are worth 6 each. A round is worth what
+the fight's curve says: 1 in an ordinary fight, 2 with a boss, 4 in the fight that decides the
+story. Rounds, knockouts and bosses stop at the curve's ceiling: 10 in an ordinary fight, 14 where
+an episode is decided, 20 where the story is. An ally struck down or bleeding out and a GM's beat
+go past it and raise it. Which curve a fight has comes from what it is, until its GM picks another.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from world.combat.escalation import (
     apply_dramatic_surge,
     apply_escalation_tick,
     install_escalation_room_triggers,
+    lift_the_fight,
 )
 from world.combat.factories import (
     BossOpponentFactory,
@@ -50,7 +53,7 @@ from world.combat.services import (
 )
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionDamageOverTimeFactory, DamageTypeFactory
-from world.conditions.models import ConditionInstance
+from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.magic.constants import AUDERE_MAJORA_SEED_TEMPLATE_NAME, AUDERE_SEED_TEMPLATE_NAME
@@ -78,7 +81,7 @@ from world.vitals.peril_designations import bleed_out_condition_id
 from world.vitals.services import is_dead, tick_round_for_targets
 
 PEAK = 20
-CEILING = PEAK - 1
+CEILING = 10
 MOMENT = 6
 
 
@@ -93,9 +96,9 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
         self.ordinary = self.curve("Ordinary", 1)
         self.curve("Boss", 2, suggested_for=FightKind.BOSS)
         self.curve("Duel", 3, suggested_for=FightKind.DUEL)
-        self.curve("Episode", 2, suggested_for=FightKind.EPISODE, can_peak=True)
-        self.curve("Chapter", 3, suggested_for=FightKind.CHAPTER, can_peak=True)
-        self.curve("Story", 4, suggested_for=FightKind.STORY, can_peak=True)
+        self.curve("Episode", 2, suggested_for=FightKind.EPISODE, ceiling=PEAK - MOMENT)
+        self.curve("Chapter", 3, suggested_for=FightKind.CHAPTER, ceiling=15)
+        self.curve("Story", 4, suggested_for=FightKind.STORY, ceiling=PEAK)
         StakesEscalationModifier.objects.create(
             stakes_level=StakesLevel.LOCAL, default_curve=self.ordinary
         )
@@ -113,7 +116,7 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
             intensity_step=step,
             spike_intensity_amount=MOMENT,
             peril_spike_intensity_amount=0,
-            **kind,
+            **{"ceiling": CEILING, **kind},
         )
 
     def joins(self, name: str):
@@ -126,6 +129,10 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
     def falls(self, participant) -> None:
         """A blow that takes them from full health to 15 of 100."""
         apply_damage_to_participant(participant, 85)
+
+    def struck_down(self, participant) -> None:
+        """A blow that takes them past 0, from full health or from 15."""
+        apply_damage_to_participant(participant, 130)
 
     def intensity_of(self, character) -> int:
         return CharacterEngagement.objects.get(character=character.sheet_data).intensity
@@ -187,12 +194,53 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         tam, _ = self.joins("Tam")
         self.assertEqual(self.intensity_of(tam), 5)
 
-    def test_no_run_of_disasters_takes_it_to_the_peak(self) -> None:
+    def test_knockouts_do_not_take_it_past_the_ceiling(self) -> None:
         for participant in (self.hobb_fighting, self.wren_fighting):
             self.falls(participant)
+        self.assertEqual(self.fight(), CEILING)
         self.climbs(10)
         self.assertEqual(self.fight(), CEILING)
         self.assert_not_offered()
+
+    def test_an_ally_struck_down_early_still_counts_at_the_end(self) -> None:
+        self.struck_down(self.hobb_fighting)
+        self.assertEqual(self.fight(), MOMENT)
+        self.climbs(40)
+        self.assertEqual(self.fight(), CEILING + MOMENT)
+        self.assert_not_offered()
+
+    def test_a_killing_blow_counts_on_top_of_the_knockout_before_it(self) -> None:
+        self.falls(self.hobb_fighting)
+        self.struck_down(self.hobb_fighting)
+        self.struck_down(self.hobb_fighting)
+        self.assertEqual(self.fight(), 2 * MOMENT)
+        self.climbs(40)
+        self.assertEqual(self.fight(), CEILING + MOMENT)
+
+    def test_one_death_counts_the_bigger_of_its_two_moments_in_either_order(self) -> None:
+        seed_dying()
+        self.ordinary.peril_spike_intensity_amount = MOMENT + 2
+        self.ordinary.save(update_fields=["peril_spike_intensity_amount"])
+        bleeding_out = ConditionTemplate.objects.get(pk=bleed_out_condition_id())
+        self.climbs(40)
+
+        lift_the_fight(
+            self.encounter,
+            self.encounter.curve,
+            amount=MOMENT,
+            trigger_kind=SurgeTriggerKind.ALLY_STRUCK_DOWN,
+            subject_sheet=self.hobb.sheet_data,
+            bystanders_of=self.hobb.sheet_data,
+        )
+        self.assertEqual(self.fight(), CEILING + MOMENT)
+        apply_condition(self.hobb, bleeding_out)
+        self.assertEqual(self.fight(), CEILING + MOMENT + 2)
+
+        apply_condition(self.wren, bleeding_out)
+        self.assertEqual(self.fight(), CEILING + 2 * (MOMENT + 2))
+        self.struck_down(self.wren_fighting)
+        self.climbs(1)
+        self.assertEqual(self.fight(), CEILING + 2 * (MOMENT + 2))
 
     def test_her_own_limit_is_not_enough(self) -> None:
         self.assert_not_offered()
@@ -264,7 +312,20 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         self.assertLess(self.fight(), PEAK)
 
         self.falls(self.hobb_fighting)
-        self.assertEqual(self.fight(), 4 * 4 + MOMENT)
+        self.assertEqual(self.fight(), PEAK)
+        self.assert_offered()
+
+    def test_an_episode_reaches_the_peak_only_when_somebody_is_struck_down(self) -> None:
+        episode = self.finale().episode
+        episode.is_ending = False
+        episode.save(update_fields=["is_ending"])
+        EpisodeFactory(chapter=episode.chapter, order=episode.order + 1)
+        self.climbs(40)
+        self.falls(self.hobb_fighting)
+        self.assertEqual(self.fight(), PEAK - MOMENT)
+
+        self.struck_down(self.hobb_fighting)
+        self.assertEqual(self.fight(), PEAK)
         self.assert_offered()
 
     def test_a_loss_nobody_wrote_makes_it_an_ordinary_fight(self) -> None:
@@ -401,7 +462,7 @@ class WhatKindOfFightItIs(_AFightThatMayPeak):
 
         self.picks("Story")
         self.climbs(5)
-        self.assertEqual(self.fight(), 3 + 5 * 4)
+        self.assertEqual(self.fight(), PEAK)
         self.assert_offered()
 
     def test_the_gm_can_calm_a_climax_and_take_the_suggestion_back(self) -> None:
@@ -420,7 +481,17 @@ class WhatKindOfFightItIs(_AFightThatMayPeak):
         story.save(update_fields=["is_non_lethal"])
         self.picks("Story")
         self.climbs(20)
-        self.assertEqual(self.fight(), CEILING)
+        self.assertEqual(self.fight(), PEAK - 1)
+        self.struck_down(self.hobb_fighting)
+        lifted = lift_the_fight(
+            self.encounter,
+            self.encounter.curve,
+            amount=MOMENT,
+            trigger_kind=SurgeTriggerKind.GM_MANUAL,
+            subject_sheet=self.wren.sheet_data,
+        )
+        self.assertTrue(lifted)
+        self.assertEqual(self.fight(), PEAK - 1)
         self.assert_not_offered()
 
     def test_only_a_gm_starts_a_fight_on_a_curve_of_their_choice(self) -> None:
@@ -483,6 +554,13 @@ class AGameMasterAtTheTable(_AFightThatMayPeak):
         self.assertTrue(beat.detail.success, beat.detail.message)
         for character in (self.ysmay, self.hobb, self.wren):
             self.assertEqual(self.intensity_of(character), 4 * 4 + MOMENT)
+
+        again = self.web(
+            self.ravenna, "gm_trigger_dramatic_beat", target=self.wren.pk, reason="So does hers."
+        )
+        self.assertFalse(again.detail.success)
+        self.assertEqual(again.detail.message, "This fight has already had its dramatic beat.")
+        self.assertEqual(self.fight(), 4 * 4 + MOMENT)
         self.assert_offered()
 
 

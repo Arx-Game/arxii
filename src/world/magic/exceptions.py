@@ -1147,6 +1147,17 @@ class ThreadAnchorTakenError(ThreadResonanceChangeError):
         super().__init__(user_message or ThreadAnchorTakenError.user_message)
 
 
+class ThreadCannotMove(MagicError):
+    """A thread could not be moved to another facet (#6164); the message says why."""
+
+    user_message = "Only a thread on a facet can be moved."
+
+    def __init__(self, user_message: str | None = None) -> None:
+        super().__init__(user_message or self.user_message)
+        if user_message is not None:
+            self.user_message = user_message
+
+
 class UnknownResonance(MagicError):
     """No Resonance row has the id a ritual was given (telnet and web share this refusal)."""
 

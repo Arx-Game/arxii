@@ -24,7 +24,7 @@ export const DEFINER_LADDER_MODE = 'founder' as const;
 
 /** `?for=` cut of the realm ladder (`AlmanachRealmViewSet.ladder`) — `staff`
  * stays `IsAdminUser`; the definer's cut is opened to any authenticated player
- * (Plan B Task 3) so `SeatPicker`/`DefinerAlmanach` can read it directly. */
+ * (Plan B Task 3) so character creation's houses overview and `DefinerAlmanach` can read it. */
 export type LadderMode = 'staff' | typeof DEFINER_LADDER_MODE;
 
 export type AlmanachHouseSummary = components['schemas']['AlmanachHouseSummary'];

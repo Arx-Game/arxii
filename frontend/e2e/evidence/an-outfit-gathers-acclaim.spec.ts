@@ -110,5 +110,5 @@ test('an outfit shows its acclaim, and asks before it becomes another outfit', a
 
   await question.getByRole('button', { name: 'Save as new outfit' }).click();
   await expect.poll(() => removed).toEqual(['DELETE']);
-  await expect(question).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });

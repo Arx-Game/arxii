@@ -14,8 +14,8 @@ builder and dashboard does, its files, URLs, tests and change history. Rules and
 `web/admin/import_hub/views.py`, `templates/admin/import_hub.html`; `staff_member_required`)
 listing every way authored content comes in, each with its own preview and confirm: the table
 pastes (superuser-only cards: distinctions, `admin_distinction_paste`; place names,
-`admin_place_name_paste`; a grid, `admin_grid_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
-disaster recovery because its merge/replace can overwrite credited rows, ADR-0201), and the
+`admin_place_name_paste`; a grid, `admin_grid_paste`), the JSON fixture upload (`admin_import_upload`,
+which only adds rows, ADR-6192), and the
 private content-repo load (`admin_content_load`, empty databases only). Game Setup's import
 links point at the hub.
 
@@ -2371,12 +2371,12 @@ If an agent is asked about any of these topics, this is the system:
 
 ### Key Files
 
-- `services.py` - `analyze_fixture()` dry-run analysis and `execute_import()` atomic pipeline
+- `services.py` - `analyze_fixture()` dry-run analysis and `execute_import()`, which adds new rows
 - `views.py` - `export_preview()`, `export_data()`, `import_upload()`, `import_execute()` views
 - `models.py` - `AdminExcludedModel` and `AdminPinnedModel`
 - `templates/admin/export_preview.html` - Model inventory with include/exclude checkboxes
 - `templates/admin/import_upload.html` - File upload form
-- `templates/admin/import_preview.html` - Per-model dry-run analysis with merge/replace/skip controls
+- `templates/admin/import_preview.html` - Per-model dry-run analysis with a choice to add new rows or skip
 - `templates/admin/import_results.html` - Post-import results summary
 - `tests/test_export_import.py` - Comprehensive tests for the analysis and import pipeline
 
@@ -2395,11 +2395,14 @@ If an agent is asked about any of these topics, this is the system:
 2. Upload a fixture JSON file
 3. `analyze_fixture()` parses the file and compares against current DB state
 4. Import Preview shows per-model breakdown: new/changed/unchanged/local-only records
-5. Per-model action controls: Merge (default) / Replace / Skip
-6. Merge: update existing by natural key, create new, preserve local-only
-7. Replace: delete all then re-insert
-8. `execute_import()` runs in `transaction.atomic()` with full rollback on any error
-9. Records are deserialized per-model in dependency order (parents before children)
+5. Per-model choice: Add new rows / Skip. No upload changes or deletes a row (ADR-6192)
+6. A model with a natural key: a record whose key exists is skipped, and the rest are added
+7. A model without one: every record is added, and a clash with an existing row stops the
+   import. The page suggests Skip for it once the table holds rows
+8. An automatic row number in the file is ignored, and every write is a `force_insert`. A
+   link has to name its row by natural key; a link given by row number is refused
+9. `execute_import()` runs in `transaction.atomic()`; the first error rolls everything back
+10. Records are read one by one in dependency order (parents before children)
 
 **Blocklist Approach:**
 - New models export by default (no code changes needed)

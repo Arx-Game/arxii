@@ -2,7 +2,7 @@
  * Definer Almanach step/tier helpers (#3983 Plan B Task 4). `TIER_RANK`
  * mirrors `ladder/tree.ts`'s `TIER_ORDER` (which itself mirrors
  * `world.societies.houses.constants.TitleTier`, #3091) as a numeric rank —
- * the Claim gate on `SeatPicker`'s trailing column compares a row's tier
+ * the houses overview's Customize gate (`canClaim`) compares a row's tier
  * rank against the definer's Upbringing ceiling
  * (`OriginTemplate.max_claim_tier`). Duplicated here rather than exported
  * from `ladder/tree.ts` (that file is Plan A Task 8's, outside this task's
@@ -12,7 +12,7 @@
 import type { ClaimableTitle, HouseTemplateOption } from '@/character-creation/api';
 import type { OriginTemplate } from '@/character-creation/types';
 
-import { STATES } from '../copy';
+import { PICK_A_FAMILY, STATES } from '../copy';
 import type { LadderRow } from '../types';
 
 export type DefinerStep = 'seat' | 'house' | 'family' | 'land' | 'estate' | 'record';
@@ -98,7 +98,8 @@ export interface DefinerContentsGroup {
 }
 
 export const DEFINER_CONTENTS: DefinerContentsGroup[] = [
-  { label: 'Holdings', entries: [{ step: 'seat', label: 'The Seat' }] },
+  // The land is picked on the houses overview (#6163), which the 'seat' step now is.
+  { label: 'Lineage', entries: [{ step: 'seat', label: PICK_A_FAMILY }] },
   {
     label: 'House',
     entries: [

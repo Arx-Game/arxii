@@ -14,16 +14,17 @@ from actions.definitions.thread_perks import (
     RenameThreadPerkAction,
     ThreadPerkListingAction,
 )
+from actions.definitions.threads import MoveThreadAction
 from commands.command import ArxCommand
 from commands.syntax.forms import Form
 
 
 class CmdThreads(ArxCommand):
-    """Manage your threads.
+    """List your threads, buy or refund their perks, or move one to another facet.
 
     A thread is named by its own name, its anchor's name or its number. A perk is named by
     its name or its number, as the perk list prints them. A refund is never allowed during a
-    scene.
+    scene. Moving a thread to another facet costs gold.
     """
 
     key = "threads"
@@ -34,6 +35,7 @@ class CmdThreads(ArxCommand):
         Form("", ListThreadsAction),
         Form("", ListThreadsAction, sub_verb="list"),
         Form("<thread>", ThreadPerkListingAction, sub_verb="perks"),
+        Form("<thread> to <facet>", MoveThreadAction, sub_verb="move"),
         Form("buy <thread>=<perk> [name=<custom_name>]", BuyThreadPerkAction, sub_verb="perk"),
         Form("refund <thread>=<holding>", RefundThreadPerkAction, sub_verb="perk"),
         Form(

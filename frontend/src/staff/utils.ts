@@ -1,4 +1,4 @@
-import type { InboxItem, SubmissionStatus } from '@/staff/types';
+import type { InboxItem, PlayerFeedback, SubmissionStatus } from '@/staff/types';
 
 export function detailPath(item: InboxItem): string {
   switch (item.source_type) {
@@ -38,3 +38,9 @@ export const STATUS_OPTIONS: { label: string; value: SubmissionStatus | undefine
   { label: 'Reviewed', value: 'reviewed' },
   { label: 'Dismissed', value: 'dismissed' },
 ];
+
+/** Who sent a note: the face they wore and the account, or the account alone (#6180). */
+export function feedbackSender(item: PlayerFeedback): string {
+  const { reporter_persona_name: name, reporter_account_username: account } = item;
+  return name ? `${name} (${account})` : account;
+}

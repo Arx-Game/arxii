@@ -37,7 +37,7 @@ from actions.target_resolution import resolve_worn_menu_items
 from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from web.admin.constants import ImportAction
-from web.admin.services import execute_import
+from web.admin.services import execute_import, save_deserialized
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
@@ -821,39 +821,37 @@ class CachedRowsSurviveEveryWriter(_TheLantern):
         self.assertIn(SCAR_EYE, self.look())
 
     def test_an_import_that_puts_a_garment_back_on(self) -> None:
-        """Regression for #5403. A merge import saves rows without their ``save()``, so
+        """Regression for #5403. A data import saves rows without their ``save()``, so
         Rook's worn list missed the row it created."""
         cloak = f"{GARMENT}0"
-        fixture = serializers.serialize("json", [self.garments[0]])
+        [record] = json.loads(serializers.serialize("json", [self.garments[0]]))
         unequip_item(equipped_item=self.garments[0])
         self.assertNotIn(cloak, self.look())
-        result = execute_import(fixture, {"arxii.equippeditem": ImportAction.MERGE})
-        self.assertTrue(result.success, result.error_message)
+        [built] = serializers.deserialize("json", json.dumps([{**record, "pk": None}]))
+        save_deserialized(built)
         self.assertIn(cloak, self.look())
 
     def test_an_import_that_rolls_back_keeps_the_look_table(self) -> None:
-        """Regression for #5403. A rolled-back replace of the look-chance table left
-        ``cached_all`` serving the rows it saved and missing the row it deleted."""
+        """Regression for #5403. A rolled-back import of the look-chance table left
+        ``cached_all`` serving the row it saved."""
         self.look()
-        self.assertEqual(chance_for_success_level(self.success.success_level), 100)
+        better = CheckOutcome.objects.filter(success_level__gt=self.success.success_level).first()
+        self.assertEqual(chance_for_success_level(better.success_level), 100)
         award_pk = LookOutcomeAward.objects.get().pk
-        # A replace with a lower chance whose second save fails, so the import rolls back.
-        record = {
-            "model": "arxii.lookoutcomeaward",
-            "pk": 9001,
-            "fields": {"outcome_tier": self.success.pk, "detail_chance_percent": 5},
-        }
-        broken = {**record, "pk": 9002, "fields": {"outcome_tier": self.success.pk}}
+        # A lower chance for a better outcome, then a record that fails, so all rolls back.
+        fields = {"outcome_tier": better.pk, "detail_chance_percent": 5}
+        record = {"model": "arxii.lookoutcomeaward", "fields": fields}
+        broken = {**record, "fields": {"outcome_tier": self.failure.pk}}
         result = execute_import(
-            json.dumps([record, broken]), {"arxii.lookoutcomeaward": ImportAction.REPLACE}
+            json.dumps([record, broken]), {"arxii.lookoutcomeaward": ImportAction.ADD}
         )
         self.assertFalse(result.success)
         self.assertEqual(list(LookOutcomeAward.objects.values_list("pk", flat=True)), [award_pk])
-        self.assertEqual(chance_for_success_level(self.success.success_level), 100)
+        self.assertEqual(chance_for_success_level(better.success_level), 100)
 
     def test_allowed_options_written_by_an_import_or_a_seed(self) -> None:
-        """Regression for #5403. ``cached_allowed_options`` kept an empty list after an
-        import or a seed set the link's options."""
+        """Regression for #5403. ``cached_allowed_options`` kept an old list after a seed
+        set the link's options. An import only writes them on a link it adds (#6192)."""
         link = SpeciesFormTrait.objects.get(species=self.sheet.species, trait=self.tail)
         barbed = FormTraitOption.objects.get(trait=self.tail, name="q_barbed")
         plain = FormTraitOption.objects.get(trait=self.tail, name="q_plain")
@@ -862,9 +860,11 @@ class CachedRowsSurviveEveryWriter(_TheLantern):
             "json", [link], use_natural_foreign_keys=True, use_natural_primary_keys=True
         )
         records = json.loads(fixture)
-        records[0]["fields"]["allowed_options"] = [plain.pk]
-        result = execute_import(json.dumps(records), {"arxii.speciesformtrait": ImportAction.MERGE})
+        records[0]["fields"]["allowed_options"] = [list(plain.natural_key())]
+        link.delete()
+        result = execute_import(json.dumps(records), {"arxii.speciesformtrait": ImportAction.ADD})
         self.assertTrue(result.success, result.error_message)
+        link = SpeciesFormTrait.objects.get(species=self.sheet.species, trait=self.tail)
         self.assertEqual(link.cached_allowed_options, [plain])
         link.set_allowed_options([barbed])
         self.assertEqual(link.cached_allowed_options, [barbed])

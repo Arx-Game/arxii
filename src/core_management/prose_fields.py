@@ -166,6 +166,9 @@ NON_PROSE_TEXT_FIELDS = frozenset(
         "stream_kind",
         "target_object_name",
         "title",
+        # A Beginning's gendered titles ("Princess"): labels, as ``title`` is.
+        "title_female",
+        "title_male",
         "variable_name",
         "variant_name",
     }

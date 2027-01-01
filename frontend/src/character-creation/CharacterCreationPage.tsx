@@ -27,6 +27,7 @@ import {
 } from './components';
 import { MessageEntry, sentBackNotes } from './components/ApplicationThread';
 import { RestartDialog } from './components/RestartDialog';
+import { StepFeedback } from './components/StepFeedback';
 import { LineagePageTurn } from './components/lineage/LineagePageTurn';
 import {
   CHAPTERS,
@@ -399,6 +400,7 @@ export function CharacterCreationPage() {
               )}
             </StageErrorBoundary>
             {pageTurn}
+            <StepFeedback stage={draft.current_stage} copy={copy} />
           </div>
         </div>
       </PointsHint.Provider>

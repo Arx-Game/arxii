@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.magic_shapes import OwnThread
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     TARGET_MISSING_MESSAGE,
@@ -259,3 +260,48 @@ def _anchor(sheet: CharacterSheet, kwargs: dict[str, Any]) -> tuple[str, Any] | 
             return side
         return TargetKind.RELATIONSHIP_TRACK, side
     return _ANCHOR_KINDS[named[0]], kwargs[named[0]]
+
+
+@dataclass
+class MoveThreadAction(Action):
+    """Move a facet thread to another facet, for gold (#6164)."""
+
+    key: str = "move_thread"
+    name: str = "Move Thread"
+    icon: str = "link"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "thread": Record(OwnThread()),
+        "facet": Record(NamedRow(Facet, _every(Facet))),
+    }
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.currency.constants import format_coppers  # noqa: PLC0415
+        from world.magic.exceptions import (  # noqa: PLC0415
+            ThreadAnchorTakenError,
+            ThreadCannotMove,
+        )
+        from world.magic.services.threads import (  # noqa: PLC0415
+            move_thread_to_facet,
+            thread_move_cost,
+        )
+
+        thread, facet = kwargs["thread"], kwargs["facet"]
+        left, cost = thread.target_facet, thread_move_cost(thread)
+        try:
+            move_thread_to_facet(thread, facet)
+        except (ThreadAnchorTakenError, ThreadCannotMove) as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        return ActionResult(
+            success=True,
+            message=f"Your thread moves from {left.name} to {facet.name} for "
+            f"{format_coppers(cost)}.",
+            data={"thread": thread},
+        )
