@@ -2060,6 +2060,7 @@
   - material_buckets <- items.MaterialBucket
   - material_grants_received <- items.OrgMaterialLedgerEntry
   - vault_transits <- items.VaultTransit
+  - fashion_votes <- items.FashionVote
   - trade_sessions_initiated <- items.TradeSession
   - trade_sessions_received <- items.TradeSession
   - trade_stakes <- items.TradeItemStake
@@ -5139,6 +5140,7 @@
 - `format_ic_date(ic_dt: datetime.datetime) -> str - Inline IC date: "Dreaming 14 (1/14/1012)".`
 - `format_ic_date_long(ic_dt: datetime.datetime) -> str - Full IC date for tooltips: "the 14th of the Month of Dreaming, Year 1012".`
 - `format_ic_month_day(month: int, day: int) -> str - A yearless IC date such as a birthday or feast day: "Dreaming 14 (1/14)".`
+- `format_ic_month_opening(month: int, year: int) -> str - The first day of a month still to come: "First Day of Ending (12/1/1000)".`
 - `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a present or future real datetime to IC datetime, or None if no clock exists.`
 - `get_ic_elapsed(start: datetime.datetime, end: datetime.datetime) -> datetime.timedelta | None - In-game time that passed between two real moments, or None if no clock exists.`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
@@ -5655,6 +5657,14 @@
   - society -> societies.Society [FK]
   - facet -> magic.Facet [FK]
 
+### FashionNomination
+**Foreign Keys:**
+  - review -> items.FashionReview [FK]
+  - outfit -> items.Outfit [FK]
+  - persona -> scenes.Persona [FK] (nullable)
+**Pointed to by:**
+  - votes <- items.FashionVote
+
 ### FashionPresentation
 **Foreign Keys:**
   - event -> events.Event [FK]
@@ -5665,6 +5675,16 @@
 **Pointed to by:**
   - endorsements <- magic.PresentationEndorsement
   - showings <- items.FashionShowing
+
+### FashionReview
+**Pointed to by:**
+  - nominations <- items.FashionNomination
+  - votes <- items.FashionVote
+
+### FashionReviewSettings
+**Foreign Keys:**
+  - room -> evennia_extensions.RoomProfile [FK] (nullable)
+  - organization -> societies.Organization [FK] (nullable)
 
 ### FashionShowing
 **Foreign Keys:**
@@ -5689,6 +5709,12 @@
 **Foreign Keys:**
   - fashion_style -> items.FashionStyle [FK]
   - target -> mechanics.ModifierTarget [FK]
+
+### FashionVote
+**Foreign Keys:**
+  - review -> items.FashionReview [FK]
+  - nomination -> items.FashionNomination [FK]
+  - voter -> character_sheets.CharacterSheet [FK]
 
 ### FinishingPass
 **Foreign Keys:**
@@ -6018,6 +6044,7 @@
   - shown_pieces <- items.OutfitShownPiece
   - presentations <- items.FashionPresentation
   - statement_showings <- items.FashionShowing
+  - nominations <- items.FashionNomination
 
 ### OutfitShownPiece
 **Foreign Keys:**

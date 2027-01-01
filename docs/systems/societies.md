@@ -748,6 +748,12 @@ PRIMARY personas whose sheet is from the realm; renown = `total_prestige` × fam
 multiplier with no society lens; labels from the global `RankingBandLabel` set; the
 value never renders). Diegetic `RankingDisplay` boards are untouched.
 
+**How high a face stands (#6166):** `ranking_services.standing_steps(persona)` gives 0 to 3. The
+first in a society has 3, places 2 to 5 have 2 and places 6 to 20 have 1, counting members on the
+public Active roster and only in a society with ten of them. A face with no prestige has no place. A seated empire or kingdom gives its
+holder 3, a duchy 2, a march or county 1, and only while they wear their own face. The best one
+counts. The Fashion Review reads it.
+
 ---
 
 ## Key Constraints

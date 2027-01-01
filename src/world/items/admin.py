@@ -28,6 +28,9 @@ from world.items.models import (
     AudacityTuning,
     DistinctionItemGrant,
     EquippedItem,
+    FashionNomination,
+    FashionReview,
+    FashionReviewSettings,
     FashionStyle,
     FashionStyleBonus,
     GemDetails,
@@ -1116,3 +1119,39 @@ class DistinctionItemGrantAdmin(admin.ModelAdmin):
     list_display = ("distinction", "item_template")
     search_fields = ("distinction__name", "item_template__name")
     raw_id_fields = ("distinction", "item_template")
+
+
+@admin.register(FashionReviewSettings)
+class FashionReviewSettingsAdmin(admin.ModelAdmin):
+    """Where the Fashion Review is held, and who receives the donations (#6166)."""
+
+    list_display = ("__str__", "room", "organization")
+    autocomplete_fields = ["room", "organization"]
+
+    def has_add_permission(self, request) -> bool:  # noqa: ARG002
+        return not FashionReviewSettings.objects.cached_exists()
+
+
+class FashionNominationInline(admin.TabularInline):
+    """What was nominated and what it gained, read-only. Votes are never shown."""
+
+    model = FashionNomination
+    formset = OneRowPerFormSet
+    extra = 0
+    can_delete = False
+    fields = readonly_fields = ("outfit", "persona", "acclaim_gained")
+
+    def has_add_permission(self, request, obj=None) -> bool:  # noqa: ARG002
+        return False
+
+
+@admin.register(FashionReview)
+class FashionReviewAdmin(admin.ModelAdmin):
+    """A year's Fashion Review, read-only: the game opens it and counts it (#6166)."""
+
+    list_display = ("ic_year", "tallied_at")
+    readonly_fields = ("ic_year", "tallied_at")
+    inlines = [FashionNominationInline]
+
+    def has_add_permission(self, request) -> bool:  # noqa: ARG002
+        return False

@@ -207,6 +207,30 @@ the 5 new CRUD Actions.
 - Acclaim is never taken away. Losing the wardrobe (`Outfit.wardrobe` is `SET_NULL`) or the
   pieces never deletes an outfit; only its owner does.
 
+#### The yearly Fashion Review (#6166)
+`services/fashion_review.py` holds every rule here, `review_models.py` the tables, and the
+`FASHION_REVIEW_*` constants the numbers. The page is `/fashion-review`
+(`GET /api/items/fashion-review/`); on telnet it is `fashion`.
+
+- **Where.** At the Whisper House. Staff choose its room, and the organization that keeps the
+  donations, in the one `FashionReviewSettings` row. With no row nobody can take part.
+- **When.** From the first day of the eleventh in-game month a player nominates an outfit of
+  their own (`nominate_outfit`), and from the first of the twelfth votes are written
+  (`cast_vote`). Both close on New Year's Day. A paused clock pauses the Review.
+- **What qualifies.** An outfit that gained acclaim since the last count
+  (`Outfit.acclaim_gained_at`). What a Review itself gives does not count toward the next one.
+- **A nominated outfit cannot be deleted** until its Review is counted, since others paid to vote.
+- **What it costs.** `FASHION_REVIEW_FEE_GOLD` for each nomination and each vote, which leaves
+  the game. A donation goes to the house and adds 1 to the roll for each 500 gold, up to 100.
+- **The vote.** One for each character, never for an outfit of the same player, a borrower's character included. It rolls the
+  "Fashion Review" check. A success gives 1 acclaim, a critical 2, a spectacular 4 and an inhuman
+  one 10. The voter's standing (`societies.ranking_services.standing_steps`, 0 to 3) lowers the
+  level rolled against and lifts a success by that many tiers. It never lifts a failure.
+- **The count.** The hourly task `fashion.review_tally` counts a finished year once. All tied
+  for first gain 2 more, and the next nine places 1 more, ties included. `acclaimed_outfits` is
+  the list players read: each outfit, its gain and the face that nominated it. Who voted for
+  what is never shown.
+
 ### Ownership Ledger
 `OwnershipEvent` is append-only during normal play — ownership transitions are
 recorded, not overwritten. However, the soft-delete cleanup path (see "Destruction &
