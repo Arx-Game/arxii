@@ -82,23 +82,3 @@ class OriginStoryServiceTest(TestCase):
         clear_origin_slot(self.sheet, self.slot1)
         assert not CharacterOriginSlot.objects.filter(sheet=self.sheet, slot=self.slot1).exists()
         assert self.sheet.origin_story_state == OriginStoryState.NOT_STARTED
-
-    def test_assemble_prose(self) -> None:
-        """assemble_origin_prose composes frame + slot answers."""
-        from world.character_creation.services import (
-            assemble_origin_prose,
-            set_origin_slot,
-        )
-
-        set_origin_slot(self.sheet, self.slot1, "Mira cut the lock.")
-        set_origin_slot(self.sheet, self.slot2, "My name and my past.")
-        prose = assemble_origin_prose(self.sheet)
-        assert "escape from Salvation" in prose
-        assert "Mira cut the lock" in prose
-        assert "My name and my past" in prose
-
-    def test_assemble_prose_empty(self) -> None:
-        """assemble_origin_prose returns empty string when no slots."""
-        from world.character_creation.services import assemble_origin_prose
-
-        assert assemble_origin_prose(self.sheet) == ""

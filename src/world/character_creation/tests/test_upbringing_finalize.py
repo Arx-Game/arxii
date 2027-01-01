@@ -11,7 +11,6 @@ from world.character_creation.factories import (
 )
 from world.character_creation.models import CharacterOriginSlot
 from world.character_creation.services import (
-    assemble_origin_prose,
     finalize_character,
     set_family_path,
 )
@@ -53,9 +52,7 @@ class NamedFamilyFinalizeTest(FinalizationTestMixin, TestCase):
         row = CharacterOriginSlot.objects.get(sheet=sheet, slot=slot)
         assert row.value == "We kept the cisterns."
         assert row.choice is None
-        # The answer is a row and a line of the composed prose; the Background is the
-        # player's own text (#5178), and none was written here.
-        assert "We kept the cisterns." in assemble_origin_prose(sheet)
+        # The Background is the player's own text (#5178), and none was written here.
         assert sheet.background == ""
 
     def test_named_family_surname_used_in_character_name(self) -> None:
@@ -116,9 +113,6 @@ class ClaimedFamilyFinalizeTest(FinalizationTestMixin, TestCase):
 
         row = CharacterOriginSlot.objects.get(sheet=sheet, slot=slot)
         assert row.choice == head
-        told = assemble_origin_prose(sheet)
-        assert "Your place in it?" in told
-        assert "Head of the family" in told
         assert sheet.background == ""
         assert sheet.family == family
 

@@ -20,6 +20,7 @@ from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from world.character_creation.factories import LifeBeatFactory
 from world.checks import services as check_services
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
@@ -61,6 +62,7 @@ from world.progression.models import (
 )
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
+from world.scenes.models import Interaction
 from world.seeds.character_creation import ensure_durance_registration_ritual
 from world.seeds.default_rows import create_missing_default_rows, default_specs
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
@@ -368,10 +370,10 @@ class _Registration(ThreadsAndRitualsCase):
         self.assertEqual(response.status_code, 201, response.content)
         return response.json()["id"]
 
-    def accept(self, session: int) -> Any:
+    def accept(self, session: int, testament: str = TESTAMENT) -> Any:
         return self.api_as(self.corvin).post(
             f"{SESSIONS_URL}{session}/accept/",
-            {"participant_kwargs": {"testament": TESTAMENT}, "references": []},
+            {"participant_kwargs": {"testament": testament}, "references": []},
             format="json",
         )
 
@@ -474,6 +476,22 @@ class TheRegistration(_Registration):
 
         self.assertShownRow(self.wren, TESTAMENT)
         self.assertTold(self.wren, f"{self.corvin.key}: {TESTAMENT}")
+
+    def test_no_testament_says_only_the_name(self) -> None:
+        """Regression for #6262. The private Glimpse and life answers stay private."""
+        sheet = self.corvin.sheet_data
+        sheet.aura.glimpse_story = "The river spoke and I drowned my brother."
+        sheet.aura.save()
+        sheet.origin_slots.create(beat=LifeBeatFactory(), value="Nobody knows I was there.")
+        session = self.invite()
+        self.assertEqual(self.accept(session, testament="").status_code, 200)
+        self.watch(self.wren)
+
+        self.assertEqual(self.fire(session).status_code, 200)
+
+        posed = Interaction.objects.get(persona=sheet.primary_persona)
+        self.assertEqual(posed.content, f"I am {self.corvin.key}.")
+        self.assertShownRow(self.wren, posed.content)
 
 
 class TheDurance(ThreadsAndRitualsCase):

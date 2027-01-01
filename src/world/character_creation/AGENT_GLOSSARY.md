@@ -109,7 +109,7 @@ stands unknown and nothing is addable. _Avoid_: forced beat, default beat.
 The prose a face presents; public by design, one per face. For the real face it is the
 **Background** the player wrote at Final Touches, word for word; a second face writes its
 own in its door. Since #5178 nothing is drafted into it from the Upbringing answers or the
-beats: that composed prose (`assemble_origin_prose`) is read only by the Durance testament.
+beats.
 The beats are the true life and are private. _Avoid_: bio, backstory flag, public beats.
 
 **Maturation floor** (`CharacterSheet.maturation_floor`, #4124):

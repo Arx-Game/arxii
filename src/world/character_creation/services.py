@@ -7,7 +7,6 @@ draft management and character finalization.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -46,7 +45,6 @@ from world.character_creation.constants import (
     CommentType,
     FamilyPath,
     FinalTouchesPrompt,
-    LifeStage,
     OriginStoryState,
     Parentage,
     ParentFate,
@@ -3899,81 +3897,6 @@ def clear_origin_slot(sheet: CharacterSheet, slot: OriginTemplateSlot) -> None:
     """Delete a slot answer and recompute state."""
     CharacterOriginSlot.objects.filter(sheet=sheet, slot=slot).delete()
     refresh_origin_story_state(sheet)
-
-
-def assemble_origin_prose(sheet: CharacterSheet) -> str:
-    """Compose the frame narrative + slot answers into prose.
-
-    Pure template concatenation, no LLM. Read by the Durance testament
-    (``progression.services.durance_registration``); since #5178 it is no longer
-    written into ``Profile.background``, which is the player's own text. Returns
-    an empty string when the sheet has no answers and no beats.
-    """
-    rows = list(
-        sheet.origin_slots.select_related("slot__template", "choice", "beat").order_by(
-            "slot__sort_order", "beat__sort_order"
-        )
-    )
-    slots = [row for row in rows if row.slot_id is not None]
-    beats = [row for row in rows if row.beat_id is not None]
-    if not slots and not beats:
-        return ""
-
-    lines: list[str] = []
-    template: OriginTemplate | None = slots[0].slot.template if slots else None
-    if template is not None:
-        lines += [template.frame_narrative, ""]
-    lines.extend(_origin_slot_lines(slots))
-    lines.extend(_origin_beat_lines(beats))
-    return "\n".join(lines).strip()
-
-
-def _origin_slot_lines(slots: list[CharacterOriginSlot]) -> list[str]:
-    """Render the selected answers for an origin template."""
-    lines: list[str] = []
-    for row in slots:
-        lines.append(row.slot.prompt)
-        answer = row.choice.name if row.choice is not None else ""
-        if row.value:
-            answer = f"{answer}: {row.value}" if answer else row.value
-        lines.extend((answer, ""))
-    return lines
-
-
-def _origin_stage_lines(label: str, rows: list[CharacterOriginSlot]) -> list[str]:
-    """Render one stage and its known beats."""
-    if all(row.unknown for row in rows):
-        return [f"{label}: unknown", ""]
-    lines: list[str] = []
-    for row in rows:
-        if row.unknown:
-            continue
-        lines.append(f"{label}: {row.beat.name}")
-        if row.value:
-            lines.append(row.value)
-        lines.append("")
-    return lines
-
-
-def _origin_beat_lines(beats: list[CharacterOriginSlot]) -> list[str]:
-    """Render the life by stage, in chronological order.
-
-    The beats in the order of a life (#4124): the stage, the beat, the line the player
-    wrote under it. A stage every one of whose beats is unknown reads
-    "<Stage>: unknown" and nothing more; an unknown beat under a stage otherwise told
-    says nothing.
-    """
-    from world.character_creation.offers import LIFE_STAGE_ORDER  # noqa: PLC0415
-
-    beats.sort(key=lambda r: (LIFE_STAGE_ORDER.get(r.beat.life_stage, 99), r.beat.sort_order))
-    by_stage: dict[str, list[CharacterOriginSlot]] = defaultdict(list)
-    for row in beats:
-        by_stage[row.beat.life_stage].append(row)
-    lines: list[str] = []
-    for stage in sorted(by_stage, key=lambda v: LIFE_STAGE_ORDER.get(v, 99)):
-        label = LifeStage(stage).label if stage in LifeStage.values else stage
-        lines.extend(_origin_stage_lines(label, by_stage[stage]))
-    return lines
 
 
 # =============================================================================
