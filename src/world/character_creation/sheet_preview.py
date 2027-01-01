@@ -15,8 +15,10 @@ Three groups of keys:
 * filled from the draft: what approval writes for a new character (``WAITING_FILLED_KEYS``);
 * always empty for a new character (``covenants``, ``looks``, ``worn``, ``mentors``,
   ``ties``, ``ties_ap_this_week``, ``profile_picture``);
-* never built: ``staff_edit`` (staff only). ``can_edit`` is false, ``id`` is None (there is
-  no character yet), and ``theming`` and ``plate_ink`` are what a new character starts with.
+* handed in, not built: ``staff_edit``, the draft's stored values for staff while its
+  application is in review (``staff_edit.draft_staff_edit_fields``, #6198). ``can_edit``
+  is false, ``id`` is None (there is no character yet), and ``theming`` and ``plate_ink``
+  are what a new character starts with.
 
 Plus the keys only the waiting page reads: ``awaiting`` (the application's state) and the
 Estate, Growth and Knowledge tabs' contents (``purse``, ``carried``, ``xp_ledger``,
@@ -113,6 +115,7 @@ from world.character_sheets.types import (
     SkillEntry,
     SkillRef,
     SpecializationEntry,
+    StaffEditFields,
     StandingSection,
     StorySection,
     StrikingFeatureEntry,
@@ -208,10 +211,14 @@ def waiting_sheet_application(draft: CharacterDraft) -> DraftApplication | None:
     return application
 
 
-def build_waiting_sheet(draft: CharacterDraft) -> WaitingSheetPayload:
+def build_waiting_sheet(
+    draft: CharacterDraft, *, staff_edit: StaffEditFields | None = None
+) -> WaitingSheetPayload:
     """The in-game sheet's payload built from ``draft``, as its owner will read it (#5206).
 
     Only reads. See the module docstring for which keys are filled, empty and never built.
+    ``staff_edit`` is the draft's stored values for the Edit switch, handed in by the view
+    for staff while the application is in review (#6198).
     """
     plan = _plan(draft)
     stats, buffed = _stat_sections(plan)
@@ -226,7 +233,7 @@ def build_waiting_sheet(draft: CharacterDraft) -> WaitingSheetPayload:
         can_edit=False,
         identity=_identity(plan),
         appearance=_appearance(plan),
-        staff_edit=None,
+        staff_edit=staff_edit,
         stats=stats,
         buffed_stats=buffed,
         bonuses=_bonuses(plan),

@@ -273,3 +273,66 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(approved.status_code, 200, approved.content)
         # The draft is gone with approval; its id answers nothing.
         self.assertEqual(self.player.get(_sheet_url(self.draft.pk)).status_code, 404)
+
+    def test_staff_edit_her_sheet_while_they_review_it(self) -> None:
+        """#6198: staff change the draft from its waiting sheet while the application is in
+        review, under the finished sheet's own edit keys, and the save passes the rules a
+        player's save passes. Nobody else edits, and not before the claim or after."""
+        url = f"/api/character-creation/drafts/{self.draft.pk}/staff-edit/"
+        application = self._submit()
+        staff = self.api(self.staff)
+
+        # Submitted and unclaimed: no Edit switch, and no edit.
+        self.assertIsNone(staff.get(_sheet_url(self.draft.pk)).json()["staff_edit"])
+        self.assertEqual(staff.patch(url, {"concept": "Too soon"}, format="json").status_code, 404)
+
+        staff.post(f"/api/character-creation/applications/{application.pk}/claim/")
+        stored = staff.get(_sheet_url(self.draft.pk)).json()["staff_edit"]
+        self.assertEqual(stored["name"], "Wren")
+        self.assertEqual(stored["true_height_inches"], self.draft.height_inches)
+        # The player's own reading never carries the switch.
+        self.assertIsNone(self.player.get(_sheet_url(self.draft.pk)).json()["staff_edit"])
+
+        edited = staff.patch(
+            url,
+            {
+                "name": "Wrenna",
+                "concept": "A lamplighter who reads the dark",
+                "true_height_inches": 750,
+            },
+            format="json",
+        )
+        self.assertEqual(edited.status_code, 200, edited.content)
+        sheet = edited.json()
+        self.assertTrue(sheet["identity"]["name"].startswith("Wrenna"))
+        self.assertEqual(sheet["identity"]["concept"], "A lamplighter who reads the dark")
+        self.assertEqual(
+            sheet["staff_edit"]["prose"]["concept"], "A lamplighter who reads the dark"
+        )
+        flush_cache()
+        draft = CharacterDraft.objects.get(pk=self.draft.pk)
+        self.assertEqual(draft.draft_data["first_name"], "Wrenna")
+        self.assertEqual(draft.draft_data["concept"], "A lamplighter who reads the dark")
+        self.assertEqual(draft.height_inches, 750)
+
+        # A height outside the draft's band is refused as a player's save is; a field a
+        # draft does not hold is refused, never read as saved.
+        self.assertEqual(
+            staff.patch(url, {"true_height_inches": 900}, format="json").status_code, 400
+        )
+        self.assertEqual(
+            staff.patch(url, {"vocation": "Lamplighter"}, format="json").status_code, 400
+        )
+        flush_cache()
+        self.assertEqual(CharacterDraft.objects.get(pk=self.draft.pk).height_inches, 750)
+
+        # The player cannot use the staff edit, and once it is sent back staff cannot either.
+        self.assertEqual(
+            self.player.patch(url, {"concept": "Mine"}, format="json").status_code, 404
+        )
+        staff.post(
+            f"/api/character-creation/applications/{application.pk}/request-revisions/",
+            {"comment": "Have a look at what I changed."},
+            format="json",
+        )
+        self.assertEqual(staff.patch(url, {"concept": "Later"}, format="json").status_code, 404)

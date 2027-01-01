@@ -135,6 +135,12 @@ from world.character_creation.services import (
     unsubmit_draft,
     withdraw_draft,
 )
+from world.character_creation.staff_edit import (
+    DraftStaffEditSerializer,
+    can_staff_edit_draft,
+    draft_staff_edit_fields,
+    staff_edit_draft,
+)
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
 from world.codex.models import (
@@ -1247,6 +1253,11 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         submitted, in review, or sent back for revisions. Anyone else, and any other state,
         gets 404, so a draft's existence is not disclosed.
         """
+        return self._waiting_sheet_response(request, self._waiting_draft(request, pk))
+
+    def _waiting_draft(self, request: Request, pk: int | None) -> CharacterDraft:
+        """The draft a waiting sheet shows: the caller's own, or anyone's for staff; 404
+        unless its application is submitted, in review or sent back (#5206)."""
         from world.character_creation.sheet_preview import (  # noqa: PLC0415
             waiting_sheet_application,
         )
@@ -1265,7 +1276,32 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         draft = drf_get_object_or_404(drafts, pk=pk)
         if waiting_sheet_application(draft) is None:
             raise Http404
-        return Response(WaitingSheetSerializer(draft).data)
+        return draft
+
+    @staticmethod
+    def _waiting_sheet_response(request: Request, draft: CharacterDraft) -> Response:
+        """The waiting sheet, with the Edit switch's values for staff while in review."""
+        staff_edit = (
+            draft_staff_edit_fields(draft) if can_staff_edit_draft(request.user, draft) else None
+        )
+        return Response(WaitingSheetSerializer(draft, context={"staff_edit": staff_edit}).data)
+
+    @extend_schema(request=DraftStaffEditSerializer, responses={200: WaitingSheetSerializer})
+    @action(detail=True, methods=[HTTPMethod.PATCH], url_path="staff-edit")
+    def staff_edit(self, request: Request, pk: int | None = None) -> Response:
+        """Staff change the draft from its waiting sheet while they review it (#6198).
+
+        The body uses the finished sheet's staff-edit keys, those a draft holds; the save
+        passes the draft serializer's own validation. 404 for anyone but staff and for a
+        draft whose application is not in review. Answers with the refreshed waiting sheet.
+        """
+        draft = self._waiting_draft(request, pk)
+        if not can_staff_edit_draft(request.user, draft):
+            raise Http404
+        serializer = DraftStaffEditSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        staff_edit_draft(draft, serializer.validated_data, request=request)
+        return self._waiting_sheet_response(request, draft)
 
     @extend_schema(responses={200: WaitingSheetSerializer})
     @action(detail=True, methods=[HTTPMethod.GET])
