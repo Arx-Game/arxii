@@ -75,6 +75,10 @@ test.describe('a desktop', () => {
     await page.mouse.move(box.x + 200, box.y + 15);
     await page.mouse.up();
     await expect(entry(page, 'Second')).toHaveAttribute('open', '');
+    // A double-click selects a word and keeps it open.
+    await deep.dblclick({ position: { x: 20, y: 60 } });
+    await page.waitForTimeout(400);
+    await expect(entry(page, 'Second')).toHaveAttribute('open', '');
     await deep.click({ position: { x: 20, y: 60 } });
     await expect(entry(page, 'Second')).not.toHaveAttribute('open');
     await expect(row(page, 'Second')).toBeInViewport({ ratio: 1 });

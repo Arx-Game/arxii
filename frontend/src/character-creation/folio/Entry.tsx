@@ -42,20 +42,26 @@ interface EntryProps {
   children: ReactNode;
 }
 
+/** The close a single press is waiting to make; a double-click, which selects a word, drops it. */
+let pendingClose: number | undefined;
+
 /**
  * A press on the reading itself closes the entry, so a long one need not be scrolled
  * back to its name. Controls, links, nested fields and a text selection keep the press.
  */
 function closeFromReading(event: MouseEvent<HTMLDivElement>) {
+  window.clearTimeout(pendingClose);
   const body = event.currentTarget;
   const target = event.target as Element;
   const onReading = target === body || target.closest('p, img')?.parentElement === body;
-  if (!onReading || target.closest('a, button') || window.getSelection()?.toString()) return;
   const entry = body.closest('details');
-  if (!entry) return;
-  entry.open = false;
-  // The name row may be far above the screen by now.
-  entry.scrollIntoView({ block: 'nearest' });
+  if (!entry || !onReading || target.closest('a, button') || event.detail > 1) return;
+  pendingClose = window.setTimeout(() => {
+    if (window.getSelection()?.toString()) return;
+    entry.open = false;
+    // The name row may be far above the screen by now.
+    entry.scrollIntoView({ block: 'nearest' });
+  }, 250);
 }
 
 export function Entry({
