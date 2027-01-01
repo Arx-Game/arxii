@@ -1757,6 +1757,13 @@ class Gender(NaturalKeyMixin, SharedMemoryModel):
         default=True,
         help_text="Offered in character generation. Off for rows staff use for NPCs or disguises.",
     )
+    height_shift_inches = models.SmallIntegerField(
+        default=0,
+        help_text=(
+            "Inches added to both ends of every height band for this gender. With -6, a band "
+            "of 68 to 71 inches is 62 to 65."
+        ),
+    )
 
     objects = NaturalKeyManager()
 

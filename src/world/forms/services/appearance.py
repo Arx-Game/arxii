@@ -66,7 +66,7 @@ from world.species.layers import species_layers
 from world.species.models import Species
 
 if TYPE_CHECKING:
-    from world.character_sheets.models import CharacterSheet
+    from world.character_sheets.models import CharacterSheet, Gender
     from world.character_sheets.types import PronounsData
     from world.conditions.models import ConditionInstance
     from world.magic.models import MagicalAlterationTemplate
@@ -148,17 +148,19 @@ def walk_species_chain(species: Species) -> list[Species]:
     return chain
 
 
-def get_height_band(height_inches: int) -> HeightBand | None:
+def get_height_band(height_inches: int, gender: Gender | None = None) -> HeightBand | None:
     """
-    Get the HeightBand for a given height in inches.
+    Get the HeightBand for a given height in inches, as the bands run for ``gender``.
 
     Returns None if no band matches the height.
     """
     # The authored bands, kept whole in the identity map: a repeat read costs nothing.
     bands = sorted(HeightBand.objects.cached_all(), key=lambda band: band.pk)
-    return next(
-        (band for band in bands if band.min_inches <= height_inches <= band.max_inches), None
-    )
+    for band in bands:
+        shortest, tallest = band.inches_for(gender)
+        if shortest <= height_inches <= tallest:
+            return band
+    return None
 
 
 # --- The body ---
@@ -444,7 +446,7 @@ def _sheet_claims(
 ) -> FaceClaims:
     """The sheet's own claims. ``skip`` names the traits whose height does not count."""
     inches = _height_inches(sheet, body, skip)
-    band = get_height_band(inches) if inches is not None else None
+    band = get_height_band(inches, sheet.gender) if inches is not None else None
     return _column_claims(sheet, band)
 
 

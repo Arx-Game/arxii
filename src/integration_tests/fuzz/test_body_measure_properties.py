@@ -6,6 +6,7 @@ The rules, from ``docs/systems/forms.md``, the model help texts and the service 
   covers has no band. "midpoint: (min_inches + max_inches) // 2".
 - "Weight = height_inches x build.weight_factor, clamped by band bounds", in pounds.
 - "Apparent height ... includes trait modifiers", and the band is read at that height.
+- A gender's height shift is "inches added to both ends of every height band for this gender".
 - The apparent build is "None if no build set or if height band hides build".
 - Character creation offers the bands and builds marked selectable, and no others.
 - "The body as it is now: the active form plus temporary changes." A real-time change ends at
@@ -32,7 +33,7 @@ from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from core.testing import flush_test_caches
-from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
 from world.forms.factories import (
     BuildFactory,
     CharacterFormFactory,
@@ -130,20 +131,28 @@ class ABodysMeasure(HypothesisTestCase):
         moves=st.none() | st.lists(st.none() | st.integers(-6, 6), max_size=3),
         hides=st.booleans(),
         built=st.booleans(),
+        shift=st.integers(-8, 8),
     )
-    @example(height=69, moves=[4], hides=True, built=True)
-    @example(height=74, moves=[None, -6], hides=True, built=True)
-    @example(height=74, moves=[], hides=False, built=True)
-    @example(height=69, moves=[None], hides=False, built=True)
-    @example(height=69, moves=None, hides=False, built=True)
-    @example(height=69, moves=None, hides=False, built=False)
+    @example(height=69, moves=[4], hides=True, built=True, shift=0)
+    @example(height=74, moves=[None, -6], hides=True, built=True, shift=0)
+    @example(height=74, moves=[], hides=False, built=True, shift=0)
+    @example(height=69, moves=[None], hides=False, built=True, shift=0)
+    @example(height=69, moves=None, hides=False, built=True, shift=0)
+    @example(height=69, moves=None, hides=False, built=False, shift=0)
+    @example(height=54, moves=None, hides=False, built=True, shift=-6)
+    @example(height=63, moves=None, hides=False, built=True, shift=-6)
+    @example(height=64, moves=None, hides=True, built=True, shift=-6)
     def test_horns_add_to_the_height_a_person_sees(
-        self, height: int, moves: list[int | None] | None, hides: bool, built: bool
+        self, height: int, moves: list[int | None] | None, hides: bool, built: bool, shift: int
     ) -> None:
         flush_test_caches()
         low, high = _bands(hide_build=hides)
         build = BuildFactory(name="athletic") if built else None
-        sheet = CharacterSheetFactory(true_height_inches=height, build=build)
+        sheet = CharacterSheetFactory(
+            true_height_inches=height,
+            build=build,
+            gender=GenderFactory(key="shifted", height_shift_inches=shift),
+        )
         if moves is not None:
             form = CharacterFormFactory(character=sheet)
             CharacterFormStateFactory(character=sheet, active_form=form)
@@ -153,7 +162,7 @@ class ABodysMeasure(HypothesisTestCase):
             CharacterFormValueFactory(form=form, trait=trait, option=option)
 
         seen = height + sum(move for move in moves or [] if move is not None)
-        band = _band_at(seen, low, high)
+        band = _band_at(seen - shift, low, high)
         self.assertEqual(get_apparent_height(sheet.character), (seen, band))
         hidden = hides and band == high
         self.assertEqual(get_apparent_build(sheet.character), None if hidden else build)

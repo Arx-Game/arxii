@@ -13,6 +13,7 @@ from __future__ import annotations
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import CharacterDraftFactory
+from world.character_sheets.factories import GenderFactory
 from world.distinctions.factories import DistinctionFactory
 from world.distinctions.models import DistinctionEffect
 from world.forms.factories import HeightBandFactory
@@ -78,6 +79,60 @@ class ATallerHeightBandCard(JourneyCase):
         self._hold_the_card(held=False)
         errors = self.client.get(self.url).json()["stage_errors"]
         self.assertIn("Towering is not open to you; pick another height", json_values(errors))
+
+
+class AnAverageWoman(JourneyCase):
+    """Average is a woman's average for a woman, and a man's for a man.
+
+    The heights come from the CDC's tables (2015-2018): the middle half of adult women is
+    61.6 to 65.3 inches, and of adult men 67.0 to 71.0.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.average = HeightBandFactory(
+            name="aw_average",
+            display_name="Average",
+            min_inches=68,
+            max_inches=71,
+            is_cg_selectable=True,
+        )
+        self.woman = GenderFactory(key="female", height_shift_inches=-6)
+        self.man = GenderFactory(key="male", height_shift_inches=0)
+        account = AccountFactory()
+        self.draft = CharacterDraftFactory(account=account, selected_gender=self.woman)
+        self.client = self.api(account)
+        self.url = f"/api/character-creation/drafts/{self.draft.pk}/"
+
+    def _save(self, **data: int):
+        return self.client.patch(self.url, data, format="json")
+
+    def _height_errors(self) -> list[str]:
+        errors = json_values(self.client.get(self.url).json()["stage_errors"])
+        return [error for error in errors if error.startswith("Height must")]
+
+    def test_average_is_five_two_to_five_five_and_follows_a_change_of_gender(self) -> None:
+        offered = self.client.get(self.url).json()["height_bands"]
+        self.assertEqual([(b["min_inches"], b["max_inches"]) for b in offered], [(62, 65)])
+
+        picked = self._save(height_band_id=self.average.pk, height_inches=63)
+        self.assertEqual(picked.status_code, 200, picked.content)
+        band = picked.json()["height_band"]
+        self.assertEqual((band["min_inches"], band["max_inches"]), (62, 65))
+        self.assertEqual(self._height_errors(), [])
+        refused = self._save(height_inches=69)
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("Must be between 62 and 65 for Average.", refused.content.decode())
+
+        # A man of 63 inches is not average: the height is kept and the stage asks again.
+        changed = self._save(selected_gender_id=self.man.pk)
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.assertEqual(changed.json()["height_inches"], 63)
+        self.assertEqual(
+            self._height_errors(), ["Height must be between 68 and 71 inches for Average"]
+        )
+        self.assertEqual(self._save(height_inches=69).status_code, 200)
+        self.assertEqual(self._height_errors(), [])
 
 
 def json_values(errors: dict) -> list[str]:
