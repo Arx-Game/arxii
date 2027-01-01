@@ -9,7 +9,9 @@ from unittest import mock
 from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
+from evennia.utils.idmapper.models import flush_cache
 
+from core.natural_keys import flush_natural_key_indexes
 from core_management.content_fixtures import ContentError, content_models_with_rows
 from world.magic.models import Technique, ThreadPullCost
 from world.seeds.database import load_content_into_empty_database, seed_dev_database
@@ -22,6 +24,11 @@ AUTHORED = "Written by staff, with nobody credited."
 
 @tag("regression")
 class ContentLoadRefusalTests(TestCase):
+    def setUp(self) -> None:
+        # The rows of the test before were rolled back, and memory still holds them.
+        flush_cache()
+        flush_natural_key_indexes()
+
     def test_the_admin_page_leaves_a_database_with_content_alone(self) -> None:
         """Regression for #6203. The load replaced every authored row nobody was credited on."""
         trait = Trait.objects.create(name=STUB_TRAIT_NAME, description=AUTHORED)

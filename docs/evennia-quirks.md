@@ -181,9 +181,9 @@ cache mid-deserialization.
 
 - Fixture JSON is valid for **fresh-database seeding only** (pure inserts).
 - Never rely on re-loading an edited fixture to update existing rows — use an
-  explicit upsert: `core_management.content_fixtures.load_entries` (the #944
-  content pipeline, `just load-content`) or `update_or_create` keyed on the
-  natural fields.
+  explicit upsert: `core_management.content_fixtures.load_entries` or
+  `update_or_create` keyed on the natural fields. `just load-content` is not one: it
+  refuses a database that has content (#6203).
 - Don't build cache-flush workarounds; upsert is the standing answer (the
   identity map is load-bearing — see the `sharedmemory-model` skill).
 - **Silent skips now have a gate (#2501):** `tools/build_content_fixtures.py --load

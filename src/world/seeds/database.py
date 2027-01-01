@@ -44,8 +44,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from django.db import transaction
-
+from core.identity_map import bulk_load
 from core_management.content_fixtures import (
     ContentError,
     WorldLoadResult,
@@ -85,7 +84,7 @@ def load_content_into_empty_database(content_root: Path) -> WorldLoadResult:
     refusal = refusal_to_load()
     if refusal:
         raise ContentError(refusal)
-    with transaction.atomic():
+    with bulk_load():
         _run_config_prerequisites()
         return load_world_content(content_root)
 

@@ -24,6 +24,8 @@ import logging
 import os
 from pathlib import Path
 
+from core.identity_map import bulk_load
+
 logger = logging.getLogger(__name__)
 
 WEATHER_SUBDIR = "weather"
@@ -60,7 +62,10 @@ def resolve_weather_fixtures_dir() -> Path | None:
 
 
 def seed_weather_content() -> None:
-    """Load the authored weather corpus into a database with no weather, if it is reachable."""
+    """Load the authored weather corpus into a database with no weather, if it is reachable.
+
+    A load that fails writes nothing, so the next press tries it again.
+    """
     from world.weather.models import FeastDay, WeatherType  # noqa: PLC0415
     from world.weather.seed import load_weather_seed  # noqa: PLC0415
 
@@ -74,7 +79,8 @@ def seed_weather_content() -> None:
             "an empty transition graph until it is authored."
         )
         return
-    counts, conflicts = load_weather_seed(fixtures_dir)
+    with bulk_load():
+        counts, conflicts = load_weather_seed(fixtures_dir)
     logger.info("Weather corpus loaded: %s", counts)
     for line in conflicts:
         logger.warning(line)

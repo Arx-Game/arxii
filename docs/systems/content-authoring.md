@@ -71,18 +71,14 @@ first likely cause.
 
 ## Loading content into a database
 
-Admin header, then **Game Setup**, then **Load private content repo**. The
-load is an upsert by natural key: existing rows update, missing rows are
-created, and rows the corpus does not know are left alone.
+Admin header, then **Game Setup**, then **Load private content repo**. It only runs
+on an empty database (#6203). Once any content table has a row, the page shows the
+reason in place of its button, and staff write content in the admin.
 
-One deliberate exception (#3017): a **credited row is frozen against
-loads**. If a row has `written_by` set and any of its values differ from
-what the corpus says, the load leaves the whole row untouched and it
-appears on the **Load conflicts** page instead. Resolving a conflict is
-one row at a time: read the field-by-field diff, then type the row's own
-natural key back to confirm replacing the database version with the corpus
-version. There is no bulk resolve on purpose; clearing a human's credited
-edit is always a deliberate, single-row act.
+A **credited row** (one with `written_by` set) whose values differ from the corpus is
+listed on the **Load conflicts** page (#3017). Resolving one is a single-row act: read
+the field-by-field diff, then type the row's own natural key to replace the database
+version with the corpus version. There is no bulk resolve on purpose.
 
 ## Finding what needs writing
 
