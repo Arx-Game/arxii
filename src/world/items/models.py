@@ -952,6 +952,31 @@ class WornTemplate(ItemTemplate):
         verbose_name_plural = "clothing and jewelry templates"
 
 
+class MaterialTemplateManager(ItemTemplateFamilyManager):
+    """The family's templates that have a material category and are not gems."""
+
+    def get_queryset(self) -> models.QuerySet:
+        return (
+            super().get_queryset().filter(material_category__isnull=False, gem_details__isnull=True)
+        )
+
+
+class MaterialTemplate(ItemTemplate):
+    """Crafting material item templates, such as silk, bone and steel (#6200).
+
+    Its one gear archetype, Other, is shared by potions and tools, so a material is also told
+    apart by its material category. Gems have a category too, and their own pages.
+    """
+
+    family_kinds: ClassVar[tuple[str, ...]] = (GearArchetype.OTHER,)
+
+    objects = MaterialTemplateManager()
+
+    class Meta:
+        proxy = True
+        verbose_name = "crafting material"
+
+
 class ItemTemplateProperty(PopsParentRowsMixin, NaturalKeyMixin, SharedMemoryModel):
     """Declares a Property this item template carries by default.
 

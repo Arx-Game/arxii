@@ -1,9 +1,12 @@
 """Django admin configuration for items."""
 
+from typing import Any
+
 from django.contrib import admin
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Field, QuerySet
 from django.forms import (
     BaseInlineFormSet,
+    Field as FormField,
     ModelForm,
 )
 from django.http import HttpRequest, HttpResponse
@@ -49,6 +52,7 @@ from world.items.models import (
     MantleLevelDefinition,
     MaterialBucket,
     MaterialCategory,
+    MaterialTemplate,
     OrgMaterialLedgerEntry,
     OrgMaterialStock,
     OwnershipEvent,
@@ -233,28 +237,18 @@ class WeaponClassAdmin(admin.ModelAdmin):
 class ItemTemplateAdmin(ItemTemplateAdminBase):
     list_display = [
         "name",
-        "weapon_class",
-        "weight",
-        "size",
+        "gear_archetype",
         "value",
-        "toughness_size",
-        "adornment_capacity",
-        "can_adorn",
         "is_active",
-        "is_container",
-        "is_stackable",
     ]
-    # A piece takes no adornment, and no material but a gem is one, until staff say so (#6158).
-    list_editable = ["weapon_class", "adornment_capacity", "can_adorn"]
     list_filter = [
-        "can_adorn",
         "is_active",
         "is_container",
         "is_stackable",
         "is_consumable",
         "is_craftable",
         "gear_archetype",
-        "weapon_class",
+        "material_category",
     ]
     search_fields = ["name"]
     list_select_related = ["minimum_quality_tier", "image"]
@@ -282,6 +276,7 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
                     "toughness_size",
                     "minimum_quality_tier",
                     "adornment_capacity",
+                    "material_category",
                     "can_adorn",
                 ]
             },
@@ -360,6 +355,7 @@ _FAMILY_PHYSICAL = (
             "value",
             "max_durability",
             "minimum_quality_tier",
+            "adornment_capacity",
             "image",
         ]
     },
@@ -397,8 +393,10 @@ class WeaponTemplateAdmin(_FamilyAdminBase):
         "base_weapon_damage",
         "weapon_damage_type",
         "can_be_thrown",
+        "adornment_capacity",
         "is_active",
     ]
+    list_editable = ["weapon_class", "adornment_capacity"]
     list_select_related = ["minimum_quality_tier", "weapon_class", "weapon_damage_type"]
     fieldsets = [
         _FAMILY_TOP,
@@ -431,10 +429,21 @@ class ArmorTemplateAdmin(_FamilyAdminBase):
 
     index_sort_key = "Item templates 2"  # beside Item templates on the admin home
 
-    list_display = ["name", "gear_archetype", "base_armor_soak", "is_active"]
+    list_display = [
+        "name",
+        "gear_archetype",
+        "base_armor_soak",
+        "toughness_size",
+        "adornment_capacity",
+        "is_active",
+    ]
+    list_editable = ["toughness_size", "adornment_capacity"]
     fieldsets = [
         _FAMILY_TOP,
-        ("Armor", {"fields": ["gear_archetype", *_ARMOR_FIELDS, "item_level"]}),
+        (
+            "Armor",
+            {"fields": ["gear_archetype", *_ARMOR_FIELDS, "toughness_size", "item_level"]},
+        ),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
     ]
@@ -453,7 +462,14 @@ class ShieldTemplateAdmin(_FamilyAdminBase):
 
     index_sort_key = "Item templates 3"  # beside Item templates on the admin home
 
-    list_display = ["name", "base_armor_soak", "base_weapon_damage", "is_active"]
+    list_display = [
+        "name",
+        "base_armor_soak",
+        "base_weapon_damage",
+        "adornment_capacity",
+        "is_active",
+    ]
+    list_editable = ["adornment_capacity"]
     list_filter = ["is_active"]
     fieldsets = [
         _FAMILY_TOP,
@@ -494,7 +510,8 @@ class WornTemplateAdmin(_FamilyAdminBase):
 
     index_sort_key = "Item templates 4"  # beside Item templates on the admin home
 
-    list_display = ["name", "gear_archetype", "is_active"]
+    list_display = ["name", "gear_archetype", "adornment_capacity", "is_active"]
+    list_editable = ["adornment_capacity"]
     raw_id_fields = ["image"]
     fieldsets = [
         _FAMILY_TOP,
@@ -509,6 +526,42 @@ class WornTemplateAdmin(_FamilyAdminBase):
         ItemTemplatePropertyInline,
         ItemCapabilityGrantInline,
     ]
+
+
+@admin.register(MaterialTemplate)
+class MaterialTemplateAdmin(ItemTemplateFamilyAdminBase):
+    """Crafting materials only: silk, bone, steel. Gems have their own pages (#6200)."""
+
+    index_sort_key = "Item templates 5"  # beside Item templates on the admin home
+
+    list_display = [
+        "name",
+        "material_category",
+        "material_grade",
+        "value",
+        "can_adorn",
+        "is_active",
+    ]
+    list_editable = ["material_category", "material_grade", "value", "can_adorn", "is_active"]
+    list_filter = ["material_category", "can_adorn", "is_active"]
+    list_select_related = ["material_category"]
+    search_fields = ["name"]
+    raw_id_fields = ["image"]
+    fieldsets = [
+        _FAMILY_TOP,
+        ("Material", {"fields": ["material_category", "material_grade", "value", "can_adorn"]}),
+        ("Carrying", {"fields": ["weight", "size", "is_stackable", "max_stack_size"]}),
+        ("Cosmetics", {"fields": ["image"], "classes": ["collapse"]}),
+    ]
+
+    def formfield_for_dbfield(
+        self, db_field: Field, request: HttpRequest, **kwargs: Any
+    ) -> FormField | None:
+        """A template without a category would leave this page, so it may not be cleared."""
+        formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "material_category" and formfield is not None:  # noqa: STRING_LITERAL - field name
+            formfield.required = True
+        return formfield
 
 
 class ItemStyleInline(admin.TabularInline):

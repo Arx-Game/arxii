@@ -1,8 +1,8 @@
 """Shared pieces of the item template authoring pages (#5041).
 
-The all-kinds ``ItemTemplateAdmin`` and the four family pages (weapon, armor, shield,
-clothing and jewelry) all build from these: the inline sections, the form hooks #5026
-added, and what makes a family page a family page. This is not an admin module (it
+The all-kinds ``ItemTemplateAdmin`` and the five family pages (weapon, armor, shield,
+clothing and jewelry, crafting material) all build from these: the inline sections, the
+form hooks #5026 added, and what makes a family page a family page. This is not an admin module (it
 registers nothing), so admin modules import from here and never from each other.
 
 Every inline opens with no rows (``extra = 0``): staff add a row with "Add another"

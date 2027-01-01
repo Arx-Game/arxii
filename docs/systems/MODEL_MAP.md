@@ -6007,6 +6007,54 @@
   - templates <- items.ItemTemplate
   - material_buckets <- items.MaterialBucket
 
+### MaterialTemplate
+**Foreign Keys:**
+  - written_by -> contributors.ContentContributor [FK] (nullable)
+  - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - primum_substance -> magic.Substance [FK] (nullable)
+  - material_category -> items.MaterialCategory [FK] (nullable)
+  - on_use_pool -> actions.ConsequencePool [FK] (nullable)
+  - on_use_check_type -> checks.CheckType [FK] (nullable)
+  - minimum_quality_tier -> items.QualityTier [FK] (nullable)
+  - tied_resonance -> magic.Resonance [FK] (nullable)
+  - resonance_tier -> magic.ResonanceTier [FK] (nullable)
+  - image -> evennia_extensions.Media [FK] (nullable)
+  - silhouette -> items.Silhouette [FK] (nullable)
+  - weapon_class -> items.WeaponClass [FK] (nullable)
+  - weapon_damage_type -> conditions.DamageType [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
+  - polish_category -> buildings.PolishCategory [FK] (nullable)
+  - interactions -> items.InteractionType [M2M]
+  - inherent_facets -> magic.Facet [M2M]
+  - also_protects_against -> conditions.DamageType [M2M]
+**Pointed to by:**
+  - lore_effects <- buildings.MaterialLoreEffect
+  - building_uses <- buildings.BuildingMaterial
+  - furniture_decoration_kinds <- buildings.DecorationKind
+  - clues_about <- clues.Clue
+  - clue_triggers <- clues.ItemClueTrigger
+  - codex_entries_about <- codex.CodexEntry
+  - natural_weapon_gifts <- magic.Gift
+  - price_requirements <- magic.PriceComponentRequirement
+  - class_level_item_requirements <- progression.ItemRequirement
+  - ritual_requirements <- magic.RitualComponentRequirement
+  - technique_grants <- magic.TechniqueGrant
+  - default_properties <- items.ItemTemplateProperty
+  - slots <- items.TemplateSlot
+  - instances <- items.ItemInstance
+  - interaction_bindings <- items.TemplateInteraction
+  - appearance_effects <- items.ItemTemplateAppearanceEffect
+  - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
+  - check_modifiers <- items.ItemCheckModifier
+  - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
+  - gem_details <- items.GemDetails
+  - stock_listings <- items.StockListing
+  - distinction_grants <- items.DistinctionItemGrant
+  - worship_requests <- worship.RequestedItem
+  - secrets_about <- secrets.Secret
+
 ### OrgMaterialLedgerEntry
 **Foreign Keys:**
   - organization -> societies.Organization [FK]
