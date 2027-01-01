@@ -1101,7 +1101,7 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 `cg_catalog.cg_gift_offerings()` once per list; see `docs/systems/magic.md`.
 
 ### Lookup Data
-- `GET /api/character-creation/starting-areas/` - Starting areas filtered by access level
+- `GET /api/character-creation/starting-areas/` - Starting areas filtered by access level; `species` names what each area's active Beginnings allow, a subspecies as its parent
 - `GET /api/character-creation/beginnings/` - active Beginnings, filtered by `starting_area`
 - `GET /api/character-creation/species/` - Species with parent hierarchy
 - `GET /api/character-creation/families/` - Playable families, filterable by `area_id`

@@ -47,6 +47,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
   const updateDraft = useUpdateDraft();
   const { setRealmTheme } = useRealmTheme();
   const record = cgRecord(draft);
+  const [species, setSpecies] = useState('');
   const [pending, setPending] = useState<StartingArea | null>(null);
 
   const chosen = draft.selected_area;
@@ -100,6 +101,14 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
   if (error)
     return <p className="ledger-line">The starting realms could not be read. Try again.</p>;
 
+  const allSpecies = [...new Set(areas?.flatMap((area) => area.species ?? []))].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  // The chosen realm stays listed whatever the filter says.
+  const shown = areas?.filter(
+    (area) => !species || area.species?.includes(species) || area.id === chosen?.id
+  );
+
   return (
     <>
       <ChapterLeaf
@@ -132,8 +141,24 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
             onBlur={(e) => saveFirstName(e.target.value)}
           />
         </Field>
+        {allSpecies.length > 1 && (
+          <Field id="origin_species" label="Species">
+            <select
+              id="origin_species"
+              value={species}
+              onChange={(e) => setSpecies(e.target.value)}
+            >
+              <option value="">Any</option>
+              {allSpecies.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <EntryList label="Starting realms">
-          {areas?.map((area) => {
+          {shown?.map((area) => {
             const isChosen = chosen?.id === area.id;
             // The realm's formal name as staff wrote it; its plain name when they wrote none.
             const realmName = area.realm_formal_name || area.realm_name || '';
@@ -146,6 +171,14 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
                 open={isChosen || areas?.length === 1}
                 onChoose={() => choose(area)}
                 onSetAside={() => apply(null)}
+                profile={
+                  area.species?.length ? (
+                    <>
+                      <span className="profile-key">Species</span>
+                      <span>{area.species.join(', ')}</span>
+                    </>
+                  ) : undefined
+                }
               >
                 <Paragraphs text={area.description} />
                 {area.realm_slug && (

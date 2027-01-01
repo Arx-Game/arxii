@@ -102414,6 +102414,14 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        species:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: Species a character from here may be, parents only (#6210);
+            null off the list read.
+          readOnly: true
       required:
       - crest_image
       - description
@@ -102424,6 +102432,7 @@ components:
       - realm_name
       - realm_slug
       - realm_theme
+      - species
     StartingAreaRequest:
       type: object
       description: |-

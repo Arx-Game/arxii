@@ -56563,6 +56563,8 @@ export interface components {
       readonly realm_name: string | null;
       readonly realm_formal_name: string | null;
       readonly realm_id: number | null;
+      /** @description Species a character from here may be, parents only (#6210); null off the list read. */
+      readonly species: string[] | null;
     };
     /**
      * @description Serializer for starting areas.

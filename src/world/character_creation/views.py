@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from world.roster.services.heredity import TraitOptions
 
 from django.db.models import Case, IntegerField, Prefetch, QuerySet, Value, When
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -234,6 +235,30 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self) -> QuerySet:
         """Return areas filtered by access level."""
         return get_accessible_starting_areas(self.request.user).select_related("realm")
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        """Add the species each area's active Beginnings allow (#6210), in one query.
+
+        A subspecies counts as its parent: Khati stands for every kind of Khati.
+        """
+        context = super().get_serializer_context()
+        rows = (
+            Beginnings.objects.filter(is_active=True, allowed_species__isnull=False)
+            .annotate(
+                species_name=Coalesce("allowed_species__parent__name", "allowed_species__name"),
+                species_order=Coalesce(
+                    "allowed_species__parent__sort_order", "allowed_species__sort_order"
+                ),
+            )
+            .order_by("species_order", "species_name")
+            .values_list("starting_area_id", "species_name", "species_order")
+            .distinct()
+        )
+        species_by_area: defaultdict[int, list[str]] = defaultdict(list)
+        for area_id, name, _order in rows:
+            species_by_area[area_id].append(name)
+        context["species_by_area"] = species_by_area
+        return context
 
 
 class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
