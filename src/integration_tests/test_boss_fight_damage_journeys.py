@@ -638,7 +638,7 @@ class DamageVariations(BossFightScenarioCase):
 
     @tag("regression")
     def test_a_window_with_one_round_left_still_helps_that_rounds_cast(self) -> None:
-        """Regression for #ISSUE_TBD. A window of N rounds is N rounds of attacks that benefit
+        """Regression for #6234. A window of N rounds is N rounds of attacks that benefit
         (the break bar's spec, #2016). A cast in the window's last round therefore still meets
         the boss a level less tough and takes the authored bonus, and the window is shut once
         that round is over. Before, the round was taken off before anyone acted, so the cast

@@ -512,7 +512,7 @@ class ResolveRoundOffenseCheckTests(FightSetup, SeededLevelLadderMixin, TestCase
 
     @tag("regression")
     def test_a_one_round_window_covers_the_next_rounds_attack(self) -> None:
-        """Regression for #ISSUE_TBD. A vulnerability window of N rounds is N rounds of attacks
+        """Regression for #6234. A vulnerability window of N rounds is N rounds of attacks
         that benefit (the break bar's spec, #2016). A boss whose window is authored at one
         round, and whose bar breaks in round 1, is therefore vulnerable while round 2's attack
         rolls and no longer once round 2 is over. Before, the round was taken off as round 2
