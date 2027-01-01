@@ -528,3 +528,11 @@ export async function withdrawCovenantFunds(
     throw new Error(message ?? 'Failed to withdraw covenant funds.');
   return message ?? 'Funds withdrawn.';
 }
+
+/** The covenant roles (vows), all of them or one covenant type's. */
+export async function getCovenantRoles(covenantType?: string): Promise<CovenantRole[]> {
+  const query = covenantType ? `?${new URLSearchParams({ covenant_type: covenantType })}` : '';
+  const res = await apiFetch(`/api/covenants/roles/${query}`);
+  if (!res.ok) throw new Error('Failed to load covenant roles');
+  return (await res.json()) as CovenantRole[];
+}

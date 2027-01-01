@@ -13,7 +13,7 @@ import { BEGINNING, CRADLE, DRAFT_ID, mockCg, TAROT } from './fixtures/cgLineage
 
 /**
  * Review evidence for #5705: the creation pages after the wording pass, with Paths, Traditions,
- * gifts, a fighting style and an enemy to choose. The production build, with prepared data and
+ * gifts and an enemy to choose. The production build, with prepared data and
  * none of the staff texts, so each line shown is the one in the code.
  */
 
@@ -48,18 +48,6 @@ const TRADITIONS = [
   },
   { ...mockSelfTaughtTradition, state_line: 'Self-taught' },
 ];
-
-const STYLE = {
-  id: 1,
-  name: 'Quick Blades',
-  description: '',
-  defense_style: 'evasion',
-  defense_style_display: 'Evasion',
-  armor_share_tenths: 3,
-  hit_stat_name: 'agility',
-  weapon_kinds: [{ value: 'one_handed', label: 'One-handed melee' }],
-  armor_kinds: [{ value: 'light', label: 'Light armor' }],
-};
 
 const EVERY_STAGE_DONE = Object.fromEntries(
   Array.from({ length: 11 }, (_, index) => [index + 1, true])
@@ -105,7 +93,6 @@ async function openStage(page: Page, draft: Draft, answers: Record<string, unkno
       ...technique,
       codex_entry_id: null,
     })),
-    [`${API}/combat-styles/`]: [STYLE],
     [`${API}/drafts/${DRAFT_ID}/offers/`]: { offers: [], terms: [], glimpse_cards: [] },
     '/api/magic/resonances/': mockResonances,
     '/api/skills/path-skill-suggestions/': SUGGESTIONS,
@@ -146,7 +133,7 @@ test('the Tradition and Gift cards', async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath('tradition-and-gift.png'), fullPage: true });
 });
 
-test('the technique, resonance and style steps', async ({ page }, testInfo) => {
+test('the technique and resonance steps', async ({ page }, testInfo) => {
   const feeling = mockResonances.find((row) => row.affinity_name === 'Primal')!;
   await openStage(
     page,
@@ -163,9 +150,7 @@ test('the technique, resonance and style steps', async ({ page }, testInfo) => {
     })
   );
   await expect(page.getByText('Shadow Strike').first()).toBeVisible();
-  await expect(page.getByText('one-handed melee (hits with Agility)')).toBeVisible();
-  await expect(page.getByText('evasion (light armor, 30% effective)')).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('style.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('resonance.png'), fullPage: true });
 });
 
 test('the empty Path, Tradition and Gift lines', async ({ page }, testInfo) => {

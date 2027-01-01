@@ -108,8 +108,6 @@ from world.character_creation.validators import resonance_weights_error, stat_va
 from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Pronouns
 from world.classes.models import Path, PathStage
 from world.codex.serializers import VisibleEntryIdField, visible_grant_entry_ids
-from world.covenants.models import CombatStyle
-from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
 from world.forms.constants import (
     COLOR_DESCRIPTION_MAX_LENGTH,
     HEX_COLOR_PATTERN,
@@ -783,60 +781,6 @@ class CGGiftOptionSerializer(serializers.ModelSerializer):
         The view passes the favored Gift ids in context (one query for the list).
         """
         return obj.pk in self.context.get("favored_gift_ids", frozenset())
-
-
-class CGStyleGearKindSerializer(serializers.Serializer):
-    """One weapon or armor kind a style fights with, by its ``GearArchetype`` label."""
-
-    value = serializers.CharField(read_only=True)
-    label = serializers.CharField(read_only=True)
-
-
-class CGCombatStyleOptionSerializer(serializers.ModelSerializer):
-    """A combat style the draft's Tradition teaches, for the Gift stage's style step (#4921).
-
-    Backs ``GET /api/character-creation/combat-styles/?draft_id=<id>``. How the style
-    attacks (its weapon kinds and hit stat) and defends (defense style, armor kinds and
-    armor share). Never its vows: character creation never mentions covenant vows. The
-    view passes each style's gear kinds as ``gear_by_style`` in context, one query for
-    the list.
-    """
-
-    defense_style_display = serializers.CharField(
-        source="get_defense_style_display", read_only=True
-    )
-    hit_stat_name = serializers.SerializerMethodField()
-    weapon_kinds = serializers.SerializerMethodField()
-    armor_kinds = serializers.SerializerMethodField()
-
-    class Meta:
-        model = CombatStyle
-        fields = [
-            "id",
-            "name",
-            "description",
-            "defense_style",
-            "defense_style_display",
-            "armor_share_tenths",
-            "hit_stat_name",
-            "weapon_kinds",
-            "armor_kinds",
-        ]
-        read_only_fields = fields
-
-    def get_hit_stat_name(self, obj: CombatStyle) -> str | None:
-        return obj.hit_stat.name if obj.hit_stat is not None else None
-
-    def _held(self, obj: CombatStyle) -> list[str]:
-        return self.context.get("gear_by_style", {}).get(obj.pk, [])
-
-    @extend_schema_field(CGStyleGearKindSerializer(many=True))
-    def get_weapon_kinds(self, obj: CombatStyle) -> list[GearKindLabel]:
-        return weapon_kinds(self._held(obj))
-
-    @extend_schema_field(CGStyleGearKindSerializer(many=True))
-    def get_armor_kinds(self, obj: CombatStyle) -> list[GearKindLabel]:
-        return armor_kinds(self._held(obj))
 
 
 class CGTechniqueOptionSerializer(serializers.ModelSerializer):
@@ -1924,15 +1868,6 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
-    # The Gift stage's style step (#4921): one of the styles the Tradition teaches.
-    selected_combat_style = serializers.PrimaryKeyRelatedField(read_only=True)
-    selected_combat_style_id = serializers.PrimaryKeyRelatedField(
-        queryset=CombatStyle.objects.all(),
-        source="selected_combat_style",
-        write_only=True,
-        required=False,
-        allow_null=True,
-    )
     # Whether account has existing characters (for advanced CG options)
     has_existing_characters = serializers.SerializerMethodField()
     # CG points computed fields
@@ -2045,8 +1980,6 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "selected_path_id",
             "selected_tradition",
             "selected_tradition_id",
-            "selected_combat_style",
-            "selected_combat_style_id",
             "public_worship",
             "public_worship_id",
             "secret_worship",
@@ -2549,21 +2482,6 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
         return value
 
-    def validate_selected_combat_style_id(self, value):
-        """A style the draft's Tradition teaches (#4921); the PATCH's own Tradition wins."""
-        if value is None:
-            return value
-        tradition_id = None
-        tradition_key = "selected_tradition_id"
-        if tradition_key in self.initial_data:
-            tradition_id = self.initial_data.get(tradition_key)
-        elif self.instance is not None:
-            tradition_id = self.instance.selected_tradition_id
-        if not tradition_id or not value.taught_by.filter(pk=tradition_id).exists():
-            msg = "Your tradition does not teach this style."
-            raise serializers.ValidationError(msg)
-        return value
-
     def _requested_or_current(self, model, field: str, *, current: str | None = None):
         """The row this request names for ``<field>_id``, else the draft's own.
 
@@ -2702,7 +2620,6 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             validated_data["draft_data"] = merged
         restyled = {
             "selected_tradition",
-            "selected_combat_style",
             "selected_path",
         } & validated_data.keys()
         moved_ground = {
@@ -2715,9 +2632,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         self._record_stage_move(instance, left_stage)
         self._drop_answers_that_no_longer_fit(instance, moved_ground=bool(moved_ground))
         if restyled:
-            # A style the Tradition does not teach is cleared, and another style's
-            # skill drops out of the training allocation (#4921). A new Path has its own
-            # skill starting at 10, so the points spent on it are trimmed to fit (#5394).
+            # A skill the draft is no longer offered drops out of the training allocation
+            # (#4921). A new Path has its own skill
+            # starting at 10, so the points spent on it are trimmed to fit (#5394).
             reconcile_magic_training(instance)
         return instance
 

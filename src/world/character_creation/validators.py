@@ -895,10 +895,6 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
         return [weights_error]
     resonance_id = weights[0].resonance_id
 
-    style_error = _combat_style_error(draft)
-    if style_error:
-        return [style_error]
-
     errors = _technique_personalization_errors(
         draft,
         technique_ids=technique_ids,
@@ -910,21 +906,6 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
         return errors[:1]
 
     return _magic_skill_allocation_errors(draft)
-
-
-def _combat_style_error(draft: CharacterDraft) -> str | None:
-    """A Tradition that teaches a style needs one of its styles chosen (#4921).
-
-    A Tradition that teaches none skips the step.
-    """
-    from world.character_creation.magic_training import taught_styles  # noqa: PLC0415
-
-    styles = taught_styles(draft)
-    if draft.selected_combat_style_id is None:
-        return "Choose a combat style" if styles.exists() else None
-    if not styles.filter(pk=draft.selected_combat_style_id).exists():
-        return "Choose a combat style your tradition teaches"
-    return None
 
 
 def _parse_magic_allocation(raw: object) -> dict[int, int] | None:

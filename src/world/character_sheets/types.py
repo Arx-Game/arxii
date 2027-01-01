@@ -9,7 +9,7 @@ from typing import TypedDict
 
 from django.db import models
 
-from world.covenants.style_profile import GearKindLabel
+from world.covenants.style_profile import GearKindLabel, VowLabel
 from world.magic.types.aura_picture import AuraPictureData
 from world.magic.types.technique_effects import (
     TechniqueEffectPayload,
@@ -783,7 +783,7 @@ class CombatStyleSection(TypedDict):
     style's own skill, blank when it has none; ``skill_value`` is the character's value in
     it, 0 when untrained. ``tradition_name`` is the character's active Tradition when it
     teaches the style, else the first Tradition that does, None when none does; ``vows``
-    are the names of the style's ``compatible_roles`` in name order (the sheet, unlike
+    are the style's ``compatible_roles`` as ``VowLabel`` rows in name order (the sheet, unlike
     character creation, shows them, as the approved demo's screen 6 does).
     """
 
@@ -799,7 +799,7 @@ class CombatStyleSection(TypedDict):
     skill_name: str
     skill_value: int
     tradition_name: str | None
-    vows: list[str]
+    vows: list[VowLabel]
 
 
 class OwnSecretEntry(TypedDict):

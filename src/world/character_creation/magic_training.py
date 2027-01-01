@@ -1,10 +1,11 @@
-"""The Magic skills a draft trains from its Tradition's creation pool, and its style (#4921).
+"""The Magic skills a draft trains from its Tradition's creation pool (#4921).
 
 A combat style's own skill is a Magic skill (#4844 decision 16), so
-``magic_category_skills()`` holds every style's skill. A draft trains only the chosen
-style's: ``training_skills`` is the Magic set less every other style's skill. The rule
-that must still see every Magic skill (CG skill points never buy one) keeps reading
-``magic_category_skills()``.
+``magic_category_skills()`` holds every style's skill. A draft trains none of them:
+``training_skills`` is the Magic set less the styles' skills, because a player picks a style
+on the character sheet, after creation (#6214). A draft that picked one while creation still
+asked keeps it, and the points spent on its skill. The rule that must still see every Magic
+skill (CG skill points never buy one) keeps reading ``magic_category_skills()``.
 
 A draft is also offered only the affinity skills (Reflection, Heroism, Villainy) its own
 Tradition teaches, and none of them with no Tradition (#5326, ``tradition_teaching``).
@@ -16,10 +17,9 @@ skill for a draft: the magic skill of its Path
 still holds only the pool points spent, so ``magic_skill_ratings`` is the one place the
 start and the spend are added: finalize writes it and the waiting sheet shows it.
 
-``reconcile_magic_training`` keeps a draft's style and allocation consistent when its
-Tradition, style or Path changes: a style the Tradition does not teach is cleared, points
-allocated to a skill the draft is no longer offered (another style's skill, or an affinity
-skill the Tradition does not teach) are dropped, and points on the Path's skill beyond
+``reconcile_magic_training`` keeps a draft's allocation consistent when its Tradition or Path
+changes: points allocated to a skill the draft is no longer offered (an affinity skill the
+Tradition does not teach) are dropped, and points on the Path's skill beyond
 what it can still take above its start are trimmed. ``drop_unoffered_tradition`` clears the
 Tradition itself when a changed beginning does not offer it (#5773).
 """
@@ -37,7 +37,6 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from world.character_creation.models import CharacterDraft
-    from world.covenants.models import CombatStyle
     from world.skills.models import Skill
 
 
@@ -113,15 +112,6 @@ def magic_skill_ratings(draft: CharacterDraft) -> dict[int, int]:
     return {skill_id: rating for skill_id, rating in ratings.items() if rating > 0}
 
 
-def taught_styles(draft: CharacterDraft) -> QuerySet[CombatStyle]:
-    """The combat styles the draft's selected Tradition teaches, in name order."""
-    from world.covenants.models import CombatStyle  # noqa: PLC0415
-
-    if draft.selected_tradition_id is None:
-        return CombatStyle.objects.none()
-    return CombatStyle.objects.filter(taught_by__pk=draft.selected_tradition_id).order_by("name")
-
-
 def tradition_is_offered(draft: CharacterDraft) -> bool:
     """Whether the draft's beginning offers the Tradition it holds (#5773)."""
     from world.character_creation.offers import slate_state  # noqa: PLC0415
@@ -146,7 +136,7 @@ def drop_unoffered_tradition(draft: CharacterDraft) -> None:
 
 
 def reconcile_magic_training(draft: CharacterDraft) -> None:
-    """Clear a style the Tradition does not teach; drop allocations the draft is not offered.
+    """Drop allocations the draft is not offered.
 
     A skill is dropped from the allocation when it is another style's skill or an affinity
     skill the draft's Tradition does not teach. Points on the Path's skill are trimmed to
@@ -154,14 +144,6 @@ def reconcile_magic_training(draft: CharacterDraft) -> None:
     an allocation made on another Path (#5394). Saves only what changed.
     """
     from world.skills.models import Skill, SkillPointBudget  # noqa: PLC0415
-
-    update_fields: list[str] = []
-    if (
-        draft.selected_combat_style_id is not None
-        and not taught_styles(draft).filter(pk=draft.selected_combat_style_id).exists()
-    ):
-        draft.selected_combat_style = None
-        update_fields.append("selected_combat_style")
 
     allocation = draft.draft_data.get("magic_skills")
     if isinstance(allocation, dict) and allocation:
@@ -179,7 +161,4 @@ def reconcile_magic_training(draft: CharacterDraft) -> None:
                 kept[str(start.pk)] = room
         if kept != allocation:
             draft.draft_data["magic_skills"] = kept
-            update_fields.append("draft_data")
-
-    if update_fields:
-        draft.save(update_fields=update_fields)
+            draft.save(update_fields=["draft_data"])

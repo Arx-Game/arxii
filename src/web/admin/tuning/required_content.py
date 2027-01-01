@@ -2019,8 +2019,8 @@ def _probe_combat_style_gear_kinds() -> ProbeResult:
 def _probe_traditions_teach_a_style() -> ProbeResult:
     """Every active `Tradition` teaches at least one `CombatStyle` (#4884).
 
-    Consumer: `CombatStyle.taught_by`, read by the creation style step (#4844 slice 5).
-    A Tradition that teaches no style gives its students no style to learn.
+    Consumer: `CombatStyle.taught_by`, read by weekly training (#5326).
+    A Tradition that teaches no style has no mentor who can train a style's skill.
     """
     from world.magic.models import Tradition  # noqa: PLC0415
 
@@ -7209,8 +7209,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="traditions-teach-a-combat-style",
             label="Each Tradition teaches a combat style",
             tier=DependencyTier.TUNING,
-            consumer="world/covenants/models.py CombatStyle.taught_by",
-            consequence="A student of that Tradition has no combat style to learn.",
+            consumer="world/magic/services/tradition_teaching.py build_teaching_context()",
+            consequence="A mentor of that Tradition can train no combat style's skill.",
             probe=CustomProbe(fn=_probe_traditions_teach_a_style),
             admin_model="Tradition",
         ),

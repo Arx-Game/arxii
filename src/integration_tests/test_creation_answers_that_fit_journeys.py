@@ -35,7 +35,6 @@ from world.character_creation.factories import (
 from world.character_creation.models import CharacterDraft, CharacterOriginSlot, DraftApplication
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import CharacterSheet, Heritage
-from world.covenants.factories import CombatStyleFactory
 from world.distinctions.factories import DistinctionFactory
 from world.forms.factories import (
     FormTraitFactory,
@@ -700,13 +699,9 @@ class AnswersOfAnotherBeginning(CreationAnswersCase):
     @tag("regression")
     def test_another_beginning_drops_a_tradition_it_does_not_offer(self) -> None:
         """Regression for #5773. The tradition stayed and approval wrote it on the character."""
-        style = CombatStyleFactory(name="Fit Style")
-        style.taught_by.add(self.tradition)
         draft = self._new_draft()
-        self._patch(draft, {"selected_combat_style_id": style.pk})
         body = self._patch(draft, {"selected_beginnings_id": self.tree_born.pk})
         self.assertIsNone(body["selected_tradition"])
-        self.assertIsNone(body["selected_combat_style"])
         self.assertEqual(self._errors(body, Stage.GIFT), ["Select a tradition"])
 
     def test_a_tradition_both_beginnings_offer_stays(self) -> None:

@@ -54,7 +54,6 @@ async function openStep(page: Page) {
     [`${API}/traditions/`]: [mockTradition],
     [`${API}/gifts/`]: mockCGGiftOptions,
     [`${API}/technique-options/`]: mockCGTechniqueOptions,
-    [`${API}/combat-styles/`]: [],
     [`${API}/drafts/${DRAFT_ID}/offers/`]: { offers: [], terms: [], glimpse_cards: [] },
     '/api/magic/resonances/': RESONANCES,
     '/api/magic/affinities/': ['Primal', 'Celestial', 'Abyssal'].map((name, index) => ({

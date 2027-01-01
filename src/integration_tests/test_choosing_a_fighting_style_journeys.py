@@ -83,6 +83,9 @@ class _TheYard(JourneyCase):
         sheet.refresh_from_db()
         return sheet.combat_style
 
+    def vow(self, role) -> dict:
+        return {"id": role.pk, "name": role.name}
+
     def shown_skill(self, who) -> int:
         """The style skill on the player's own sheet."""
         sheet = self.api(self.account_of(who)).get(f"/api/character-sheets/{who.pk}/")
@@ -100,8 +103,8 @@ class ChoosingAFightingStyle(_TheYard):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
         rows = {row["name"]: row for row in response.json()}
-        self.assertEqual(rows["The Daring Dance"]["vows"], ["Quicksilver"])
-        self.assertEqual(rows["The Iron Mask"]["vows"], ["Bulwark"])
+        self.assertEqual(rows["The Daring Dance"]["vows"], [self.vow(self.quicksilver)])
+        self.assertEqual(rows["The Iron Mask"]["vows"], [self.vow(self.bulwark)])
         self.assertEqual(
             rows["The Daring Dance"]["armor_kinds"],
             [{"value": GearArchetype.LIGHT_ARMOR, "label": "Light Armor"}],

@@ -536,28 +536,17 @@ self-taught draft is offered the same list (with a pool of zero, because a self-
 Reflection and Heroism"). The rule module is `world/magic/services/tradition_teaching.py`; see
 [magic.md](magic.md), "Which Traditions teach which skills".
 
-**Combat style (#4921, slice 5 of #4844).** A Tradition teaches the styles whose
-`CombatStyle.taught_by` holds it. The Gift stage has a fighting style step after the Resonance,
-listed by `GET /api/character-creation/combat-styles/?draft_id=` (`CGCombatStyleOptionViewSet`,
-`CGCombatStyleOptionSerializer`: `defense_style_display`, `armor_share_tenths`, `hit_stat_name`,
-`weapon_kinds`, `armor_kinds` as `GearArchetype` labels; never the style's vows, since creation
-never mentions covenant vows). The pick is `CharacterDraft.selected_combat_style` (SET_NULL FK),
-written as `selected_combat_style_id` on the draft PATCH, which refuses a style the draft's
-Tradition does not teach. `compute_magic_errors` says "Choose a combat style" after the
-resonance check when the Tradition teaches one, and skips it when it teaches none.
-`world/character_creation/magic_training.py` holds the rules: `taught_styles(draft)`,
-`training_skills(draft)` (the active Magic skills less every style's skill but the chosen
-style's, and less every affinity skill the draft's own Tradition does not teach (#5326): the
-training list, the allocation check and `required_spend` read it, while the
-skills-stage no-points rule keeps `magic_category_skills()`), and
-`reconcile_magic_training(draft)` (renamed from `reconcile_combat_style`), run by `select-tradition` and by the draft PATCH when the
-Tradition, style or Path changes: it clears a style the Tradition does not teach, drops
-`magic_skills` points on any skill the draft is no longer offered (another style's skill, or an affinity
-skill the new Tradition does not teach), and trims points on the Path's skill to what it can take above
-its start of 10 (#5394). Finalize (`_finalize_combat_style`, after
-`provision_magic`) writes `CharacterSheet.combat_style`; the style skill's value rides
-`magic_skills` through `_create_skill_values` into both skill stores. Switching style after
-creation is not built (#4844 non-goal).
+**Combat style (#6214).** Creation does not ask for a fighting style: a player picks one on the
+character sheet (see [covenants.md](covenants.md), "Choosing a fighting style"). A draft that
+picked one while creation still asked keeps it in `CharacterDraft.selected_combat_style`, which
+nothing writes any more, and `_finalize_combat_style` carries it to `CharacterSheet.combat_style`.
+`world/character_creation/magic_training.py` holds `training_skills(draft)` (the active Magic
+skills less every style's skill but a kept style's, and less every affinity skill the draft's own
+Tradition does not teach (#5326): the training list, the allocation check and `required_spend`
+read it, while the skills-stage no-points rule keeps `magic_category_skills()`), and
+`reconcile_magic_training(draft)`, run by `select-tradition` and by the draft PATCH when the
+Tradition or Path changes: it drops `magic_skills` points on any skill the draft is no longer
+offered, and trims points on the Path's skill to what it can take above its start of 10 (#5394).
 
 The player spends the pool on the Gift stage's own training step, after the Gift pick (its Gift
 bonus depends on the pick). The allocation lives in `draft_data["magic_skills"]` (skill id to value).

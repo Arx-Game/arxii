@@ -5252,60 +5252,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/CGPointBudget'
           description: ''
-  /api/character-creation/combat-styles/:
-    get:
-      operationId: character_creation_combat_styles_list
-      description: The styles, each with its gear kinds read in one query for the
-        whole list.
-      parameters:
-      - in: query
-        name: draft_id
-        schema:
-          type: integer
-      tags:
-      - character-creation
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CGCombatStyleOption'
-          description: ''
-  /api/character-creation/combat-styles/{id}/:
-    get:
-      operationId: character_creation_combat_styles_retrieve
-      description: |-
-        List the combat styles a draft's chosen Tradition teaches during CG (#4921).
-
-        Query params:
-            draft_id: The caller's CharacterDraft (required; empty list without it).
-
-        Empty list until the draft has a selected Tradition, and for a Tradition that
-        teaches no style (the Gift stage then skips its style step). Each row says how the
-        style attacks and defends; nothing about vows (character creation never mentions
-        covenant vows).
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this combat style.
-        required: true
-      tags:
-      - character-creation
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CGCombatStyleOption'
-          description: ''
   /api/character-creation/copy/:
     get:
       operationId: character_creation_copy_list
@@ -53310,71 +53256,6 @@ components:
       - ceiling
       - ceiling_tier_name
       - parts
-    CGCombatStyleOption:
-      type: object
-      description: |-
-        A combat style the draft's Tradition teaches, for the Gift stage's style step (#4921).
-
-        Backs ``GET /api/character-creation/combat-styles/?draft_id=<id>``. How the style
-        attacks (its weapon kinds and hit stat) and defends (defense style, armor kinds and
-        armor share). Never its vows: character creation never mentions covenant vows. The
-        view passes each style's gear kinds as ``gear_by_style`` in context, one query for
-        the list.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-          description: Name staff and players see, e.g. 'Duelist's Footwork'.
-        description:
-          type: string
-          readOnly: true
-          description: How a fighter of this style moves and defends, in the words
-            players read.
-        defense_style:
-          allOf:
-          - $ref: '#/components/schemas/DefenseStyleEnum'
-          readOnly: true
-          description: |-
-            How a character with this style defends: Evasion (not being there), Barrier (a ward that needs a check) or Mitigation (armor takes the blow).
-
-            * `gear_soak` - Mitigation
-            * `evasion` - Evasion
-            * `barrier` - Barrier
-        defense_style_display:
-          type: string
-          readOnly: true
-        armor_share_tenths:
-          type: integer
-          readOnly: true
-          description: How much of the character's armor counts, in tenths (0 to 10).
-            10 means all of it; an evasion style usually counts less.
-        hit_stat_name:
-          type: string
-          nullable: true
-          readOnly: true
-        weapon_kinds:
-          type: array
-          items:
-            $ref: '#/components/schemas/CGStyleGearKind'
-          readOnly: true
-        armor_kinds:
-          type: array
-          items:
-            $ref: '#/components/schemas/CGStyleGearKind'
-          readOnly: true
-      required:
-      - armor_kinds
-      - armor_share_tenths
-      - defense_style
-      - defense_style_display
-      - description
-      - hit_stat_name
-      - id
-      - name
-      - weapon_kinds
     CGCopy:
       type: object
       description: One row of CG copy as staff read it.
@@ -53766,20 +53647,6 @@ components:
       required:
       - name
       - quantity
-    CGStyleGearKind:
-      type: object
-      description: One weapon or armor kind a style fights with, by its ``GearArchetype``
-        label.
-      properties:
-        value:
-          type: string
-          readOnly: true
-        label:
-          type: string
-          readOnly: true
-      required:
-      - label
-      - value
     CGTechniqueOption:
       type: object
       description: |-
@@ -55987,9 +55854,6 @@ components:
             directly, so we inject ``beginning_id`` into a per-draft context rather than
             relying on the list endpoint's pre-built map.
           readOnly: true
-        selected_combat_style:
-          type: integer
-          readOnly: true
         public_worship:
           allOf:
           - $ref: '#/components/schemas/WorshippedBeingRef'
@@ -56206,7 +56070,6 @@ components:
       - selected_area
       - selected_base_species
       - selected_beginnings
-      - selected_combat_style
       - selected_gender
       - selected_origin_template
       - selected_path
@@ -56358,10 +56221,6 @@ components:
           writeOnly: true
           nullable: true
         selected_tradition_id:
-          type: integer
-          writeOnly: true
-          nullable: true
-        selected_combat_style_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -58168,7 +58027,7 @@ components:
 
         How it attacks (its weapon kinds and hit stat), how it defends (defense style, armor
         kinds and armor share) and the vows it works with. The view passes each style's gear
-        kinds as ``gear_by_style`` and its vow names as ``vows_by_style`` in context, one query
+        kinds as ``gear_by_style`` and its vows as ``vows_by_style`` in context, one query
         each for the list.
       properties:
         id:
@@ -58218,7 +58077,7 @@ components:
         vows:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/StyleVow'
           readOnly: true
       required:
       - armor_kinds
@@ -87473,10 +87332,6 @@ components:
           type: integer
           writeOnly: true
           nullable: true
-        selected_combat_style_id:
-          type: integer
-          writeOnly: true
-          nullable: true
         public_worship_id:
           type: integer
           writeOnly: true
@@ -104471,6 +104326,20 @@ components:
       - endorsee_sheet
       - resonance
       - scene
+    StyleVow:
+      type: object
+      description: One vow a style works with. ``/api/covenants/roles/`` holds what
+        the vow does.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     SubjectKindEnum:
       enum:
       - personal_jeopardy

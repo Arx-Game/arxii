@@ -35,7 +35,6 @@ from world.character_creation.constants import (
     OfferChapter,
 )
 from world.character_creation.filters import (
-    CGCombatStyleOptionFilter,
     CGGiftOptionFilter,
     CGTechniqueOptionFilter,
     DraftColoringFilter,
@@ -49,7 +48,7 @@ from world.character_creation.filters import (
     TraditionFilter,
 )
 from world.character_creation.holds import draft_for_account, held_against, record_activity
-from world.character_creation.magic_training import reconcile_magic_training, taught_styles
+from world.character_creation.magic_training import reconcile_magic_training
 from world.character_creation.models import (
     Beginnings,
     BeginningTradition,
@@ -82,7 +81,6 @@ from world.character_creation.permissions import DraftNotUnderReview
 from world.character_creation.serializers import (
     BeatPoolEntrySerializer,
     BeginningsSerializer,
-    CGCombatStyleOptionSerializer,
     CGExplanationsSerializer,
     CGGiftOptionSerializer,
     CGGlimpseTagSerializer,
@@ -152,7 +150,6 @@ from world.codex.models import (
 )
 from world.codex.services import readable_texts
 from world.codex.views import CodexLinksMixin
-from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.constants import (
     COLOR_DESCRIBE_HINT_DEFAULT,
     COLOR_DESCRIBE_HINTS,
@@ -729,56 +726,6 @@ class CGGiftOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
             else frozenset()
         )
         return context
-
-
-class CGCombatStyleOptionViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    List the combat styles a draft's chosen Tradition teaches during CG (#4921).
-
-    Query params:
-        draft_id: The caller's CharacterDraft (required; empty list without it).
-
-    Empty list until the draft has a selected Tradition, and for a Tradition that
-    teaches no style (the Gift stage then skips its style step). Each row says how the
-    style attacks and defends; nothing about vows (character creation never mentions
-    covenant vows).
-    """
-
-    serializer_class = CGCombatStyleOptionSerializer
-    permission_classes = [IsAuthenticated]
-    pagination_class = None  # A Tradition teaches a handful of styles.
-    filter_backends = [DjangoFilterBackend]
-    filterset_class = CGCombatStyleOptionFilter
-
-    def filter_queryset(self, queryset: QuerySet[CombatStyle]) -> QuerySet[CombatStyle]:
-        """Skip the filterset's form validation, as ``CGGiftOptionViewSet`` does."""
-        return queryset
-
-    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """The styles, each with its gear kinds read in one query for the whole list."""
-        styles = list(self.get_queryset())
-        gear_by_style: dict[int, list[str]] = defaultdict(list)
-        for style_id, kind in CombatStyleGear.objects.filter(style__in=styles).values_list(
-            "style_id", "gear_archetype"
-        ):
-            gear_by_style[style_id].append(kind)
-        context = {**self.get_serializer_context(), "gear_by_style": gear_by_style}
-        return Response(self.get_serializer_class()(styles, many=True, context=context).data)
-
-    def get_queryset(self) -> QuerySet[CombatStyle]:
-        """The draft's Tradition's styles, with their hit stat."""
-        request = _view_request(self)
-        if request is None:
-            return CombatStyle.objects.none()
-        raw = request.query_params.get("draft_id")  # noqa: USE_FILTERSET
-        try:
-            draft_id = int(raw) if raw else None
-        except (TypeError, ValueError):
-            draft_id = None
-        if draft_id is None:
-            return CombatStyle.objects.none()
-        draft = get_object_or_404(CharacterDraft, pk=draft_id, account=request.user)
-        return taught_styles(draft).select_related("hit_stat")
 
 
 class CGTechniqueOptionViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
@@ -1543,7 +1490,7 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         draft.selected_tradition = tradition
         draft.save(update_fields=["selected_tradition"])
         reconcile_offer_picks(draft)
-        # A style the new Tradition does not teach is cleared with its skill points (#4921).
+        # Points in a skill the new Tradition does not teach go back to the pool (#5326).
         reconcile_magic_training(draft)
 
         serializer = self.get_serializer(draft)

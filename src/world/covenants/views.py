@@ -84,7 +84,7 @@ from world.covenants.services import (
     transfer_top,
 )
 from world.covenants.sphinx import judge_vow
-from world.covenants.style_profile import vow_names_by_style
+from world.covenants.style_profile import vows_by_style
 from world.roster.selectors import played_by
 
 
@@ -845,12 +845,12 @@ class CombatStyleViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = CombatStyle.objects.select_related("hit_stat").order_by("name")
 
     def get_serializer_context(self) -> dict:
-        """Each style's gear kinds and vow names, read in one query each."""
+        """Each style's gear kinds and vows, read in one query each."""
         gear: dict[int, list[str]] = defaultdict(list)
         for style_id, kind in CombatStyleGear.objects.values_list("style_id", "gear_archetype"):
             gear[style_id].append(kind)
         return {
             **super().get_serializer_context(),
             "gear_by_style": gear,
-            "vows_by_style": vow_names_by_style(),
+            "vows_by_style": vows_by_style(),
         }

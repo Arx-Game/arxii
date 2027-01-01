@@ -17,7 +17,8 @@ const DANCE = {
   hit_stat_name: 'agility',
   weapon_kinds: [{ value: 'melee_one_hand', label: 'One-Handed Melee' }],
   armor_kinds: [{ value: 'light_armor', label: 'Light Armor' }],
-  vows: ['Quicksilver'],
+  // A style lists about thirty vows on the live game.
+  vows: Array.from({ length: 28 }, (_, i) => ({ id: 100 + i, name: `Made-up vow ${i + 1}` })),
 };
 const WALL = {
   ...DANCE,
@@ -29,7 +30,17 @@ const WALL = {
   hit_stat_name: 'strength',
   weapon_kinds: [{ value: 'shield', label: 'Shield' }],
   armor_kinds: [{ value: 'heavy_armor', label: 'Heavy Armor' }],
-  vows: ['Bulwark', 'Warden'],
+  vows: [
+    { id: 12, name: 'Bulwark' },
+    { id: 13, name: 'Warden' },
+  ],
+};
+const WARDEN = {
+  id: 13,
+  name: 'Warden',
+  covenant_type_display: 'Covenant of the Durance',
+  description: 'A made-up vow description.',
+  technique_specialties: [{ function: 'barrier', function_display: 'Barrier' }],
 };
 const DISPATCH = `/api/actions/characters/${SHEET_ID}/dispatch/`;
 
@@ -40,6 +51,7 @@ test('a new character picks a fighting style on the sheet', async ({ page }, inf
   };
   await open(page, `/characters/${ENTRY_ID}`, {
     '/api/covenants/combat-styles/': [DANCE, WALL],
+    '/api/covenants/roles/': [WARDEN],
     [`/api/character-sheets/${SHEET_ID}/`]: sheet,
   });
   const sent: unknown[] = [];
@@ -66,6 +78,14 @@ test('a new character picks a fighting style on the sheet', async ({ page }, inf
   await expect(list.getByText('Bulwark, Warden')).toBeVisible();
   await page.screenshot({ path: info.outputPath('2-the-list.png'), animations: 'disabled' });
 
+  const warden = list.getByRole('button', { name: 'Warden' });
+  await warden.click();
+  await expect(list.getByText(WARDEN.description)).toBeVisible();
+  await expect(list.getByText('Covenant of the Durance')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('3-a-vow-open.png'), animations: 'disabled' });
+  await warden.click();
+  await expect(list.getByText(WARDEN.description)).toHaveCount(0);
+
   await list.getByRole('button', { name: `Choose ${WALL.name}` }).click();
 
   await expect(list).toHaveCount(0);
@@ -78,7 +98,7 @@ test('a new character picks a fighting style on the sheet', async ({ page }, inf
   await expect(page.getByRole('button', { name: 'Change fighting style' })).toBeVisible();
   await expect(page.getByText('Bulwark, Warden')).toBeVisible();
   await page.screenshot({
-    path: info.outputPath('3-sheet-with-the-style.png'),
+    path: info.outputPath('4-sheet-with-the-style.png'),
     animations: 'disabled',
   });
 });

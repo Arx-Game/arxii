@@ -3104,9 +3104,9 @@ def finalize_magic_data(draft: CharacterDraft, sheet: CharacterSheet) -> None:
 
 
 def _finalize_combat_style(draft: CharacterDraft, sheet: CharacterSheet) -> None:
-    """The style the draft chose becomes the character's (#4921).
+    """A style the draft picked while creation still asked becomes the character's (#4921, #6214).
 
-    ``compute_magic_errors`` held it to the Tradition's styles. Its trained skill value
+    Its trained skill value
     rides ``draft_data["magic_skills"]`` into ``_create_skill_values`` like any Magic
     skill, so both skill stores are written there. No style chosen leaves none.
     """
