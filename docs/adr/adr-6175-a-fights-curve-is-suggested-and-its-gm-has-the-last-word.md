@@ -6,4 +6,4 @@ ADR-6136 made a fight that decides an episode, a chapter or a story climb two, t
 
 We rejected storing the suggestion on the fight when it starts. A boss added later or a loss written later would then need a second write, and a flag to tell a suggestion from a GM's pick. We rejected a table of its own for kinds of fight, because it would repeat what a curve holds. We rejected a ceiling number on each curve, because it would have to follow the Audere threshold by hand. A fight without any curve can no longer be asked for, since "every fight should be increasing intensity every round".
 
-> Status: accepted · Source: issue #6175 and the owner's rulings of 2026-12-31 · Amends ADR-6136 on how fast a fight climbs and which fights can peak · Verify against `suggested_curve` and `raise_intensity` in `src/world/combat/escalation.py`
+> Status: accepted · Source: issue #6175 and the owner's rulings of 2026-12-31 · Amends ADR-6136 on how fast a fight climbs and which fights can peak · Amended by ADR-6186, which gives each curve a ceiling in place of `can_peak` · Verify against `suggested_curve` and `raise_intensity` in `src/world/combat/escalation.py`

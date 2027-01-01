@@ -48,8 +48,8 @@ def _emit_companion_fall(opponent: CombatOpponent) -> None:
     ``Companion`` owning ``objectdb``) emits; a plain summon, a persona-backed NPC
     and every ENEMY stay silent as before. Emits CHARACTER_INCAPACITATED, never
     CHARACTER_KILLED: defeat is not death (#1873 resolves death at encounter end),
-    and the KILLED subscribers (asset loss, death deferral) are for people. Both
-    events reach ``relationship_spike_handler`` and dedup to one ALLY_FALLEN.
+    and the KILLED subscribers (asset loss, death deferral) are for people. It
+    reaches ``relationship_spike_handler`` as ALLY_FALLEN, once a companion.
     The "is this ally someone's companion" predicate now lives in
     ``world.companions.services.resolve_bonded_companion`` (#3652), shared with
     the encounter/battle defeat hooks so it is not spelled a third time.
