@@ -254,10 +254,10 @@ class WindupMaturationTests(FightSetup, TestCase):
     def setUp(self) -> None:
         pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=1)
-        # Deliberately NOT wired to this pool — decouples the opponent's live
-        # selection (the resolve_round auto-select fallback, #2637 design 8)
-        # from the manually-created pending row under test, which references
-        # this entry by FK regardless of the opponent's current threat_pool.
+        # Not wired to the opponent's pool: the pending row under test references
+        # this entry by FK whatever the opponent's threat_pool is. A winding-up
+        # opponent picks nothing from its pool either way; the two regression
+        # tests below wire this pool in, beside a jab, to show that.
         super().setUp()
 
     def _full_blow(self) -> int:

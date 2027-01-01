@@ -532,7 +532,7 @@ def plan_opponent_round(
         if shelter is not None:
             write_plan(opponent, ctx, kind=OpponentMoveKind.SHELTER, goal_position=shelter)
         else:
-            _write_advance_unless_winding_up(opponent, ctx)
+            write_move_plan(opponent, ctx.encounter.round_number)
     return actions
 
 
@@ -616,15 +616,4 @@ def _plan_with_no_one_in_reach(  # noqa: PLR0913 - the ladder's per-opponent inp
     else:
         # All on cooldown: close in on the nearest hostile's own position.
         goal = nearest_hostile_position(origin, target_pool, profile)
-        _write_advance_unless_winding_up(opponent, ctx, goal_position=goal)
-
-
-def _write_advance_unless_winding_up(
-    opponent: CombatOpponent,
-    ctx: NpcRoundContext,
-    *,
-    goal_position: Position | None = None,
-) -> None:
-    """Write the opponent's ADVANCE plan, unless it is winding up (then it stands still)."""
-    if opponent.pk not in ctx.unmatured_windup_opponent_ids:
-        write_move_plan(opponent, ctx.encounter.round_number, goal_position=goal_position)
+        write_move_plan(opponent, ctx.encounter.round_number, goal_position=goal)

@@ -1753,7 +1753,10 @@ wind-up this round writes no move row. One that holds a wind-up from an earlier 
 has not landed, the landing round included, is left out of planning in both functions: it
 gets no attack row, no second wind-up and no move row, because the telegraph is its action
 (#4576 slice 2, "NPC move plans", item 4). Its only blow in the landing round is the
-matured wind-up. `ensure_opponent_plans` is idempotent; an opponent staff pre-selected
+matured wind-up. One case is unchanged: in `plan_opponent_round` the BREAK branch runs
+before this check, so a broken winding-up opponent off the map still leaves at planning and
+its blow never lands; on the map it writes no RETREAT row while it winds up and the blow
+still lands. `ensure_opponent_plans` is idempotent; an opponent staff pre-selected
 (attack rows, no move row) gets only its move row.
 
 Selection narrows targets by reach after the move: for the chosen entry's delivery, only a
