@@ -2110,7 +2110,7 @@ class SeedComboPaletteSlotTests(TestCase):
 
     @tag("regression")
     def test_twin_strike_seeds_a_slot_for_each_of_its_two_attackers(self) -> None:
-        """Regression for #ISSUE_TBD. Twin Strike was seeded with one Attack slot.
+        """Regression for #6226. Twin Strike was seeded with one Attack slot.
 
         Its description says "Two attackers strike in perfect unison", so it
         needs two Ranged Attack slots, and no seeded combo may sit below the
@@ -2133,7 +2133,7 @@ class SeedComboPaletteSlotTests(TestCase):
 
     @tag("regression")
     def test_rerun_gives_an_earlier_one_slot_twin_strike_its_second_slot(self) -> None:
-        """Regression for #ISSUE_TBD. A database seeded earlier holds the one-slot row.
+        """Regression for #6226. A database seeded earlier holds the one-slot row.
 
         Running the seed again adds the missing second slot and leaves the
         first one as it was.
