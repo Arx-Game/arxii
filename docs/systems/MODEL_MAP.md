@@ -325,13 +325,13 @@
 ### Service Functions
 - `analyze_fixture(fixture_data: 'str') -> 'FixtureAnalysis' - Dry-run analysis comparing fixture JSON against the current database.`
 - `count_natural_key_args(model: 'type', _seen: 'set[type] | None' = None) -> 'int' - Recursively count how many args a model's natural key consumes.`
-- `execute_import(fixture_data: 'str', model_actions: 'dict[str, str]') -> 'ImportResult' - Execute an atomic import of fixture data.`
-- `forget_row_lists(instance: 'Any') -> 'None' - Drop every row list ``instance`` keeps, so each is read again on its next use.`
+- `execute_import(fixture_data: 'str', model_actions: 'dict[str, str]') -> 'ImportResult' - Add the new rows of a fixture, all of them or none.`
+- `flush_natural_key_indexes() -> 'None' - Clear every natural-key index and warm flag.`
 - `forget_rows_after_rollback() -> 'None' - Make every cached row and row list read the database again after a rollback.`
 - `forget_table_reads(model: 'type') -> 'None' - Drop every cached read of *model*'s table, now and again when a transaction commits.`
 - `pop_parent_lists_of(objs: 'Iterable[Any]') -> 'None' - Pop each parent list these rows are in, and where a row's key moved, the list of`
 - `resolve_model_by_name(model_key: 'str') -> 'type[models.Model]' - Resolve ``"<label>.<model_name>"`` (or a bare ``"<model_name>"``), mostly ignoring the label.`
-- `save_deserialized(obj: 'Any') -> 'None' - Save a deserialized record, then clear the caches its model's ``save()`` clears.`
+- `save_deserialized(obj: 'Any') -> 'None' - Insert a deserialized record, then clear the caches its model's ``save()`` clears.`
 
 
 ## world.achievements

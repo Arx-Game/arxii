@@ -1380,8 +1380,8 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `_import/` | `import_hub` | `web.admin.urls` | `frontend/e2e/evidence/grid-paste-5866.spec.ts`, `src/actions/tests/test_staged_use.py`, `src/core_management/tests/test_grid_import.py`, `src/core_management/tests/test_grid_phase_b_sections.py` (+29) |
 | `_import/grid/` | `grid_paste` | `web.admin.urls` | `src/integration_tests/test_grid_paste_journeys.py` |
 | `_import/place_names/` | `place_name_paste` | `web.admin.urls` | `src/web/admin/tests/test_import_hub.py`, `src/web/admin/tests/test_place_name_paste.py` |
-| `_import_upload/` | `import_upload` | `web.admin.urls` | `src/web/admin/tests/test_import_hub.py` |
-| `_import_execute/` | `import_execute` | `web.admin.urls` | none |
+| `_import_upload/` | `import_upload` | `web.admin.urls` | `src/web/admin/tests/test_import_hub.py`, `src/web/admin/tests/test_import_only_adds_rows.py` |
+| `_import_execute/` | `import_execute` | `web.admin.urls` | `src/web/admin/tests/test_import_only_adds_rows.py` |
 | `_seed/` | `seed_confirm` | `web.admin.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/channels.spec.ts`, `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/evidence/abyss-burn-5347.spec.ts` (+265) |
 | `_seed_run/` | `seed_run` | `web.admin.urls` | `src/web/admin/tests/test_seed_views.py` |
 | `_default_rows/` | `default_rows` | `web.admin.urls` | `frontend/e2e/evidence/anima-blocks-lethal-5664.spec.ts`, `frontend/e2e/evidence/anima-ritual-teacher-5603.spec.ts`, `frontend/e2e/evidence/default-rows-5640.spec.ts`, `src/integration_tests/test_placeholder_marks_journeys.py` (+5) |

@@ -23,6 +23,7 @@
             across <strong>{{ analysis.total_models }}</strong>
             model{{ analysis.total_models|pluralize }}.
         </p>
+        <p>Only new rows are added. A row that exists is never changed or deleted.</p>
     </div>
 
     {# Warnings #}
@@ -51,7 +52,7 @@
                         <th style="text-align: right;">In File</th>
                         <th style="text-align: right;">In DB</th>
                         <th style="text-align: right;">New</th>
-                        <th style="text-align: right;">Changed</th>
+                        <th style="text-align: right;">Differs</th>
                         <th style="text-align: right;">Unchanged</th>
                         <th style="text-align: right;">Local Only</th>
                         <th id="col-action">Action</th>
@@ -111,26 +112,8 @@
                             <select name="action_{{ model.app_label }}.{{ model.model_name }}"
                                     aria-labelledby="model-row-{{ forloop.counter }} col-action"
                                     style="padding: 4px;">
-                                {% if model.is_instance_data %}
-                                    {# Instance data defaults to skip #}
-                                    <option value="skip" selected>Skip</option>
-                                    <option value="merge"{% if not model.has_natural_key %} disabled{% endif %}>Merge</option>
-                                    <option value="replace">Replace</option>
-                                {% elif not model.has_natural_key %}
-                                    {# No NK: merge disabled, default to replace #}
-                                    <option value="replace" selected>Replace</option>
-                                    <option value="skip">Skip</option>
-                                {% elif model.new_count == 0 and model.changed_count == 0 %}
-                                    {# No changes: default to skip #}
-                                    <option value="skip" selected>Skip</option>
-                                    <option value="merge">Merge</option>
-                                    <option value="replace">Replace</option>
-                                {% else %}
-                                    {# Normal: default to merge #}
-                                    <option value="merge" selected>Merge</option>
-                                    <option value="replace">Replace</option>
-                                    <option value="skip">Skip</option>
-                                {% endif %}
+                                <option value="add"{% if model.add_by_default %} selected{% endif %}>Add new rows</option>
+                                <option value="skip"{% if not model.add_by_default %} selected{% endif %}>Skip</option>
                             </select>
                         </td>
                     </tr>
@@ -151,7 +134,7 @@
                 <a href="#" class="toggle-detail" data-target="changed-{{ model.app_label }}-{{ model.model_name }}"
                    style="color: inherit; text-decoration: none;">
                     <span class="toggle-icon" style="display: inline-block; transition: transform 0.2s;">&#9654;</span>
-                    {{ model.app_label }}.{{ model.model_name }} - Changed Records ({{ model.changed_count }})
+                    {{ model.app_label }}.{{ model.model_name }} - Rows that differ and stay as they are ({{ model.changed_count }})
                 </a>
             </h2>
             <div id="changed-{{ model.app_label }}-{{ model.model_name }}" style="display: none;">
@@ -160,8 +143,8 @@
                         <tr>
                             <th>Natural Key</th>
                             <th>Field</th>
-                            <th>Current Value</th>
-                            <th>New Value</th>
+                            <th>Here</th>
+                            <th>In the File</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -195,7 +178,7 @@
         <div class="submit-row" style="margin-top: 20px; padding: 12px;">
             <input type="submit" value="Execute Import" class="default"
                    style="padding: 10px 20px;"
-                   onclick="return confirm('Are you sure you want to execute this import? This will modify the database.');">
+                   onclick="return confirm('This adds the new rows to the database.');">
             <a href="{% url 'admin:index' %}"
                style="padding: 10px 20px; margin-left: 10px;">
                 Cancel

@@ -2,15 +2,13 @@
 
 A parent keeps the rows that point at it in a cached list (a ``PrunedCachedProperty``,
 or a handler such as an object's ``conditions``), and a child model that is a
-``PopsParentRowsMixin`` pops that list from its ``save()`` and ``delete()``. Three kinds
+``PopsParentRowsMixin`` pops that list from its ``save()`` and ``delete()``. Two kinds
 of write skip those methods, and each one calls a helper here, so no caller keeps its
 own copy of the clearing:
 
 * ``pop_parent_lists_of``: rows written without ``save()``, by ``bulk_create``,
   ``bulk_update_with_reason`` (``core.managers``) or an admin data import, which saves
   through ``Model.save_base``.
-* ``forget_row_lists``: a many-to-many ``set()`` on a row, after which every row list the
-  row itself keeps may be wrong (an admin data import's merge).
 * ``forget_rows_after_rollback``: a block that rolled back. The rows it saved stay in the
   identity map with ids the database never kept, the rows it deleted were evicted with
   their ids nulled, and the lists filled inside it hold either. A failed admin data
@@ -54,12 +52,6 @@ def row_list_names(model: type) -> tuple[str, ...]:
         for name, value in vars(klass).items()
         if isinstance(value, PrunedCachedProperty)
     )
-
-
-def forget_row_lists(instance: Any) -> None:
-    """Drop every row list ``instance`` keeps, so each is read again on its next use."""
-    for name in row_list_names(type(instance)):
-        delattr(instance, name)
 
 
 @cache
