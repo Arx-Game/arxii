@@ -71,6 +71,9 @@ that NPC's Functionary (`report.report_mission`, `ReportStyle`). Without one, it
 `COMPLETE` with no payout. So a template granted by a trigger or a board must set
 `report_to_role`, or its authored money is never paid.
 
+From the moment a persona takes a mission until its report, no NPC offers them that mission
+again (`npc_services.services._mission_gates_pass`).
+
 Reward lines are routed by `services/rewards.py`. The `RUMOR` sink is not built.
 
 **Legend-risk floor (ADR-0107):** a `LEGEND_POINTS` reward or a renown award with any risk

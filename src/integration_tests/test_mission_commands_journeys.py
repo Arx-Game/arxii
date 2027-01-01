@@ -33,7 +33,7 @@ from world.missions.factories import (
     MissionNodeFactory,
     MissionTemplateFactory,
 )
-from world.missions.models import MissionInstance
+from world.missions.models import MissionInstance, MissionTemplate
 from world.missions.services.run import staff_assign_mission
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
@@ -170,6 +170,49 @@ class ThePlayersMissions(JourneyCase):
         )
         self.assertEqual(paid.status_code, 200, paid.content)
         self.assertEqual(paid.json()["money"], 25)
+
+    @tag("regression")
+    def test_a_mission_that_waits_for_its_report_is_not_offered_again(self) -> None:
+        """Regression for #6245: work that pays once could be taken again before its report."""
+        clerk = NPCRoleFactory(name="Clerk")
+        FunctionaryFactory(role=clerk, room=self.hobb.location.room_profile)
+        self.offer_work(clerk, "Sweep the square")
+        self.offer_work(clerk, "Once only", MissionVisibility.RESTRICTED)
+        once = MissionTemplate.objects.get(name="Once only")
+        done = {"leaf": "has_completed_mission", "params": {"template_id": once.pk}}
+        once.availability_rule = {"op": "NOT", "of": [done]}
+        once.cooldown = timedelta(0)
+        once.save()
+        client = self.api_as(self.hobb)
+        talk = "/api/npc-services/interactions/"
+        baker = NPCRoleFactory(name="Baker")
+        FunctionaryFactory(role=baker, room=self.hobb.location.room_profile)
+        MissionOfferDetailsFactory(
+            offer=NPCServiceOfferFactory(role=baker, kind=OfferKind.MISSION, label="Once only"),
+            mission_template=once,
+        )
+
+        def offered(role: NPCRole = clerk) -> dict[str, int]:
+            """What the NPC offers when Hobb comes to talk."""
+            met = client.post(f"{talk}start/", {"role_id": role.pk}, format="json")
+            self.assertEqual(met.status_code, 201, met.content)
+            return {offer["label"]: offer["id"] for offer in met.json()["available_offers"]}
+
+        first = offered()
+        self.assertCountEqual(first, ["Sweep the square", "Once only"])
+        taken = client.post(f"{talk}resolve/", {"offer_id": first["Once only"]}, format="json")
+        self.assertEqual(taken.status_code, 200, taken.content)
+        self.assertEqual(list(offered(baker)), [])
+        run = MissionInstance.objects.get(template=once)
+        run.status = MissionStatus.RESOLVED
+        run.save()
+
+        self.assertEqual(list(offered()), ["Sweep the square"])
+        paid = client.post(
+            f"/api/missions/journal/{run.pk}/report/", {"style": "accurate"}, format="json"
+        )
+        self.assertEqual(paid.status_code, 200, paid.content)
+        self.assertEqual(list(offered()), ["Sweep the square"])
 
     @tag("regression")
     def test_a_place_that_gave_her_its_mission_is_no_opportunity(self) -> None:
