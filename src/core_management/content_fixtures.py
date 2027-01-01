@@ -1363,7 +1363,7 @@ def _upsert_fixture_object(  # noqa: C901 — one branch per distinct skip reaso
     before this function was factored out.
     """
     from django.core.exceptions import FieldError, ValidationError  # noqa: PLC0415
-    from django.db import IntegrityError  # noqa: PLC0415
+    from django.db import IntegrityError, transaction  # noqa: PLC0415
 
     from core.natural_keys import NaturalKeyConfigError  # noqa: PLC0415
 
@@ -1427,7 +1427,9 @@ def _upsert_fixture_object(  # noqa: C901 — one branch per distinct skip reaso
                 "delete the row with typed confirmation and it reloads from the corpus."
             )
             return OUTCOME_CONFLICT
-        instance, created = _apply_or_create(model, existing, lookup, fields)
+        # A savepoint, because the whole load is one transaction and a refused row is skipped.
+        with transaction.atomic():
+            instance, created = _apply_or_create(model, existing, lookup, fields)
     except UnresolvedNaturalKeyError as exc:
         # Must be caught before the broader ContentError clause below (it's a
         # subclass) — this is the ONLY failure mode ever deferred.
@@ -1772,25 +1774,23 @@ def content_models_with_rows() -> list[str]:
     )
 
 
-def assert_load_allowed() -> None:
-    """Refuse to load the content repo into a database that has content (ADR-0238).
-
-    A load replaces every authored row that nobody is credited on. Each way to start one calls
-    this first. ``load_world_content`` cannot, because the dev seed writes default rows
-    before it, and some of those are in content tables.
-    """
+def refusal_to_load() -> str | None:
+    """Why the content repo may not be loaded into this database, or None (ADR-0238)."""
     labels = content_models_with_rows()
-    if labels:
-        message = (
-            f"This database already has content ({', '.join(labels[:3])}), so the content repo "
-            "was not loaded. A load replaces what staff wrote, so it only runs on an empty "
-            "database. To refresh a developer's copy, run `just pull-prod`."
-        )
-        raise ContentError(message)
+    if not labels:
+        return None
+    return (
+        f"This database already has content ({', '.join(labels[:3])}), so the content repo "
+        "was not loaded. A load replaces what staff wrote, so it only runs on an empty "
+        "database. To refresh a developer's copy, run `just pull-prod`."
+    )
 
 
 def load_world_content(content_root: Path) -> WorldLoadResult:
     """Sequence renames -> content fixtures -> grid -> deferred retry (#2448, #3162).
+
+    Start a load with ``world.seeds.database.load_content_into_empty_database``, which
+    refuses a database that has content. This function overwrites.
 
     Closes the circular dependency between content fixtures and the grid:
     e.g. a ``StartingArea`` fixture's ``default_starting_room`` names a room

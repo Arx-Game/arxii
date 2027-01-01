@@ -10,7 +10,7 @@ Resolution order for the fixtures directory, first hit wins:
 1. ``WEATHER_SEED_PATH`` (env or ``src/.env``) — an explicit override.
 2. ``<content repo>/weather`` — where the corpus lives by convention.
 
-A database that has weather types is left alone: loading the corpus again would
+A database that has weather types or feast days is left alone: loading the corpus again would
 replace what staff edited (ADR-0238).
 
 Absent both, this is a no-op with a warning: weather content is authored
@@ -61,10 +61,10 @@ def resolve_weather_fixtures_dir() -> Path | None:
 
 def seed_weather_content() -> None:
     """Load the authored weather corpus into a database with no weather, if it is reachable."""
-    from world.weather.models import WeatherType  # noqa: PLC0415
+    from world.weather.models import FeastDay, WeatherType  # noqa: PLC0415
     from world.weather.seed import load_weather_seed  # noqa: PLC0415
 
-    if WeatherType.objects.exists():
+    if WeatherType.objects.exists() or FeastDay.objects.exists():
         return
     fixtures_dir = resolve_weather_fixtures_dir()
     if fixtures_dir is None:

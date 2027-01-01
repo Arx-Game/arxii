@@ -259,10 +259,12 @@ whole, with a warning, and the rest still load.
 skips.
 
 **A database that has content is never loaded into** (ADR-0238, #6203). A database has content
-when any `CONTENT_MODELS` table has a row (`content_models_with_rows`). Both the admin button and
-the command line call `assert_load_allowed()` first. It raises `ContentError`, and nothing is
-written. `load_world_content` does not check, so a new caller must. To refresh a developer's copy,
-run `just pull-prod`. To load a corrected repo, start from an empty database.
+when any `CONTENT_MODELS` table has a row (`content_models_with_rows`). The admin button, the
+command line and the dev seed all start a load with `load_content_into_empty_database`
+(`world/seeds/database.py`). It raises `ContentError` on a database that has content. It runs the
+config prerequisites and `load_world_content` in one transaction, so a load that fails writes
+nothing and can be tried again. To refresh a developer's copy, run `just pull-prod`. To load a
+corrected repo, start from an empty database.
 
 On an empty database, `seed_dev_database()` loads content before any seed cluster and raises
 `ContentError` when `CONTENT_REPO_PATH` is unset or invalid (ADR-0142).
@@ -287,8 +289,9 @@ On an empty database, `seed_dev_database()` loads content before any seed cluste
 
 `seed_dev_database()` (`world/seeds/database.py`) fills a developer install. It is
 idempotent, and the seed clusters create only what is missing. On a database that has content it
-skips the content repo and its weather files, needs no `CONTENT_REPO_PATH`, and still adds missing
-defaults (#6203). It runs from `arx seed dev`
+skips the content repo and its weather files and still adds missing defaults (#6203). Some
+seeders also set their own rows back to the code's values (`update_or_create`), so never run it on
+production. It runs from `arx seed dev`
 and from the superuser **Load sane defaults** button (`web/admin/seed_views.py`).
 
 1. `CONFIG_PREREQUISITES` (`config_prerequisites.py`) creates the rows the code names by

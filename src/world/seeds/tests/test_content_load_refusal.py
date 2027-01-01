@@ -10,8 +10,9 @@ from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
-from world.magic.models import ThreadPullCost
-from world.seeds.database import seed_dev_database
+from core_management.content_fixtures import ContentError, content_models_with_rows
+from world.magic.models import Technique, ThreadPullCost
+from world.seeds.database import load_content_into_empty_database, seed_dev_database
 from world.seeds.tests.content_stub import STUB_TRAIT_NAME, stub_content_root
 from world.traits.models import Trait
 from world.weather.models import WeatherType
@@ -38,6 +39,26 @@ class ContentLoadRefusalTests(TestCase):
         page = self.client.get(reverse("admin_content_load"))
         self.assertContains(page, "already has content")
         self.assertNotContains(page, 'value="Load content repo"')
+
+    def test_a_load_on_an_empty_database_finds_the_defaults_it_links_to(self) -> None:
+        with stub_content_root() as root:
+            load_content_into_empty_database(root)
+        # Each stub technique names the "Technique Cast" row that the prerequisites create.
+        self.assertTrue(Technique.objects.filter(name="Burning Strike").exists())
+
+    def test_a_load_that_fails_halfway_can_be_tried_again(self) -> None:
+        with stub_content_root() as root:
+            with (
+                mock.patch(
+                    "core_management.grid_import.load_grid_bundles",
+                    side_effect=ContentError("bad grid file"),
+                ),
+                self.assertRaises(ContentError),
+            ):
+                load_content_into_empty_database(root)
+            self.assertEqual(content_models_with_rows(), [])
+            load_content_into_empty_database(root)
+        self.assertTrue(Trait.objects.filter(name=STUB_TRAIT_NAME).exists())
 
     def test_load_sane_defaults_adds_defaults_and_leaves_content_alone(self) -> None:
         """Regression for #6203. The button loaded the repo and its weather files every time."""

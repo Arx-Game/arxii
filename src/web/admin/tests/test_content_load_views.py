@@ -101,7 +101,7 @@ class TestContentLoadConfigured(TestCase):
         self.assertTrue(resp.context["content_repo_configured"])
 
     def test_run_loads_content_and_flashes_success(self) -> None:
-        """One run across two domains (#2266) — the flashed count covers both."""
+        """One run across two domains (#2266): the count covers both. Performance is a default."""
         self.client.force_login(self.super)
         with mock.patch.dict("os.environ", {"CONTENT_REPO_PATH": str(self.root)}):
             resp = self.client.post(reverse("admin_content_load_run"))
@@ -111,7 +111,7 @@ class TestContentLoadConfigured(TestCase):
         self.assertIn("PLACEHOLDER", trait.description)
         self.assertTrue(DecorationKind.objects.filter(name="Great Hearth").exists())
         messages = list(resp.wsgi_request._messages)
-        self.assertTrue(any("2 created" in str(m) for m in messages))
+        self.assertTrue(any("1 created, 1 updated" in str(m) for m in messages))
         self.assertTrue(any("1 placeholder" in str(m) for m in messages))
 
     def test_run_with_missing_dir_redirects_with_error(self) -> None:

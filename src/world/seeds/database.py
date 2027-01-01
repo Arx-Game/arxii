@@ -42,10 +42,16 @@ See issue #2474 Decision 5 and #2724.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from django.db import transaction
+
 from core_management.content_fixtures import (
     ContentError,
+    WorldLoadResult,
     content_models_with_rows,
     load_world_content,
+    refusal_to_load,
 )
 from core_management.content_repo import resolve_content_root
 from world.seeds.clusters import CLUSTER_SEEDERS, seeded_models
@@ -62,6 +68,28 @@ _MISSING_CONTENT_ROOT_MSG = (
 )
 
 
+def _run_config_prerequisites() -> None:
+    """Create the rows the code names by string literal (#2474, generalised in #2724)."""
+    for prerequisite in CONFIG_PREREQUISITES.values():
+        prerequisite()
+
+
+def load_content_into_empty_database(content_root: Path) -> WorldLoadResult:
+    """Load the content repo, or raise ``ContentError`` if the database has content.
+
+    Every way to start a load goes through here (#6203, ADR-0238): a load replaces each
+    authored row that nobody is credited on. The config prerequisites run first, so content
+    can link to them and an authored value wins over the code default. A load that fails
+    writes nothing, so the database is still empty for the next try.
+    """
+    refusal = refusal_to_load()
+    if refusal:
+        raise ContentError(refusal)
+    with transaction.atomic():
+        _run_config_prerequisites()
+        return load_world_content(content_root)
+
+
 def load_content_first() -> int | None:
     """Run the config prerequisites, then load the content repo. Returns rows touched.
 
@@ -76,36 +104,27 @@ def load_content_first() -> int | None:
     every model the stub content root carries would look like slop and the
     ratchet could never reach zero.
 
-    Raises ``ContentError`` when the database is empty and ``CONTENT_REPO_PATH`` is
-    unset or invalid.
+    Raises ``ContentError`` when ``CONTENT_REPO_PATH`` is unset or invalid.
     """
-    # Both checks come before the config prerequisites below: those write rows, and
-    # some of them are in content tables.
-    has_content = bool(content_models_with_rows())
     # Fail loud BEFORE writing anything (Decision 5).
-    content_root = None if has_content else resolve_content_root()
-    if content_root is None and not has_content:
+    content_root = resolve_content_root()
+    if content_root is None:
         raise ContentError(_MISSING_CONTENT_ROOT_MSG)
 
-    # Config prerequisites (#2474 first-run gap fix, generalised in #2724): rows the
-    # code names by string literal must exist BEFORE the content load, so lore fixtures
-    # can FK them by natural key and so an authored value upserts over the code default.
-    for prerequisite in CONFIG_PREREQUISITES.values():
-        prerequisite()
-
-    if content_root is None:
+    if content_models_with_rows():
+        _run_config_prerequisites()
         return None
-    content_result = load_world_content(content_root)
+    content_result = load_content_into_empty_database(content_root)
     return content_result.created + content_result.updated
 
 
 def seed_dev_database(*, verbose: bool = False) -> SeedReport:
     """Seed every cluster's sane defaults. Idempotent; never overwrites.
 
-    On an empty database, loads the arx2-lore content repo before running any
-    cluster seeder (see module docstring), and raises ``ContentError`` loudly
-    when ``CONTENT_REPO_PATH`` is unset/invalid. On a database that has content
-    the load is skipped, and the report has no ``content`` entry.
+    Raises ``ContentError`` loudly when ``CONTENT_REPO_PATH`` is unset/invalid. On an
+    empty database, loads the arx2-lore content repo before running any cluster seeder
+    (see module docstring). On a database that has content the load is skipped, and the
+    report has no ``content`` entry.
     """
     report = SeedReport()
 

@@ -37,16 +37,9 @@ def content_load_confirm(request: HttpRequest) -> HttpResponse:
     """Render a confirm page, or why the load would be refused."""
     if not request.user.is_superuser:
         raise PermissionDenied
-    from core_management.content_fixtures import (  # noqa: PLC0415
-        ContentError,
-        assert_load_allowed,
-    )
+    from core_management.content_fixtures import refusal_to_load  # noqa: PLC0415
 
-    context = {"title": "Load private content repo"}
-    try:
-        assert_load_allowed()
-    except ContentError as exc:
-        context["refusal"] = str(exc)
+    context = {"title": "Load private content repo", "refusal": refusal_to_load()}
     return render(request, "admin/content_load_confirm.html", context)
 
 
@@ -102,10 +95,9 @@ def content_load_run(request: HttpRequest) -> HttpResponse:
         raise PermissionDenied
     from core_management.content_fixtures import (  # noqa: PLC0415
         ContentError,
-        assert_load_allowed,
         build_all,
-        load_world_content,
     )
+    from world.seeds.database import load_content_into_empty_database  # noqa: PLC0415
 
     raw = os.environ.get("CONTENT_REPO_PATH")
     if not raw:
@@ -122,9 +114,8 @@ def content_load_run(request: HttpRequest) -> HttpResponse:
         return HttpResponseRedirect(reverse("admin_game_setup"))
 
     try:
-        assert_load_allowed()
         placeholder_counts = build_all(content_root).placeholder_counts
-        world_result = load_world_content(content_root)
+        world_result = load_content_into_empty_database(content_root)
     except ContentError as exc:
         messages.error(request, str(exc))
         return HttpResponseRedirect(reverse("admin_game_setup"))

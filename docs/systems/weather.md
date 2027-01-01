@@ -99,7 +99,7 @@ Authored corpus (types, exposures, shelters, transitions, feast days) lives in t
 content repo and loads via the **`weather` seed cluster**
 (`world/seeds/weather_content.py`), which resolves the fixtures directory from
 `WEATHER_SEED_PATH` or `<content repo>/weather`. The cluster does nothing once a weather type
-exists (#6203), so a later press never replaces what staff edited. A missing corpus logs a warning
+or feast day exists (#6203), so a later press never replaces what staff edited. A missing corpus logs a warning
 and no-ops — the cron then runs against an empty transition graph, which is a
 content-authoring gap rather than a seeder bug. `tools/load_weather_seed.py`
 remains for out-of-band reloads. A credited `WeatherEmit` (`written_by` set) whose incoming
