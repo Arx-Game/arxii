@@ -185,10 +185,16 @@ class ThePlayersMissions(JourneyCase):
         once.save()
         client = self.api_as(self.hobb)
         talk = "/api/npc-services/interactions/"
+        baker = NPCRoleFactory(name="Baker")
+        FunctionaryFactory(role=baker, room=self.hobb.location.room_profile)
+        MissionOfferDetailsFactory(
+            offer=NPCServiceOfferFactory(role=baker, kind=OfferKind.MISSION, label="Once only"),
+            mission_template=once,
+        )
 
-        def offered() -> dict[str, int]:
-            """What the clerk offers when Hobb comes to talk."""
-            met = client.post(f"{talk}start/", {"role_id": clerk.pk}, format="json")
+        def offered(role: NPCRole = clerk) -> dict[str, int]:
+            """What the NPC offers when Hobb comes to talk."""
+            met = client.post(f"{talk}start/", {"role_id": role.pk}, format="json")
             self.assertEqual(met.status_code, 201, met.content)
             return {offer["label"]: offer["id"] for offer in met.json()["available_offers"]}
 
@@ -196,6 +202,7 @@ class ThePlayersMissions(JourneyCase):
         self.assertCountEqual(first, ["Sweep the square", "Once only"])
         taken = client.post(f"{talk}resolve/", {"offer_id": first["Once only"]}, format="json")
         self.assertEqual(taken.status_code, 200, taken.content)
+        self.assertEqual(list(offered(baker)), [])
         run = MissionInstance.objects.get(template=once)
         run.status = MissionStatus.RESOLVED
         run.save()

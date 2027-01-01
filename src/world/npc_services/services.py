@@ -200,7 +200,7 @@ class _EligibilityCache:
     The eligibility check is run once per offer in ``available_offers`` and
     again as a single-offer re-verify in ``resolve_offer``. Several gates
     (role-scope cooldown, PC active-NPC-mission cap, per-(persona × role)
-    one-in-flight, missions awaiting their report) read state that does NOT vary
+    one-in-flight, missions not yet reported) read state that does NOT vary
     across offers in the same role × persona × character set. Hoisting them into
     this cache turns ``O(offers × 4)`` queries into ``O(4)``.
     """
@@ -208,7 +208,7 @@ class _EligibilityCache:
     role_cooldown_active: bool
     pc_at_npc_cap: bool
     persona_on_role_active: bool
-    templates_awaiting_report: frozenset[int]
+    templates_underway: frozenset[int]
 
 
 def _build_eligibility_caches(
@@ -250,9 +250,10 @@ def _build_eligibility_caches(
             source_offer__role_id__in=role_ids,
         ).values_list("source_offer__role_id", flat=True)
     )
-    templates_awaiting_report = frozenset(
+    templates_underway = frozenset(
         MissionInstance.objects.filter(
-            accepted_as_persona=persona, status=MissionStatus.RESOLVED
+            accepted_as_persona=persona,
+            status__in=(MissionStatus.ACTIVE, MissionStatus.RESOLVED),
         ).values_list("template_id", flat=True)
     )
     return {
@@ -260,7 +261,7 @@ def _build_eligibility_caches(
             role_cooldown_active=role_id in cooling,
             pc_at_npc_cap=pc_at_npc_cap,
             persona_on_role_active=role_id in committed,
-            templates_awaiting_report=templates_awaiting_report,
+            templates_underway=templates_underway,
         )
         for role_id in role_ids
     }
@@ -288,8 +289,8 @@ def _is_offer_eligible(  # noqa: PLR0913
     3. Role-level cooldown (cached): no active ``NPCRoleCooldown``.
     4. Offer-level cooldown: no active ``OfferCooldown`` for (offer, persona).
     5. For MISSION offers only: PC cap (cached), per-(persona × role)
-       one-in-flight (cached), no finished run of the same mission still
-       waiting for its report (cached), template-level gates (``is_active``,
+       one-in-flight (cached), no run of the same mission still in play
+       or waiting for its report (cached), template-level gates (``is_active``,
        ``visibility``/``availability_rule`` via ``template_visible_to``,
        ``level_band``), AND-composed with ``details.requirements_override``
        (see ``_mission_gates_pass``).
@@ -459,7 +460,7 @@ def _mission_gates_pass(
         # MISSION offer with no details row is an authoring error; fail closed.
         return False
     template = details.mission_template
-    if not template.is_active or template.pk in cache.templates_awaiting_report:
+    if not template.is_active or template.pk in cache.templates_underway:
         return False
     if not template_visible_to(template, character, persona=persona):
         return False
