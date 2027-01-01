@@ -300,15 +300,6 @@ export function CharacterCreationPage() {
   // Render current stage
   const renderStage = () => {
     switch (draft.current_stage) {
-      case Stage.ORIGIN:
-        return (
-          <OriginStage
-            draft={draft}
-            onStageSelect={handleStageSelect}
-            speciesFilter={speciesFilter}
-            onSpeciesFilter={setSpeciesFilter}
-          />
-        );
       case Stage.HERITAGE:
         return (
           <HeritageStage
@@ -341,6 +332,7 @@ export function CharacterCreationPage() {
             shownAboveIds={staffNotes.map((comment) => comment.id)}
           />
         );
+      case Stage.ORIGIN:
       default:
         return (
           <OriginStage
