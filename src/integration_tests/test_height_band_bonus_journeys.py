@@ -96,6 +96,15 @@ class AnAverageWoman(JourneyCase):
             min_inches=68,
             max_inches=71,
             is_cg_selectable=True,
+            sort_order=1,
+        )
+        HeightBandFactory(
+            name="aw_tall",
+            display_name="Tall",
+            min_inches=72,
+            max_inches=76,
+            is_cg_selectable=True,
+            sort_order=2,
         )
         self.woman = GenderFactory(key="female", height_shift_inches=-6)
         self.man = GenderFactory(key="male", height_shift_inches=0)
@@ -107,32 +116,44 @@ class AnAverageWoman(JourneyCase):
     def _save(self, **data: int):
         return self.client.patch(self.url, data, format="json")
 
-    def _height_errors(self) -> list[str]:
-        errors = json_values(self.client.get(self.url).json()["stage_errors"])
-        return [error for error in errors if error.startswith("Height must")]
+    def _shown(self) -> tuple[str, int, int, int]:
+        """The band the page shows, its range and the draft's inches."""
+        draft = self.client.get(self.url).json()
+        band = draft["height_band"]
+        return (
+            band["display_name"],
+            band["min_inches"],
+            band["max_inches"],
+            draft["height_inches"],
+        )
 
-    def test_average_is_five_two_to_five_five_and_follows_a_change_of_gender(self) -> None:
+    def test_average_is_five_two_to_five_five(self) -> None:
         offered = self.client.get(self.url).json()["height_bands"]
-        self.assertEqual([(b["min_inches"], b["max_inches"]) for b in offered], [(62, 65)])
-
+        self.assertEqual(
+            [(b["min_inches"], b["max_inches"]) for b in offered], [(62, 65), (66, 70)]
+        )
         picked = self._save(height_band_id=self.average.pk, height_inches=63)
         self.assertEqual(picked.status_code, 200, picked.content)
-        band = picked.json()["height_band"]
-        self.assertEqual((band["min_inches"], band["max_inches"]), (62, 65))
-        self.assertEqual(self._height_errors(), [])
+        self.assertEqual(self._shown(), ("Average", 62, 65, 63))
         refused = self._save(height_inches=69)
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertIn("Must be between 62 and 65 for Average.", refused.content.decode())
 
-        # A man of 63 inches is not average: the height is kept and the stage asks again.
-        changed = self._save(selected_gender_id=self.man.pk)
-        self.assertEqual(changed.status_code, 200, changed.content)
-        self.assertEqual(changed.json()["height_inches"], 63)
-        self.assertEqual(
-            self._height_errors(), ["Height must be between 68 and 71 inches for Average"]
-        )
-        self.assertEqual(self._save(height_inches=69).status_code, 200)
-        self.assertEqual(self._height_errors(), [])
+    def test_a_height_already_chosen_stays_and_the_word_follows_it(self) -> None:
+        self._save(selected_gender_id=self.man.pk)
+        self._save(height_band_id=self.average.pk, height_inches=69)
+        self.assertEqual(self._shown(), ("Average", 68, 71, 69))
+
+        self._save(selected_gender_id=self.woman.pk)
+        self.assertEqual(self._shown(), ("Tall", 66, 70, 69))
+        # The range she is shown is the range a save takes.
+        self.assertEqual(self._save(height_inches=66).status_code, 200)
+        self.assertEqual(self._shown(), ("Tall", 66, 70, 66))
+        self.assertEqual(self._save(height_inches=65).status_code, 400)
+
+        self._save(height_inches=69)
+        errors = json_values(self.client.get(self.url).json()["stage_errors"])
+        self.assertEqual([error for error in errors if "eight" in error], [])
 
 
 def json_values(errors: dict) -> list[str]:

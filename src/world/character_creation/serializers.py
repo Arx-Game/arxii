@@ -2125,10 +2125,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(HeightBandSerializer(allow_null=True))
     def get_height_band(self, obj: CharacterDraft) -> dict | None:
-        """The picked band, with its range for the draft's gender."""
-        if obj.height_band is None:
+        """The band the draft's height is in, with its range for the draft's gender."""
+        band = obj.current_height_band()
+        if band is None:
             return None
-        return HeightBandSerializer(obj.height_band, context={"gender": obj.selected_gender}).data
+        return HeightBandSerializer(band, context={"gender": obj.selected_gender}).data
 
     @extend_schema_field(HeightBandSerializer(many=True))
     def get_height_bands(self, obj: CharacterDraft) -> list[dict]:
@@ -3468,6 +3469,24 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(exc.user_message) from exc
         return cleaned
 
+    def _check_height(self, attrs: dict[str, Any]) -> None:
+        """Refuse sent inches outside the band's range for the draft's gender."""
+        draft = self.instance
+        band = attrs.get("height_band") or (draft.current_height_band() if draft else None)
+        inches = attrs.get("height_inches")
+        if inches is None or band is None:
+            return
+        gender = attrs.get("selected_gender", draft.selected_gender if draft else None)
+        shortest, tallest = band.inches_for(gender)
+        if not shortest <= inches <= tallest:
+            raise serializers.ValidationError(
+                {
+                    "height_inches": (
+                        f"Must be between {shortest} and {tallest} for {band.display_name}."
+                    )
+                }
+            )
+
     def validate(self, attrs):
         """Cross-field validation."""
         picked_band = attrs.get("height_band")
@@ -3481,23 +3500,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"height_band_id": f"{picked_band.display_name} is not open to you."}
                 )
-        height_band = picked_band or (self.instance.height_band if self.instance else None)
-        height_inches = attrs.get("height_inches")
-
-        if height_inches is not None and height_band is not None:
-            gender = attrs.get(
-                "selected_gender", self.instance.selected_gender if self.instance else None
-            )
-            shortest, tallest = height_band.inches_for(gender)
-            if not shortest <= height_inches <= tallest:
-                raise serializers.ValidationError(
-                    {
-                        "height_inches": (
-                            f"Must be between {shortest} and {tallest} "
-                            f"for {height_band.display_name}."
-                        )
-                    }
-                )
+        self._check_height(attrs)
 
         # Birthday pair must name a real Gregorian date (#2756).
         month = attrs.get("birthday_month", self.instance.birthday_month if self.instance else None)

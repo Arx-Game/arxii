@@ -669,27 +669,6 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     return errors
 
 
-def _get_height_errors(draft: CharacterDraft) -> list[str]:
-    """What the height band and the exact height still need."""
-    errors: list[str] = []
-    if draft.height_band is None:
-        errors.append("Select a height band")
-    elif not draft.offered_height_bands().filter(pk=draft.height_band_id).exists():
-        # A band a card opened, and the card has since been dropped (#5315).
-        errors.append(f"{draft.height_band.display_name} is not open to you; pick another height")
-    if draft.height_inches is None:
-        errors.append("Set exact height")
-    elif draft.height_band is not None:
-        # The gender or the band's own range changed after the height was set.
-        shortest, tallest = draft.height_band.inches_for(draft.selected_gender)
-        if not shortest <= draft.height_inches <= tallest:
-            errors.append(
-                f"Height must be between {shortest} and {tallest} inches "
-                f"for {draft.height_band.display_name}"
-            )
-    return errors
-
-
 def get_appearance_errors(draft: CharacterDraft) -> list[str]:
     """Return validation errors for the Appearance stage."""
     from world.character_creation.offers import (  # noqa: PLC0415
@@ -709,7 +688,13 @@ def get_appearance_errors(draft: CharacterDraft) -> list[str]:
         errors.append(f"Age must be between {youngest} and {oldest} years")
     if draft.birthday_month is None or draft.birthday_day is None:
         errors.append("Pick your character's birthday")
-    errors.extend(_get_height_errors(draft))
+    if draft.height_band is None:
+        errors.append("Select a height band")
+    elif not draft.offered_height_bands().filter(pk=draft.height_band_id).exists():
+        # A band a card opened, and the card has since been dropped (#5315).
+        errors.append(f"{draft.height_band.display_name} is not open to you; pick another height")
+    if draft.height_inches is None:
+        errors.append("Set exact height")
     if draft.build is None:
         errors.append("Select a build")
     errors.extend(_get_form_trait_errors(draft))
