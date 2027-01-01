@@ -97,7 +97,9 @@ An NPC offer requires an on-record risk acknowledgement when the template is at
 - A tale (`MissionRunTale`) is a player-written epilogue, canon by default and never parsed
   for mechanics (ADR-0105).
 - The seeded Tutorial Chain (`world.seeds.game_content.tutorial`) is seven templates that walk
-  a new character through the level 1 loops.
+  a new character through the level 1 loops, plus two side-steps the tutor offers: the consent
+  primer after the first, and choosing a fighting style (`ExternalAct.STYLE_CHOSEN`, #6214) after
+  the third.
 
 ## Story scenarios
 

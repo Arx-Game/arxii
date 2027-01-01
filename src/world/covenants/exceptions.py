@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from world.covenants.constants import CovenantType
+from world.covenants.constants import STYLE_SETTLES_AT_LEVEL, CovenantType
 
 if TYPE_CHECKING:
     from world.covenants.models import Covenant
@@ -596,3 +596,21 @@ class CovenantTreasuryTransferError(CovenantTreasuryError):
             "The covenant treasury transfer could not be completed.",
         }
     )
+
+
+class CombatStyleChoiceError(CovenantError):
+    """Base for a refused pick of a fighting style (#6214)."""
+
+
+class StyleChoiceInFightError(CombatStyleChoiceError):
+    """Raised when a style is picked in the middle of a fight."""
+
+    user_message = "You can choose a fighting style only outside a fight."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class StyleSettledError(CombatStyleChoiceError):
+    """Raised when a character past the free level asks for another style."""
+
+    user_message = f"You can change your fighting style only before level {STYLE_SETTLES_AT_LEVEL}."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})

@@ -132,7 +132,7 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
         <Stack wide>
           <TraitsBlock distinctions={distinctions} />
           <GiftBlock magic={magic} />
-          <FightingStyle style={sheet.combat_style} />
+          <FightingStyle style={sheet.combat_style} choosingFor={ownsEntries ? sheet.id : null} />
         </Stack>
 
         <CastRow slots={story.origin_slots} />

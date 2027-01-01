@@ -75,6 +75,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase, tag
 from evennia.utils.idmapper import models as idmapper_models
 
+from actions.definitions.fighting_style import ChooseFightingStyleAction
 from actions.definitions.npc_services import resolve_npc_offer, start_npc_interaction
 from commands.missions import CmdMission
 from commands.tests.message_capture import message_text
@@ -82,7 +83,11 @@ from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassLevelFactory
 from world.covenants.constants import CovenantType
-from world.covenants.factories import CharacterCovenantRoleFactory, CovenantRoleFactory
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CombatStyleFactory,
+    CovenantRoleFactory,
+)
 from world.covenants.services import create_covenant
 from world.covenants.types import CovenantFounder
 from world.currency.services import get_or_create_purse
@@ -172,10 +177,10 @@ class TutorialChainJourneyE2ETests(TestCase):
         # gate blocks same-session progression through T5/T6/T7 (see module
         # docstring). Seed drift on this must fail loudly, not silently
         # reintroduce a need for cooldown fast-forwarding in this test.
-        # 5 offers: the T3/T5/T6/T7 chain steps + the "Terms of Engagement"
-        # consent primer (#2170), a T1-gated side-step off the same tutor.
+        # 6 offers: the T3/T5/T6/T7 chain steps + two side-steps off the same tutor:
+        # the "Terms of Engagement" consent primer (#2170) and the fighting style (#6214).
         tutor_offers = NPCServiceOffer.objects.filter(role=self.tutor_role)
-        self.assertEqual(tutor_offers.count(), 5)
+        self.assertEqual(tutor_offers.count(), 6)
         for offer in tutor_offers:
             self.assertEqual(
                 offer.mission_offer_details.role_cooldown_duration,
@@ -331,6 +336,20 @@ class TutorialChainJourneyE2ETests(TestCase):
         _run(self.pc, f"report {instance_t3.pk} style=humble")  # the `report` surface
         instance_t3.refresh_from_db()
         self.assertEqual(instance_t3.status, MissionStatus.COMPLETE)
+
+        # --- Side-step: choose a fighting style (#6214) --------------------
+        instance_style = self._accept_npc_offer(
+            self._offer("[PLACEHOLDER] choose a fighting style")
+        )
+        self.assertEqual(instance_style.status, MissionStatus.ACTIVE)
+        style = CombatStyleFactory(name="Chain Footwork")
+        picked = ChooseFightingStyleAction().run(actor=self.pc, style_id=style.pk)
+        self.assertTrue(picked.success, picked.message)
+        instance_style.refresh_from_db()
+        self.assertEqual(instance_style.status, MissionStatus.RESOLVED)
+        _run(self.pc, f"report {instance_style.pk} style=humble")
+        instance_style.refresh_from_db()
+        self.assertEqual(instance_style.status, MissionStatus.COMPLETE)
 
         # --- T4: A Simple Job (BOARD) --------------------------------------
         _run(self.pc, "opportunities")  # the `opportunities` surface

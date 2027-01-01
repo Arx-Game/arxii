@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 
 from world.covenants.views import (
     CharacterCovenantRoleViewSet,
+    CombatStyleViewSet,
     CovenantLevelThresholdViewSet,
     CovenantRankViewSet,
     CovenantRiteViewSet,
@@ -52,5 +53,8 @@ router.register(
     CovenantRankViewSet,
     basename="covenant-rank",
 )
+
+# Every fighting style, for a player choosing one.
+router.register("combat-styles", CombatStyleViewSet, basename="combat-style")
 
 urlpatterns = router.urls

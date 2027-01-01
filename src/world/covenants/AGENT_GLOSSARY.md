@@ -126,9 +126,8 @@ the style's too: a weapon or armor kind works with a vow only when the style lis
 the vow, while clothing and jewelry always do.
 Since #4884 it also has a **style skill** (its own Magic skill), a **hit stat** (the stat a
 Strike hits with), the Traditions that teach it, the vows it works with and its weapon and
-armor kinds (`CombatStyleGear`). Since #4921 a player chooses it in character creation from
-the styles her Tradition teaches (`CharacterDraft.selected_combat_style`; the Gift stage's step
-reads "Fighting style", the demo's label), and the Sphinx says whether it suits a vow.
+armor kinds (`CombatStyleGear`). Since #6214 a player chooses it on the character sheet ("Fighting style"), from every style
+there is, and may change it before level 2; the Sphinx says whether it suits a vow.
 _Avoid_: technique style (`TechniqueStyle` is how a Path or Gift casts, a different thing),
 fighting stance, defense profile (the removed per-vow table).
 

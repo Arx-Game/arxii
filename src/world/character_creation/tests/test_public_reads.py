@@ -8,6 +8,7 @@ from world.character_creation.factories import (
     RealmFactory,
     StartingAreaFactory,
 )
+from world.species.factories import SpeciesFactory
 
 
 class PublicCGReadsTest(TestCase):
@@ -72,6 +73,29 @@ class PublicCGReadsTest(TestCase):
         )
         self.assertIsNone(row["realm_formal_name"])
         self.assertIsNone(row["realm_name"])
+
+    def test_starting_area_lists_its_species_by_parent(self) -> None:
+        """Each species a player can pick here, once, and a subspecies as its parent (#6210)."""
+        khati = SpeciesFactory(name="Khati")
+        cani = SpeciesFactory(name="Cani", parent=khati)
+        feli = SpeciesFactory(name="Feli", parent=khati)
+        human = SpeciesFactory(name="Human")
+        hidden = SpeciesFactory(name="Kept Back")
+        self.open_beginning.allowed_species.set([cani, feli, human])
+        other = BeginningsFactory(name="The Other One", starting_area=self.area)
+        other.allowed_species.set([khati])
+        self.inactive_beginning.allowed_species.set([hidden])
+        StartingAreaFactory(name="Nowhere Yet", is_active=True)
+        rows = self.client.get("/api/character-creation/starting-areas/").json()
+        species = {row["name"]: row["species"] for row in rows}
+        self.assertEqual(
+            species["The City of Arx"],
+            [
+                {"name": "Human", "beginnings": ["The Caretaker"]},
+                {"name": "Khati", "beginnings": ["The Caretaker", "The Other One"]},
+            ],
+        )
+        self.assertEqual(species["Nowhere Yet"], [])
 
     def test_anonymous_lists_active_beginnings_only(self) -> None:
         resp = self.client.get(f"/api/character-creation/beginnings/?starting_area={self.area.pk}")

@@ -831,7 +831,7 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             and not self.node.is_entry
         ):
             return (
-                "Durable external acts (THREAD_WOVEN/COVENANT_SWORN/ANIMA_RITUAL_LEARNED) "
+                "Durable external acts (every one but TECHNIQUE_CAST) "
                 "may only be authored on entry nodes (#1035) — fast_forward_external_acts only "
                 "fires from enter_node on the run's entry; a mid-run node advance "
                 "never re-checks durable state, so an option authored on a "

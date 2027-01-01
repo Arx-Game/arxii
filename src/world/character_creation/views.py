@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from world.roster.services.heredity import TraitOptions
 
 from django.db.models import Case, IntegerField, Prefetch, QuerySet, Value, When
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -240,6 +241,34 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self) -> QuerySet:
         """Return areas filtered by access level."""
         return get_accessible_starting_areas(self.request.user).select_related("realm")
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        """Add the species each area's active Beginnings allow (#6210), in one query.
+
+        Each comes with the names of the Beginnings that allow it. A subspecies counts as
+        its parent: Khati stands for every kind of Khati.
+        """
+        context = super().get_serializer_context()
+        rows = (
+            Beginnings.objects.filter(is_active=True, allowed_species__isnull=False)
+            .annotate(
+                species_name=Coalesce("allowed_species__parent__name", "allowed_species__name")
+            )
+            .order_by("species_name", "sort_order", "name")
+            .values_list("starting_area_id", "species_name", "name")
+        )
+        # Dicts, not lists: two kinds of Khati on one Beginning name it once.
+        species_by_area: defaultdict[int, dict[str, dict[str, None]]] = defaultdict(dict)
+        for area_id, species_name, beginning in rows:
+            species_by_area[area_id].setdefault(species_name, {})[beginning] = None
+        context["species_by_area"] = {
+            area_id: [
+                {"name": name, "beginnings": list(beginnings)}
+                for name, beginnings in by_species.items()
+            ]
+            for area_id, by_species in species_by_area.items()
+        }
+        return context
 
 
 class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):

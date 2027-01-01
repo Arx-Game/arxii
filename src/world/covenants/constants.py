@@ -247,3 +247,8 @@ class SphinxTier(models.TextChoices):
     TAKES = "takes", "The vow will take"
     DORMANT = "dormant", "The vow would lie dormant in places"
     NOT_YET = "not_yet", "The vow will not take — yet"
+
+
+#: The level from which a character keeps the fighting style she has (#6214). Below it her
+#: player may change it freely ("for a while", owner, 2027-01-01).
+STYLE_SETTLES_AT_LEVEL = 2

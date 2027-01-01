@@ -4278,6 +4278,7 @@
 - `can_invite_to_covenant(covenant: 'Covenant', *, character_sheet: 'CharacterSheet') -> 'bool' - Return True if ``character_sheet`` holds an active membership whose rank can invite.`
 - `can_request_gm_for_covenant(covenant: 'Covenant', *, character_sheet: 'CharacterSheet') -> 'bool' - Return True if an active member with a can_request_gm rank grants that authority.`
 - `change_role(*, membership: 'CharacterCovenantRole', new_role: 'CovenantRole') -> 'CharacterCovenantRole' - Close the existing membership row; create a new active row in the same covenant.`
+- `choose_combat_style(character_sheet: 'CharacterSheet', style: 'CombatStyle') -> 'None' - Give a character the fighting style her player picked (#6214).`
 - `clear_engaged_for_type(*, character_sheet: 'CharacterSheet', covenant_type: 'str') -> 'None' - Un-engage every engaged active membership of the given type for the character.`
 - `clear_engaged_membership(*, membership: 'CharacterCovenantRole', unsaid: 'bool' = False) -> 'None' - Un-engage this membership. Idempotent. ``unsaid`` as in ``set_engaged_membership``.`
 - `complete_rites_for_encounter(*, encounter: 'CombatEncounter') -> 'None' - Sweep covenant rite buffs when a combat encounter ends.`

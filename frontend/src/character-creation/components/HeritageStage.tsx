@@ -38,11 +38,15 @@ import type { Beginnings, CharacterDraft, Species } from '../types';
 import { countNoun } from '../utils';
 import { Stage } from '../types';
 import { PerspectivesPanel } from './PerspectivesPanel';
+import { NamesProfile, SpeciesFilter } from './speciesRows';
 import { cgRecord } from '../cgRecord';
 
 interface HeritageStageProps {
   draft: CharacterDraft;
   onStageSelect: (stage: Stage) => void;
+  /** The species the Beginnings are filtered by, kept by the page from Origin (#6210). */
+  speciesFilter?: string;
+  onSpeciesFilter?: (species: string) => void;
 }
 
 /** The cost for a Beginnings option, plain and unhedged; read beside its codex link. */
@@ -65,7 +69,12 @@ type SpeciesEntryItem =
   | { kind: 'leaf'; species: Species }
   | { kind: 'group'; parentId: number; name: string; children: Species[] };
 
-export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
+export function HeritageStage({
+  draft,
+  onStageSelect,
+  speciesFilter = '',
+  onSpeciesFilter,
+}: HeritageStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
   const record = cgRecord(draft);
@@ -131,19 +140,38 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       </p>
     );
 
+  // A subspecies is named by its parent: Khati stands for every kind of Khati.
+  const byName = (x: string, y: string) => x.localeCompare(y);
+  const speciesOf = (b: Beginnings) =>
+    [
+      ...new Set(
+        allSpecies
+          ?.filter((s) => b.allowed_species_ids.includes(s.id))
+          .map((s) => s.parent_name ?? s.name)
+      ),
+    ].sort(byName);
+  const hereNames = [...new Set(beginnings?.flatMap(speciesOf))].sort(byName);
+  // No filter where there is nothing to choose between, or for a species no beginning here takes.
+  const filters = onSpeciesFilter && hereNames.length > 1;
+  const species = filters && hereNames.includes(speciesFilter) ? speciesFilter : '';
+  // The chosen beginning stays listed whatever the filter says.
+  const shown = beginnings?.filter(
+    (b) => !species || speciesOf(b).includes(species) || b.id === draft.selected_beginnings?.id
+  );
+
   // A species the new beginning also takes stays picked; any other goes with the old one.
   const chooseBeginning = (b: Beginnings) => {
-    const species = draft.selected_species?.id;
-    const base = draft.selected_base_species?.id;
-    const keepsSpecies = species !== undefined && b.allowed_species_ids.includes(species);
+    const speciesId = draft.selected_species?.id;
+    const baseId = draft.selected_base_species?.id;
+    const keepsSpecies = speciesId !== undefined && b.allowed_species_ids.includes(speciesId);
     const keepsBase =
-      keepsSpecies && base !== undefined && b.allowed_base_species_ids.includes(base);
+      keepsSpecies && baseId !== undefined && b.allowed_base_species_ids.includes(baseId);
     updateDraft.mutate({
       draftId: draft.id,
       data: {
         selected_beginnings_id: b.id,
-        selected_species_id: keepsSpecies ? species : null,
-        selected_base_species_id: keepsBase ? base : null,
+        selected_species_id: keepsSpecies ? speciesId : null,
+        selected_base_species_id: keepsBase ? baseId : null,
       },
     });
   };
@@ -298,9 +326,11 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       {copy?.heritage_beginnings_desc && (
         <p className="section-desc">{copy.heritage_beginnings_desc}</p>
       )}
+      {filters && <SpeciesFilter names={hereNames} value={species} onChange={onSpeciesFilter} />}
       <EntryList label="Beginnings">
-        {beginnings?.map((b) => {
+        {shown?.map((b) => {
           const isChosen = draft.selected_beginnings?.id === b.id;
+          const speciesNames = speciesOf(b);
           return (
             <Entry
               key={b.id}
@@ -309,10 +339,15 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
               tag=""
               tags={b.not_yet_implemented ? [NOT_YET_IMPLEMENTED] : undefined}
               chosen={isChosen}
-              open={isChosen || beginnings?.length === 1}
+              open={isChosen || shown?.length === 1}
               onChoose={() => chooseBeginning(b)}
               onSetAside={clearBeginning}
               preview={b.frame}
+              profile={
+                speciesNames.length > 0 ? (
+                  <NamesProfile label="Species" names={speciesNames} />
+                ) : undefined
+              }
             >
               {/* Decorative: the entry name beside it is the text. */}
               {b.art_image && <img className="entry-art" src={b.art_image} alt="" />}

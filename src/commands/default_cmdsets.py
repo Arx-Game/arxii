@@ -130,6 +130,7 @@ from commands.events import CmdEvent
 from commands.expulsion import CmdExpel  # #2989
 from commands.fashion import CmdFashionReview, CmdJudgePresentation
 from commands.fatigue import CmdRest
+from commands.fighting_style import CmdFightingStyle  # #6214
 from commands.follow import CmdDitch, CmdFollow, CmdUnfollow  # #6004
 from commands.form import CmdForm
 from commands.functionary import CmdFunctionary
@@ -668,6 +669,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdReflect,
             # #2640 — the Sphinx of Black Quartz's vow-suitability verdict.
             CmdSphinx,
+            # #6214 - choose a fighting style.
+            CmdFightingStyle,
         )
         # One batched add, not one add() per command: Evennia's CmdSet.add()
         # runs commands.count() (an __eq__ set-intersection against every

@@ -268,7 +268,8 @@ def _trait_reverts(sheet: CharacterSheet) -> tuple[TraitRevert, ...]:
         character=sheet, trait_id__in=list(deltas)
     ).select_related("trait")
     for value in values:
-        baseline = value.value - deltas[value.trait_id]
+        # A fighting style's rating can move to another skill (#6214), play gains and all.
+        baseline = max(value.value - deltas[value.trait_id], 0)
         removes = baseline <= 0 and value.trait_id not in authored
         if baseline != value.value or removes:
             reverts.append(

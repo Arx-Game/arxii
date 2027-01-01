@@ -74,7 +74,7 @@ Staff author the themes and attach them in the admin; no mission carries one unt
 - **Offer-policy enrichment**: #1020 ✅ shipped — org-reputation folded into the count (`max(npc_standing, org)` when the role fronts an org); Era arc-replace draws active-season offers (`created_in_era` + `percent_replace`) ahead of the general pool, behind explicit chains. Ordering/bands live in `npc_services/constants.py` for playtest retuning.
 - **Tutorial arc / External-Act Beats ✅ shipped (#1035, ADR-0112)**: `OptionKind.EXTERNAL_ACT`
   + `MissionOption.required_act` (an `ExternalAct`: `TECHNIQUE_CAST`/`THREAD_WOVEN`/
-  `COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`, the last since #5603) — an option presented like any other (authored framing shows) but never
+  `COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED` since #5603/`STYLE_CHOSEN` since #6214) — an option presented like any other (authored framing shows) but never
   pickable; it resolves only when the player performs the named non-mission act.
   `resolve_option` routes it through the same branch path as `BRANCH` (deed `outcome=None`);
   `play.py`'s presentation seam excludes it from the pickable list. `satisfy_external_act
@@ -102,6 +102,8 @@ Staff author the themes and attach them in the admin; no mission carries one unt
   spine — re-gates nothing, #2170) walks the new player to the antagonism-consent tree
   (web Settings → Privacy / telnet `consent modes`) so the Friends+whitelist default is a
   chosen, understood starting point (PLACEHOLDER copy).
+  A second tutor-offered side-step (#6214), gated on T3 and holding up no other mission, sends
+  the player to choose a fighting style on the character sheet (PLACEHOLDER copy).
   Two real pre-existing bugs the tutorial's live-play journey surfaced and fixed in-branch
   (Fold In, Don't File): (1) trigger-giver and board-giver grants
   (`trigger_dispatch._dispatch_from_giver`, `boards.take_from_board`) resolved the acting

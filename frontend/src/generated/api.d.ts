@@ -8797,6 +8797,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/covenants/combat-styles/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description GET /api/covenants/combat-styles/: every fighting style, for a player to choose (#6214). */
+    get: operations['covenants_combat_styles_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/covenants/combat-styles/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description GET /api/covenants/combat-styles/: every fighting style, for a player to choose (#6214). */
+    get: operations['covenants_combat_styles_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/covenants/covenants/': {
     parameters: {
       query?: never;
@@ -34357,6 +34391,36 @@ export interface components {
       round_number: number;
     };
     /**
+     * @description A fighting style as a player choosing one reads it (#4921, #6214).
+     *
+     *     How it attacks (its weapon kinds and hit stat), how it defends (defense style, armor
+     *     kinds and armor share) and the vows it works with. The view passes each style's gear
+     *     kinds as ``gear_by_style`` and its vow names as ``vows_by_style`` in context, one query
+     *     each for the list.
+     */
+    CombatStyle: {
+      readonly id: number;
+      /** @description Name staff and players see, e.g. 'Duelist's Footwork'. */
+      readonly name: string;
+      /** @description How a fighter of this style moves and defends, in the words players read. */
+      readonly description: string;
+      /**
+       * @description How a character with this style defends: Evasion (not being there), Barrier (a ward that needs a check) or Mitigation (armor takes the blow).
+       *
+       *     * `gear_soak` - Mitigation
+       *     * `evasion` - Evasion
+       *     * `barrier` - Barrier
+       */
+      readonly defense_style: components['schemas']['DefenseStyleEnum'];
+      readonly defense_style_display: string;
+      /** @description How much of the character's armor counts, in tenths (0 to 10). 10 means all of it; an evasion style usually counts less. */
+      readonly armor_share_tenths: number;
+      readonly hit_stat_name: string | null;
+      readonly weapon_kinds: components['schemas']['StyleGearKind'][];
+      readonly armor_kinds: components['schemas']['StyleGearKind'][];
+      readonly vows: string[];
+    };
+    /**
      * @description One slot of a combo taking shape this round (#3553): the ask, and who fills it.
      *
      *     Reads a ``ComboSlotFill``. The filler fields are null while the slot is open.
@@ -42063,6 +42127,7 @@ export interface components {
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
        *     * `anima_ritual_learned` - Anima Ritual Learned
+       *     * `style_chosen` - Fighting Style Chosen
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -42199,6 +42264,7 @@ export interface components {
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
        *     * `anima_ritual_learned` - Anima Ritual Learned
+       *     * `style_chosen` - Fighting Style Chosen
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -49611,6 +49677,7 @@ export interface components {
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
        *     * `anima_ritual_learned` - Anima Ritual Learned
+       *     * `style_chosen` - Fighting Style Chosen
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -53501,9 +53568,15 @@ export interface components {
      *     * `thread_woven` - Thread Woven
      *     * `covenant_sworn` - Covenant Sworn
      *     * `anima_ritual_learned` - Anima Ritual Learned
+     *     * `style_chosen` - Fighting Style Chosen
      * @enum {string}
      */
-    RequiredActEnum: 'technique_cast' | 'thread_woven' | 'covenant_sworn' | 'anima_ritual_learned';
+    RequiredActEnum:
+      | 'technique_cast'
+      | 'thread_woven'
+      | 'covenant_sworn'
+      | 'anima_ritual_learned'
+      | 'style_chosen';
     /**
      * @description * `unsatisfied` - Unsatisfied
      *     * `success` - Success
@@ -56639,6 +56712,7 @@ export interface components {
       readonly realm_name: string | null;
       readonly realm_formal_name: string | null;
       readonly realm_id: number | null;
+      readonly species: components['schemas']['StartingAreaSpecies'][] | null;
     };
     /**
      * @description Serializer for starting areas.
@@ -56651,6 +56725,11 @@ export interface components {
       name: string;
       /** @description Rich description shown on hover/click in character creation */
       description: string;
+    };
+    /** @description A species a starting area allows, and the Beginnings there that allow it (#6210). */
+    StartingAreaSpecies: {
+      name: string;
+      beginnings: string[];
     };
     /**
      * @description Response for CharacterSheetViewSet.stat-points (#3001): the level spend panel.
@@ -57403,6 +57482,11 @@ export interface components {
      * @enum {string}
      */
     StyleEnum: 'humble' | 'accurate' | 'mostly_accurate' | 'embellished';
+    /** @description One weapon or armor kind a style fights with, by its ``GearArchetype`` label. */
+    StyleGearKind: {
+      readonly value: string;
+      readonly label: string;
+    };
     /**
      * @description Serializer for StylePresentationEndorsement create + read (Phase C Task C3, #1152).
      *
@@ -71643,6 +71727,56 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CharacterCovenantRole'];
+        };
+      };
+    };
+  };
+  covenants_combat_styles_list: {
+    parameters: {
+      query?: {
+        /**
+         * @description How a character with this style defends: Evasion (not being there), Barrier (a ward that needs a check) or Mitigation (armor takes the blow).
+         *
+         *     * `gear_soak` - Mitigation
+         *     * `evasion` - Evasion
+         *     * `barrier` - Barrier
+         */
+        defense_style?: 'barrier' | 'evasion' | 'gear_soak';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CombatStyle'][];
+        };
+      };
+    };
+  };
+  covenants_combat_styles_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this combat style. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CombatStyle'];
         };
       };
     };

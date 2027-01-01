@@ -1438,7 +1438,7 @@ describe('CommandInput', () => {
 
     fireEvent.keyDown(textarea, { key: 'Enter' });
     expect(executeActionMock).toHaveBeenCalledTimes(2);
-    expect(textarea).toBeDisabled();
+    expect(textarea).toHaveAttribute('readonly');
   });
 
   // Regression for #6110.
@@ -1640,7 +1640,7 @@ describe('CommandInput', () => {
       fireEvent.keyDown(textarea, { key: 'Enter' });
 
       expect(screen.getByText('Sending…')).toBeInTheDocument();
-      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveAttribute('readonly');
       // A genuine live send is not a stranded draft.
       expect(screen.queryByText(/Unsent draft from/)).not.toBeInTheDocument();
     });
@@ -1652,7 +1652,7 @@ describe('CommandInput', () => {
 
       fireEvent.change(textarea, { target: { value: 'hello' } });
       fireEvent.keyDown(textarea, { key: 'Enter' });
-      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveAttribute('readonly');
 
       act(() => {
         emitActionResult({
@@ -1663,7 +1663,7 @@ describe('CommandInput', () => {
         });
       });
 
-      expect(textarea).toBeEnabled();
+      expect(textarea).not.toHaveAttribute('readonly');
       expect(screen.queryByText('Sending…')).not.toBeInTheDocument();
     });
 
