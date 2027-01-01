@@ -229,8 +229,10 @@ class CraftingMaterialPageTests(TestCase):
         return self.client.post(url, data)
 
     def test_it_lists_materials_and_no_gem_or_sword(self) -> None:
-        listed = self.client.get(reverse(self.LIST)).context["cl"].queryset
-        self.assertEqual([row.name for row in listed], ["Silk"])
+        page = self.client.get(reverse(self.LIST))
+        self.assertEqual([row.name for row in page.context["cl"].queryset], ["Silk"])
+        # A dropdown in the list has no icon that deletes the category.
+        self.assertNotContains(page, "related-widget-wrapper-link")
 
     def test_staff_edit_a_material_in_the_list(self) -> None:
         saved = self._save_list(

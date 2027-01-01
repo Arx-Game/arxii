@@ -397,6 +397,7 @@ class WeaponTemplateAdmin(_FamilyAdminBase):
         "is_active",
     ]
     list_editable = ["weapon_class", "adornment_capacity"]
+    list_filter = ["is_active", FamilyGearArchetypeFilter, "weapon_class"]
     list_select_related = ["minimum_quality_tier", "weapon_class", "weapon_damage_type"]
     fieldsets = [
         _FAMILY_TOP,
@@ -545,6 +546,7 @@ class MaterialTemplateAdmin(ItemTemplateFamilyAdminBase):
     list_editable = ["material_category", "material_grade", "value", "can_adorn", "is_active"]
     list_filter = ["material_category", "can_adorn", "is_active"]
     list_select_related = ["material_category"]
+    ordering = ["material_category__sort_order", "name"]
     search_fields = ["name"]
     raw_id_fields = ["image"]
     fieldsets = [
@@ -559,8 +561,16 @@ class MaterialTemplateAdmin(ItemTemplateFamilyAdminBase):
     ) -> FormField | None:
         """A template without a category would leave this page, so it may not be cleared."""
         formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
-        if db_field.name == "material_category" and formfield is not None:  # noqa: STRING_LITERAL - field name
+        if formfield is None:
+            return None
+        if db_field.name == "material_category":  # noqa: STRING_LITERAL - field name
             formfield.required = True
+            formfield.help_text = "A recipe can ask for any material of a category."
+        if db_field.name == "material_grade":  # noqa: STRING_LITERAL - field name
+            formfield.help_text = (
+                "Added to the quality score of what is crafted from this material. When a recipe "
+                "uses several materials, their grades are averaged."
+            )
         return formfield
 
 

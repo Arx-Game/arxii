@@ -317,7 +317,7 @@ stays on the condition (see "Worn conditions" below): the two are different thin
 names a kind of item (`item_template`: every torch) or one item (`item_instance`), never both
 (a `CheckConstraint`), plus `capability` (PROTECT) and `value` (on the capability ladder, at
 least 1). One row per owner and capability. Staff author rows in the "Capabilities it gives"
-inline on every item template page (all-kinds and the four family pages) and on the item
+inline on every item template page (all-kinds and the four gear family pages) and on the item
 instance page. The default-rows button makes five tools at value 6 under PLACEHOLDER names
 (group "Tools", #5669): a torch gives generation, a crowbar force, lockpicks precision, and a
 rope and a grappling hook traversal.
