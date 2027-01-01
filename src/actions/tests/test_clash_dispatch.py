@@ -111,7 +111,7 @@ class ClashContributionDispatchTests(TestCase):
 
     @tag("regression")
     def test_technique_the_character_does_not_know_raises_unknown_action_ref(self) -> None:
-        """Regression for #ISSUE_TBD. A technique someone else knows cannot be put into a clash.
+        """Regression for #6235. A technique someone else knows cannot be put into a clash.
 
         The fight panel offers a character only their own combat techniques, and the telnet
         ``clash`` command refuses any other, so a hand-made request naming another
