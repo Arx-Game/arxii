@@ -67,6 +67,20 @@ def _single_technique(base_power: int = 20) -> object:
     return technique
 
 
+def _group_technique() -> object:
+    """Hostile FILTERED_GROUP technique with one damage profile."""
+    from actions.constants import ActionTargetType
+
+    technique = TechniqueFactory(
+        gift=GiftFactory(),
+        effect_type=EffectTypeFactory(name="GroupAttack", base_power=20),
+        target_type=ActionTargetType.FILTERED_GROUP,
+        damage_profile=False,
+    )
+    TechniqueDamageProfileFactory(technique=technique)
+    return technique
+
+
 def _build_encounter_with_two_opponents(technique):
     """Build an encounter with two MOOK opponents and one participant."""
     fight = make_fight(opponents=0)
@@ -112,6 +126,20 @@ def _resolver(participant, action, *, offense_check_type=None):
         offense_check_type=offense_check_type or CheckTypeFactory(),
         offense_check_fn=None,
     )
+
+
+def _cast(participant, action):
+    """Resolve ``action`` with its attack landing at success level 1."""
+    with patch("world.combat.services.perform_check") as mock_check:
+        mock_check.return_value = make_check_result(1)
+        return _resolver(participant, action)(power=20, ledger=_ledger(20))
+
+
+def _leaves_the_fight(opponent, status: str = OpponentStatus.FLED) -> None:
+    """Put ``opponent`` out of the fight as fleeing and a GM's removal do: the status alone
+    changes, and the row, its health and its place stay."""
+    opponent.status = status
+    opponent.save(update_fields=["status"])
 
 
 class AoEDamageExpansionTests(FightSetup, TestCase):
@@ -297,6 +325,80 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         hit_targets = {r.opponent_id for r in result.damage_results}
         self.assertIn(opponent_a.pk, hit_targets)
         self.assertIn(opponent_b.pk, hit_targets)
+
+    @tag("regression")
+    def test_area_technique_skips_opponents_out_of_the_fight(self) -> None:
+        """Regression for #ISSUE_TBD. An AREA technique reaches the active opponents, so one
+        that fled or that a GM removed takes nothing; only a DEFEATED one used to be skipped."""
+        technique = _area_technique()
+        for status in (OpponentStatus.FLED, OpponentStatus.REMOVED):
+            with self.subTest(status=status):
+                _enc, participant, action, opponent_a, opponent_b = (
+                    _build_encounter_with_two_opponents(technique)
+                )
+                _leaves_the_fight(opponent_b, status)
+
+                result = _cast(participant, action)
+
+                hit_targets = {r.opponent_id for r in result.damage_results}
+                self.assertIn(opponent_a.pk, hit_targets)
+                self.assertNotIn(opponent_b.pk, hit_targets)
+                opponent_b.refresh_from_db()
+                self.assertEqual(opponent_b.health, 50)
+
+    @tag("regression")
+    def test_filtered_group_skips_stored_opponent_out_of_the_fight(self) -> None:
+        """Regression for #ISSUE_TBD. A FILTERED_GROUP technique is the picked subset of the
+        eligible opponents, so a picked opponent that fled before the cast takes nothing."""
+        _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
+            _group_technique()
+        )
+        _leaves_the_fight(opponent_b)
+
+        result = _cast(participant, action)
+
+        hit_targets = {r.opponent_id for r in result.damage_results}
+        self.assertIn(opponent_a.pk, hit_targets)
+        self.assertNotIn(opponent_b.pk, hit_targets)
+        opponent_b.refresh_from_db()
+        self.assertEqual(opponent_b.health, 50)
+
+    @tag("regression")
+    def test_single_technique_skips_target_that_left_since_declaration(self) -> None:
+        """Regression for #ISSUE_TBD. A SINGLE technique whose target fled after it was
+        declared lands on nobody, as a Strike at that target does: no damage, no condition."""
+        from world.magic.models.techniques import ConditionTargetKind
+
+        _enc, participant, action, opponent_a, _opponent_b = _build_encounter_with_two_opponents(
+            _single_technique()
+        )
+        _leaves_the_fight(opponent_a)
+
+        result = _cast(participant, action)
+
+        self.assertEqual(result.damage_results, [])
+        opponent_a.refresh_from_db()
+        self.assertEqual(opponent_a.health, 50)
+        condition_targets = _resolver(participant, action).condition_targets()
+        self.assertNotIn(ConditionTargetKind.ENEMY, condition_targets)
+
+    @tag("regression")
+    def test_area_technique_lands_on_nobody_when_every_opponent_left(self) -> None:
+        """Regression for #ISSUE_TBD. With every opponent out of the fight an AREA technique
+        has no target: its conditions do not fall back to the focused opponent that fled."""
+        from world.magic.models.techniques import ConditionTargetKind
+
+        _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
+            _area_technique()
+        )
+        _leaves_the_fight(opponent_a)
+        _leaves_the_fight(opponent_b, OpponentStatus.REMOVED)
+
+        result = _cast(participant, action)
+
+        self.assertEqual(result.damage_results, [])
+        condition_targets = _resolver(participant, action).condition_targets()
+        self.assertNotIn(ConditionTargetKind.ENEMY, condition_targets)
 
 
 class AoETargetPrerequisitesTests(TestCase):

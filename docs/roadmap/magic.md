@@ -114,6 +114,8 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
      ALLY/ENEMY→all others).
      Combat AoE uses the new `CombatRoundActionTarget` join table (`world/combat/models.py`);
      AREA auto-expands to all active opponents, FILTERED_GROUP uses the stored/supplied subset.
+     An opponent that fled or that a GM removed is not active: area and group casts pass over
+     it, and a cast at one opponent that left after the declaration lands on nobody.
    - **Frontend target picker:** the existing `TargetPicker.tsx` (multi-select capable) is now
      driven by a technique's `target_spec`. `_target_spec_for_technique_action` in
      `actions/player_interface.py` builds the spec from `Technique.target_type` and

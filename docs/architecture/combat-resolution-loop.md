@@ -2005,6 +2005,12 @@ a player acts → dispatch_player_action → the action runs
 - **A player who flees, leaves or is removed leaves as an opponent too**, if a hostile cast had
   made them one, and is one again when they come back (`struck_body_follows_the_seat`). A cast
   at them while they are out is refused (`TargetOutOfFight`).
+- **An opponent that is out of the fight takes nothing from a cast.** Fleeing and a GM's removal
+  change only the opponent's status: its row, its health and its position stay. An AREA cast
+  takes the `ACTIVE` opponents and a FILTERED_GROUP cast the picked ones that are still `ACTIVE`
+  (`aoe_opponent_candidates`). The resolver tests the status again when damage and conditions
+  land, so a cast declared at one opponent who fled earlier in the round lands on nobody, as a
+  Strike at it does.
 - **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
   stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
   same round), or when a lethal duel's foe alone leaves the fight.
