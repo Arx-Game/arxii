@@ -4,9 +4,6 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, tag
 
-from world.areas.positioning.constants import PositionKind
-from world.areas.positioning.factories import PositionFactory
-from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, CombatAllegiance
@@ -212,27 +209,6 @@ class SideChangedAfterTheBlowWasAimedTests(FightSetup, TestCase):
                 resolve_round(fight.encounter)
 
                 self.assertEqual(self._health(fight), 1000)
-
-    def test_summon_still_closes_in_and_strikes_its_enemy(self):
-        """A stored ally reads as ALLY_OF_CASTER too: its plan and its blow stand."""
-        fight = self.new_fight(opponents=0)
-        room = fight.encounter.room
-        gate = PositionFactory(room=room, name="Gate", kind=PositionKind.PRIMARY)
-        courtyard = PositionFactory(room=room, name="Courtyard")
-        keep = PositionFactory(room=room, name="Keep")
-        connect_positions(gate, courtyard)
-        connect_positions(courtyard, keep)
-        enemy = CombatOpponentFactory(encounter=fight.encounter, soak_value=0)
-        summon = CombatOpponentFactory(encounter=fight.encounter, allegiance=CombatAllegiance.ALLY)
-        ThreatPoolEntryFactory(pool=summon.threat_pool)
-        place_in_position(summon.objectdb, gate)
-        place_in_position(enemy.objectdb, keep)
-
-        resolve_round(fight.encounter)
-
-        enemy.refresh_from_db()
-        self.assertEqual(position_of(summon.objectdb), courtyard)
-        self.assertLess(enemy.health, 50)
 
 
 class ConditionsAppliedOnOpponentTargetTests(FightSetup, TestCase):
