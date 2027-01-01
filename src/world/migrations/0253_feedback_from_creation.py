@@ -5,7 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0251_filed_houses_hold_their_land")]
+    dependencies = [("arxii", "0252_curves_have_a_ceiling")]
 
     operations = [
         migrations.AddField(

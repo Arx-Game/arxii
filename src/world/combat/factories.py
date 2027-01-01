@@ -1605,6 +1605,7 @@ class EscalationCurveFactory(factory_django.DjangoModelFactory):
         model = EscalationCurve
 
     name = factory.Sequence(lambda n: f"Escalation Curve {n}")
+    ceiling = 20
     start_round = 2
     intensity_step = 1
     pace_difficulty_base_level = 0
