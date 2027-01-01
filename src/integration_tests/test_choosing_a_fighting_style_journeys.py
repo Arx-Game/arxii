@@ -12,6 +12,8 @@ Level 2 as the end of "a while" is the owner's too; the size of the start is the
 
 from __future__ import annotations
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 
 from integration_tests.harness import JourneyCase
@@ -29,6 +31,7 @@ from world.covenants.factories import (
     CombatStyleGearFactory,
     CovenantFactory,
     CovenantRoleFactory,
+    CovenantRoleTechniqueSpecialtyFactory,
     engage_vow_with_thread,
 )
 from world.distinctions.factories import (
@@ -37,6 +40,7 @@ from world.distinctions.factories import (
     DistinctionFactory,
 )
 from world.items.constants import GearArchetype
+from world.magic.constants import TechniqueFunction
 from world.magic.factories import TraditionFactory
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.missions.constants import ExternalAct, OptionKind, OptionSource
@@ -113,6 +117,21 @@ class ChoosingAFightingStyle(_TheYard):
         told = self.telnet(self.wren, "fightingstyle")
         self.assertIn("The Daring Dance. Vows: Quicksilver.", told)
         self.assertIn("The Iron Mask. Vows: Bulwark.", told)
+
+    def test_a_vow_opens_with_what_it_strengthens_and_one_read_serves_them_all(self) -> None:
+        CovenantRoleTechniqueSpecialtyFactory(
+            covenant_role=self.quicksilver, function=TechniqueFunction.CHARM
+        )
+        client = self.api(self.account_of(self.wren))
+
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get("/api/covenants/roles/")
+
+        shown = {row["name"]: row["technique_specialties"] for row in response.json()}
+        self.assertEqual([row["function_display"] for row in shown["Quicksilver"]], ["Charm"])
+        self.assertEqual(shown["Bulwark"], [])
+        reads = [query for query in queries if "techniquespecialty" in query["sql"]]
+        self.assertEqual(len(reads), 1)
 
     def test_she_picks_any_style_and_changes_it_freely(self) -> None:
         self.assertEqual(self.pick(self.dance), "Fighting style set to The Daring Dance.")

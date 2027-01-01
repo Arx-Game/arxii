@@ -113,12 +113,15 @@ class CovenantRoleSerializer(serializers.ModelSerializer):
     def get_technique_specialties(self, obj: CovenantRole) -> list[dict]:
         """Return the role's technique specialty rows.
 
-        Reads the ``cached_technique_specialties`` prefetch attribute (populated via
+        Reads ``specialties_by_role`` from the context when the view supplies it (#6214), then
+        the ``cached_technique_specialties`` prefetch attribute (populated via
         ``Prefetch(..., to_attr="cached_technique_specialties")``, #2443) when the
-        caller's queryset opted in; falls back to a live query otherwise so callers
-        that didn't prefetch (e.g. the small unpaginated CovenantRoleViewSet lookup
-        list) still work correctly, just without the N+1 guard.
+        caller's queryset opted in; falls back to a live query for a caller that did
+        neither.
         """
+        by_role = self.context.get("specialties_by_role")
+        if by_role is not None:
+            return CovenantRoleTechniqueSpecialtySerializer(by_role.get(obj.pk, []), many=True).data
         rows = (
             obj.cached_technique_specialties
             if hasattr(obj, "cached_technique_specialties")

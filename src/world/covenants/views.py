@@ -46,6 +46,7 @@ from world.covenants.models import (
     CovenantRank,
     CovenantRite,
     CovenantRole,
+    CovenantRoleTechniqueSpecialty,
 )
 from world.covenants.permissions import (
     CanKickFromCovenant,
@@ -258,6 +259,13 @@ class CovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = CovenantRoleFilter
     queryset = CovenantRole.objects.all().order_by("covenant_type", "name")
+
+    def get_serializer_context(self) -> dict:
+        """Every role's technique specialties, read in one query (#6214)."""
+        specialties: dict[int, list[CovenantRoleTechniqueSpecialty]] = defaultdict(list)
+        for row in CovenantRoleTechniqueSpecialty.objects.all():
+            specialties[row.covenant_role_id].append(row)
+        return {**super().get_serializer_context(), "specialties_by_role": specialties}
 
     @action(detail=False, methods=["GET"], url_path="sphinx", pagination_class=None)
     def sphinx(self, request: Request) -> Response:
