@@ -52,14 +52,14 @@ def mint_primum_items(
     """Give ``sheet`` ``quantity`` Primum items of ``substance``, each in her inventory.
 
     The item is the template whose ``primum_substance`` is ``substance``. A stackable template
-    mints stacks (one stack unless ``quantity`` is past its stack size); any other mints one
-    item per unit. Raises
-    ``HarvestNotConfigured`` when no template is the Primum item of ``substance``.
+    mints stacks (one stack unless ``quantity`` is past its stack size). Any other mints one
+    item per unit, and so does one that can adorn a piece, which a stack cannot (#6189).
+    Raises ``HarvestNotConfigured`` when no template is the Primum item of ``substance``.
     """
     template = ItemTemplate.objects.filter(primum_substance=substance).first()
     if template is None:
         raise HarvestNotConfigured
-    if template.is_stackable:
+    if template.is_stackable and not template.can_adorn:
         stack_size = max(template.max_stack_size, 1)
         counts = [min(stack_size, quantity - done) for done in range(0, quantity, stack_size)]
     else:

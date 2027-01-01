@@ -281,6 +281,8 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
                     "max_durability",
                     "toughness_size",
                     "minimum_quality_tier",
+                    "adornment_capacity",
+                    "can_adorn",
                 ]
             },
         ),

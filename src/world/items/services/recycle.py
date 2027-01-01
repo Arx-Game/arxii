@@ -92,8 +92,12 @@ def remove_item_accent(
 
 
 def is_story_protected(item_instance: ItemInstance) -> bool:
-    """True when the piece carries legend the owner alone may not unmake."""
-    return item_instance.legend_deeds.filter(is_active=True).exists()
+    """True when the piece, or anything adorning it, carries legend the owner alone may not
+    unmake. Recycling a piece loses what adorns it."""
+    return (
+        item_instance.legend_deeds.filter(is_active=True).exists()
+        or item_instance.adornments.filter(gem_instance__legend_deeds__is_active=True).exists()
+    )
 
 
 def request_recycle_approval(

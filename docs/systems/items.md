@@ -1163,7 +1163,7 @@ a size, purity and cut `GemGrade`. Worth is template value times the three grade
   worth (`appraise`) to the piece's `lore_value`. Staff tick `can_adorn` on the template of any
   other material that may adorn, such as lace, bone or a feather (#6189). There is no rule on
   which material suits which piece. `ItemInstance.can_adorn` answers for one item, and is false
-  for a stack. `pry_adornment` takes an adornment out: it leaves the
+  for a stack, so recycling and harvesting hand out such a material one by one. `pry_adornment` takes an adornment out: it leaves the
   piece whatever the roll, and a botch destroys it. `adorned_materials` is the read for magic.
   A player sets a gem they hold into a piece they hold (`set_held_gem`, `SetGemAction`, #6158):
   `POST /api/items/inventory/<id>/set-gem/` with `gem`, or telnet
@@ -1590,7 +1590,7 @@ gem, its grades), plus `lore_value`.
   `POST /api/items/inventory/<id>/remove-accent/`; the frontend confirms.
 - **`recycle_item`**: owner-only salvage (`SALVAGE_FRACTION` of recipe
   material quantities, one item per unit when the material can adorn) + destruction via the #1025 footprint rules.
-  **Story-protected**: legend-bearing items need an APPROVED
+  **Story-protected**: a piece with legend, or with anything adorning it that has legend, needs an APPROVED
   `RecycleRequest` (GM sign-off; admin-surfaced until a GM panel lands).
   `RecycleItemAction` + `POST .../recycle/` +
   `POST .../request-recycle-approval/`; the item detail panel carries the
