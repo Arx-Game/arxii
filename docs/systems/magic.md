@@ -1605,7 +1605,10 @@ valued on the TO_HIT lane at the cast level, as a sized buff is) and each typed 
 (the profile's own `damage_size` read as a share of a level at the technique roll's grade, and
 the technique-scoped damage modifiers). The weapon's damage stays the
 weapon's, dealt as the weapon's own type; a typed weapon profile no longer turns it into the
-profile's type, and an untyped one still joins it. Outside a Strike (a Charge, a waiting
+profile's type, and an untyped one still joins it. An untyped weapon profile's
+`execute_missing_health_multiplier` therefore scales the Strike's weapon part, which its damage
+joined (`StrikeEnchantment.weapon_pierce`; the largest of several counts), and a typed
+profile's scales the typed part it adds. Outside a Strike (a Charge, a waiting
 strike, a vow or thread perk profile) a typed weapon profile deals the weapon's part as a hit
 of its own (`CombatTechniqueResolver._apply_weapon_part`). See
 `world/combat/services/declarations/enchanted_strike.py`.
@@ -1617,9 +1620,10 @@ TARGET's PRE-hit health (never the post-hit value — no recursion, and a second
 the same exchange correctly compounds off whatever the first hit left behind). Applied
 at both `world.combat.services.apply_damage_to_opponent` and
 `apply_damage_to_participant` via the shared `_apply_execute_multiplier` helper — the
-opponent seam is threaded from a live caller (`CombatTechniqueResolver
-._apply_profiles_to_target`, where the resolving damage profile is already in hand,
-reading the profile's `damage_size` as the other damage reads do); the
+opponent seam is threaded from the places where the resolving damage profile is in hand: a
+cast's parts (`CombatTechniqueResolver._land_parts` and `_apply_weapon_part`) and an enchanted
+Strike's (`land_strike` for the weapon part an untyped weapon profile joined,
+`_apply_typed_parts` for each typed part); the
 participant seam accepts the same kwarg and is unit-tested directly, since combat
 technique damage in this codebase currently only ever resolves against
 `CombatOpponent` targets, not PC `CombatParticipant`s — ready for PC-vs-PC technique

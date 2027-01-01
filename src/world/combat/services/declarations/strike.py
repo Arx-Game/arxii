@@ -885,6 +885,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         dealt,
         damage_type=weapon_type,
         source_sheet=sheet,
+        execute_missing_health_multiplier=pierce.execute_missing_health_multiplier,
         bypass_wards=pierce.bypasses_wards,
         mitigation_ratio=weapon_ratio,
     )

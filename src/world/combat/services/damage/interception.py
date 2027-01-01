@@ -265,9 +265,10 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     ``execute_missing_health_multiplier`` (#2643): the resolving technique damage
     profile's ``execute_missing_health_multiplier`` (default 0 = no-op, matching every
     existing caller byte-for-byte). Scales damage up as the opponent's PRE-hit health
-    runs low — see :func:`_apply_execute_multiplier`. The caller (a technique's damage
-    resolution — ``CombatTechniqueResolver._apply_profiles_to_target``) is the one place
-    the damage profile is in hand; everywhere else defaults to inert.
+    runs low — see :func:`_apply_execute_multiplier`. The callers that pass it are the
+    ones with the damage profile in hand: a cast's parts (``CombatTechniqueResolver
+    ._land_parts`` and ``_apply_weapon_part``) and an enchanted Strike's (``land_strike``
+    and ``_apply_typed_parts``). Everywhere else defaults to inert.
     """
     # Swarm: no HP, no soak, no probing -- a landing attack clears bodies.
     if opponent.tier == OpponentTier.SWARM and opponent.swarm_count is not None:
