@@ -75,6 +75,7 @@ band.midpoint  # (min_inches + max_inches) // 2
 # The band's range for one gender: both ends plus Gender.height_shift_inches.
 # The stored range is a man's; a woman's Average (68 to 71) is 62 to 65.
 band.inches_for(gender)  # (shortest, tallest)
+# Under a mask the real height word is read in the ranges of the gender the mask shows.
 ```
 
 ### SpeciesFormTrait

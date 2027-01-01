@@ -442,11 +442,19 @@ def _height_inches(
 
 
 def _sheet_claims(
-    sheet: CharacterSheet, body: dict[int, BodyValue], skip: set[int] | frozenset[int]
+    sheet: CharacterSheet,
+    body: dict[int, BodyValue],
+    skip: set[int] | frozenset[int],
+    shown_gender: Gender | None = None,
 ) -> FaceClaims:
-    """The sheet's own claims. ``skip`` names the traits whose height does not count."""
+    """The sheet's own claims. ``skip`` names the traits whose height does not count.
+
+    The height word is the one for ``shown_gender``, so that it compares with what a mask
+    claims: a woman who passes for an average man is really a very short one. The sheet's
+    own gender decides when none is shown.
+    """
     inches = _height_inches(sheet, body, skip)
-    band = get_height_band(inches, sheet.gender) if inches is not None else None
+    band = get_height_band(inches, shown_gender or sheet.gender) if inches is not None else None
     return _column_claims(sheet, band)
 
 
@@ -731,7 +739,7 @@ class FaceRead:
     @cached_property
     def _real_claims_under_clothing(self) -> FaceClaims:
         clothed = _tall_covered(self.sheet, self._body) - self._layers.hidden
-        return _sheet_claims(self.sheet, self._body, clothed)
+        return _sheet_claims(self.sheet, self._body, clothed, self.claims.gender)
 
     def _layout(self, *, compared: bool) -> _Layout:
         # A layout that holds the real traits composes an uncompared read to the same lines.
@@ -763,7 +771,7 @@ class FaceRead:
         real_claimed: FaceClaims | None = None
         if shows is not None:
             real_claimed = (
-                _sheet_claims(self.sheet, self._body, set())
+                _sheet_claims(self.sheet, self._body, set(), self.claims.gender)
                 if through_clothing
                 else self._real_claims_under_clothing
             )

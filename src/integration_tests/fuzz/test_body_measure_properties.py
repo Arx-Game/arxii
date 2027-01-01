@@ -7,6 +7,8 @@ The rules, from ``docs/systems/forms.md``, the model help texts and the service 
 - "Weight = height_inches x build.weight_factor, clamped by band bounds", in pounds.
 - "Apparent height ... includes trait modifiers", and the band is read at that height.
 - A gender's height shift is "inches added to both ends of every height band for this gender".
+- On a mask the height word is the one for the gender the mask shows, and a look can turn up
+  what the face "hides" when the body's word for that gender is another.
 - The apparent build is "None if no build set or if height band hides build".
 - Character creation offers the bands and builds marked selectable, and no others.
 - "The body as it is now: the active form plus temporary changes." A real-time change ends at
@@ -34,6 +36,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from core.testing import flush_test_caches
 from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
+from world.forms.constants import BoxField
 from world.forms.factories import (
     BuildFactory,
     CharacterFormFactory,
@@ -47,6 +50,7 @@ from world.forms.factories import (
 )
 from world.forms.models import (
     Build,
+    DetailsBox,
     DurationType,
     FormTraitOption,
     HeightBand,
@@ -62,6 +66,8 @@ from world.forms.services import (
     get_cg_height_bands,
     get_height_band,
 )
+from world.forms.services.appearance import revealable_detail_keys
+from world.scenes.factories import PersonaFactory
 from world.species.factories import SpeciesFactory
 
 # Two bands that meet, and room on each side that no band covers.
@@ -166,6 +172,44 @@ class ABodysMeasure(HypothesisTestCase):
         self.assertEqual(get_apparent_height(sheet.character), (seen, band))
         hidden = hides and band == high
         self.assertEqual(get_apparent_build(sheet.character), None if hidden else build)
+
+    @settings(max_examples=30)
+    @given(
+        height=st.integers(50, 85),
+        own=st.sampled_from([0, -6]),
+        shown=st.none() | st.sampled_from([0, -6]),
+        claims_tall=st.booleans(),
+    )
+    # A woman of 64 inches is average and passes for an average man, who would be 70.
+    @example(height=54, own=-6, shown=0, claims_tall=False)
+    @example(height=64, own=-6, shown=0, claims_tall=True)
+    # The mask tells the truth, so a look finds nothing.
+    @example(height=64, own=-6, shown=-6, claims_tall=True)
+    @example(height=64, own=-6, shown=None, claims_tall=True)
+    def test_a_look_finds_a_masks_height_when_it_is_untrue_of_the_gender_shown(
+        self, height: int, own: int, shown: int | None, claims_tall: bool
+    ) -> None:
+        flush_test_caches()
+        low, high = _bands()
+        sheet = CharacterSheetFactory(
+            true_height_inches=height, gender=GenderFactory(key="own", height_shift_inches=own)
+        )
+        mask = PersonaFactory(character_sheet=sheet, name="Mask", is_fake_name=True)
+        claimed = high if claims_tall else low
+        DetailsBox.objects.create(
+            persona=mask,
+            shown_gender=None
+            if shown is None
+            else GenderFactory(key="shown", height_shift_inches=shown),
+            shown_height_band=claimed,
+        )
+
+        true_band = _band_at(height - (own if shown is None else shown), low, high)
+
+        self.assertEqual(
+            BoxField.HEIGHT.value in revealable_detail_keys(sheet, persona=mask),
+            true_band not in (None, claimed),
+        )
 
     @settings(max_examples=20)
     @given(open_to_players=st.lists(st.booleans(), max_size=4))
