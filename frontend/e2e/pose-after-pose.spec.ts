@@ -54,3 +54,15 @@ test(
     await expect(page.getByRole('link', { name: 'Scene log' })).toBeInViewport();
   }
 );
+
+// Regression for #6211. With Stories open, the way back kept the name of the room left behind.
+test('the way back to the room names the room', { tag: '@regression' }, async ({ page }) => {
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page, { scene: false });
+  await page.getByRole('button', { name: 'Stories', exact: true }).click();
+  const room = { dbref: '#3', name: 'Old mill', description: '' };
+  const here = { room, characters: [], npc_givers: [], objects: [], exits: [], scene: null };
+  connection.route.send(JSON.stringify(['room_state', [], here]));
+  await expect(page.getByTitle('Old mill')).toBeVisible();
+  await expect(page.getByTitle('Quiet courtyard')).toHaveCount(0);
+});
