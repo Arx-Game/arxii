@@ -12,6 +12,7 @@ a one-off correction. Runtime/play-state models (``MissionInstance``,
 registered here - they are per-run rows, not staff-authored config.
 """
 
+from django import forms
 from django.contrib import admin
 
 from world.missions.models import (
@@ -54,9 +55,23 @@ class MissionThemeAdmin(admin.ModelAdmin):
     search_fields = ["name", "description", "player_text"]
 
 
+class MissionTemplateAdminForm(forms.ModelForm):
+    """A mission, refusing a reward rule that has no payout yet, as the API does.
+
+    It has no ``Meta``: the admin builds the model form.
+    """
+
+    def clean_reward_group_rule(self) -> str:
+        return MissionTemplate.validate_reward_group_rule_is_built(
+            self.cleaned_data["reward_group_rule"]
+        )
+
+
 @admin.register(MissionTemplate)
 class MissionTemplateAdmin(admin.ModelAdmin):
     """#3831 - an authored mission: the static graph plus its availability metadata."""
+
+    form = MissionTemplateAdminForm
 
     list_display = [
         "name",

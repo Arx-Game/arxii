@@ -129,16 +129,23 @@ class JointCombine(models.TextChoices):
 class RewardGroupRule(models.TextChoices):
     """How a multi-participant mission's rewards are split (authoring knob).
 
-    This is the *authoring* knob only; the actual reward distribution by
-    rule is Phase 5 (reward lines are Phase-5-deferred). ALL_EQUAL — every
-    participant gets the same payout; BY_ROLE — payout varies by the
-    participant's authored role; BY_PARTICIPATION — payout scales with each
-    participant's recorded contribution.
+    ALL_EQUAL — every participant gets the same payout; BY_ROLE — payout
+    varies by the participant's authored role; BY_PARTICIPATION — payout
+    scales with each participant's recorded contribution.
+
+    Only the rules in ``BUILT_REWARD_GROUP_RULES`` have a payout. The others
+    are planned and stay storable, but the API and the admin refuse to save
+    one (``MissionTemplate.validate_reward_group_rule_is_built``), because
+    ``services/rewards.py`` raises on them when a run pays the party.
     """
 
     ALL_EQUAL = "all_equal", "All Equal"
     BY_ROLE = "by_role", "By Role"
     BY_PARTICIPATION = "by_participation", "By Participation"
+
+
+# The reward rules the payout can split by. Add a rule here in the change that builds it.
+BUILT_REWARD_GROUP_RULES = frozenset({RewardGroupRule.ALL_EQUAL})
 
 
 class OptionKind(models.TextChoices):

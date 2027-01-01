@@ -52,10 +52,10 @@ const ARC_SCOPES: { value: ArcScope; label: string }[] = [
   { value: 'giver', label: 'Giver' },
 ];
 
+// Only the rules the payout can split by. The server refuses the others (`by_role`,
+// `by_participation`) until they are built: BUILT_REWARD_GROUP_RULES in missions/constants.py.
 const REWARD_RULES: { value: RewardGroupRule; label: string }[] = [
   { value: 'all_equal', label: 'All equal' },
-  { value: 'by_role', label: 'By role' },
-  { value: 'by_participation', label: 'By participation' },
 ];
 
 const VISIBILITIES: { value: MissionVisibility; label: string }[] = [

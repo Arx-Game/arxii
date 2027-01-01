@@ -5,7 +5,8 @@ category PK acceptance, default field handling, and the name-collision
 auto-suffix behavior.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from django.urls import reverse
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -110,6 +111,22 @@ class MissionTemplateCreateTests(TestCase):
         # 100 is the documented max for percent_replace.
         res = self.client.post(URL, self._valid_body(percent_replace=100), format="json")
         self.assertEqual(res.status_code, 201, res.content)
+
+    @tag("regression")
+    def test_rejects_unbuilt_reward_rules(self) -> None:
+        """Regression for #ISSUE_TBD. A rule the payout cannot split by is refused at save.
+
+        Only "all equal" is built. A mission saved with either other rule raised at the
+        first ending that paid the party, so no run of it could finish.
+        """
+        for rule in (RewardGroupRule.BY_ROLE, RewardGroupRule.BY_PARTICIPATION):
+            with self.subTest(rule=rule):
+                res = self.client.post(
+                    URL, self._valid_body(reward_group_rule=rule.value), format="json"
+                )
+                self.assertEqual(res.status_code, 400, res.content)
+                self.assertIn("reward_group_rule", res.json())
+        self.assertEqual(MissionTemplate.objects.count(), 0)
 
     def test_rejects_negative_cooldown(self) -> None:
         """ISO 8601 accepts a leading sign — guard at the validator layer."""
@@ -257,3 +274,80 @@ class MissionTemplatePatchLevelBandTests(TestCase):
         url = f"/api/missions/templates/{self.tmpl.pk}/"
         res = self.client.patch(url, {"percent_replace": 50}, format="json")
         self.assertEqual(res.status_code, 200, res.content)
+
+
+@tag("regression")
+class MissionTemplateUnbuiltRewardRuleTests(TestCase):
+    """Regression for #ISSUE_TBD. An existing mission cannot be moved to an unbuilt reward rule.
+
+    Templates are made inside each test, for the reason given on
+    ``MissionTemplatePatchLevelBandTests``.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(username="staff-reward-rule-tc", is_staff=True)
+        cls.admin_user = AccountFactory(
+            username="admin-reward-rule-tc", is_staff=True, is_superuser=True
+        )
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.staff)
+
+    def _stored_rule(self, pk: int) -> str:
+        return MissionTemplate.objects.filter(pk=pk).values_list("reward_group_rule", flat=True)[0]
+
+    def test_patch_to_an_unbuilt_rule_returns_400(self) -> None:
+        """Regression for #ISSUE_TBD. PATCH is refused and the stored rule stays."""
+        tmpl = MissionTemplateFactory(name="rule-patch")
+        for rule in (RewardGroupRule.BY_ROLE, RewardGroupRule.BY_PARTICIPATION):
+            with self.subTest(rule=rule):
+                res = self.client.patch(
+                    f"{URL}{tmpl.pk}/", {"reward_group_rule": rule.value}, format="json"
+                )
+                self.assertEqual(res.status_code, 400, res.content)
+                self.assertIn("reward_group_rule", res.json())
+        self.assertEqual(self._stored_rule(tmpl.pk), RewardGroupRule.ALL_EQUAL.value)
+
+    def test_patch_of_another_field_on_an_old_row_still_saves(self) -> None:
+        """Regression for #ISSUE_TBD. A row saved before the refusal stays editable."""
+        tmpl = MissionTemplateFactory(
+            name="rule-old-row", reward_group_rule=RewardGroupRule.BY_ROLE
+        )
+        res = self.client.patch(f"{URL}{tmpl.pk}/", {"summary": "A new opening."}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(self._stored_rule(tmpl.pk), RewardGroupRule.BY_ROLE.value)
+
+    def test_admin_add_page_refuses_an_unbuilt_rule(self) -> None:
+        """Regression for #ISSUE_TBD. The admin's own save refuses it, and saves "all equal"."""
+        add_url = reverse("admin:arxii_missiontemplate_add")
+        browser = self.client_class()
+        browser.force_login(self.admin_user)
+        blank_form = browser.get(add_url).context["adminform"].form
+        data = {
+            name: blank_form[name].value()
+            for name in blank_form.fields
+            if blank_form[name].value() is not None
+        }
+        data.update(
+            name="Admin Heist",
+            summary="An IC opening.",
+            level_band_min=1,
+            level_band_max=5,
+            risk_tier=2,
+            arc_scope=ArcScope.GLOBAL.value,
+            cooldown="1 00:00:00",
+            availability_rule="{}",
+            reward_group_rule=RewardGroupRule.BY_ROLE.value,
+        )
+
+        refused = browser.post(add_url, data)
+        self.assertEqual(MissionTemplate.objects.filter(name="Admin Heist").count(), 0)
+        self.assertEqual(refused.status_code, 200, "the admin saved an unbuilt reward rule")
+        self.assertIn("reward_group_rule", refused.context["adminform"].form.errors)
+
+        data["reward_group_rule"] = RewardGroupRule.ALL_EQUAL.value
+        saved = browser.post(add_url, data)
+        self.assertEqual(saved.status_code, 302, saved.content[:300])
+        self.assertEqual(MissionTemplate.objects.filter(name="Admin Heist").count(), 1)

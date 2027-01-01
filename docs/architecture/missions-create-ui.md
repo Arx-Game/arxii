@@ -123,7 +123,7 @@ Used by both `MissionTemplateSerializer.create()` and `MissionGiverSerializer.cr
 - `percent_replace` (number, default 0)
 - `created_in_era` (select from `useEras()`, optional)
 - `cooldown` — number input + unit `<Select>` (`hours / days / weeks`); serialized to ISO 8601 duration (`PT24H`, `P7D`) before POST. Required.
-- `reward_group_rule` (select, default `ALL_EQUAL`)
+- `reward_group_rule` (select, default `ALL_EQUAL`, the only rule offered: the API refuses `BY_ROLE` and `BY_PARTICIPATION` until their payout is built)
 - `categories` (`CategoryMultiSelect` — multi-select, optional)
 - `access_tier` (select, default `STAFF_ONLY`)
 
