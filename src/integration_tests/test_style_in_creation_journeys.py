@@ -182,6 +182,18 @@ class CreationAsksForNoStyle(FinalizationTestMixin, JourneyCase):
         self.assertEqual(sheet.combat_style, self.dance)
         self.assertEqual(CharacterTraitValue.objects.get(character=sheet, trait=skill).value, total)
 
+    def test_a_kept_style_with_no_points_on_it_starts_where_a_first_pick_would(self) -> None:
+        """Her 20 training points all went elsewhere: she holds 10 and half of the 20."""
+        draft = self._schooled_draft(self.tradition)
+        self._keep_style(draft)
+        total = self._detail(draft)["magic_training"]["total"]
+        self._patch(draft, {"draft_data": {"magic_skills": {str(self.thaumaturgy.pk): total}}})
+
+        sheet = self._finalize(draft)
+
+        skill = self.dance.skill
+        self.assertEqual(CharacterTraitValue.objects.get(character=sheet, trait=skill).value, 20)
+
     def test_the_owners_sheet_shows_the_style_and_a_strangers_does_not(self) -> None:
         draft = self._schooled_draft(self.tradition)
         self._keep_style(draft)

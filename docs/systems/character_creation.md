@@ -540,6 +540,8 @@ Reflection and Heroism"). The rule module is `world/magic/services/tradition_tea
 character sheet (see [covenants.md](covenants.md), "Choosing a fighting style"). A draft that
 picked one while creation still asked keeps it in `CharacterDraft.selected_combat_style`, which
 nothing writes any more, and `_finalize_combat_style` carries it to `CharacterSheet.combat_style`.
+The kept style's skill is at least `starting_style_skill(training)`, the start a first pick in
+play gets, whatever points the draft spent on it.
 `world/character_creation/magic_training.py` holds `training_skills(draft)` (the active Magic
 skills less every style's skill but a kept style's, and less every affinity skill the draft's own
 Tradition does not teach (#5326): the training list, the allocation check and `required_spend`

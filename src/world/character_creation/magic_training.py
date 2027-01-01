@@ -92,12 +92,29 @@ def training_capacity(draft: CharacterDraft, maximum: int) -> int:
     return sum(skill_headroom(maximum, skill_start(start, skill_id)) for skill_id in offered)
 
 
+def starting_style_skill(training: int) -> int:
+    """The rating a character's first fighting style starts at (#6214).
+
+    "the distinctions they have for how much training they got should influence what their
+    starting fighting style starts at" (owner, 2027-01-01). It starts where the Path's skill
+    does and adds half of ``training``, the magic training points her distinctions give, up
+    to the most creation lets a skill hold.
+    """
+    from world.skills.models import SkillPointBudget  # noqa: PLC0415
+
+    return min(
+        PATH_SKILL_START + max(training, 0) // 2,
+        SkillPointBudget.get_active_budget().max_skill_value,
+    )
+
+
 def magic_skill_ratings(draft: CharacterDraft) -> dict[int, int]:
     """Skill pk to the rating a new character starts with in each Magic skill.
 
     The pool points the draft spent on the skill, on top of where the skill starts. The
     Path's skill is in the result even when nothing is spent on it, so a draft with an
-    empty pool finishes creation with it at exactly ``PATH_SKILL_START``. A skill at 0
+    empty pool finishes creation with it at exactly ``PATH_SKILL_START``. A style the draft
+    kept holds at least what a first pick in play would start it at (#6214). A skill at 0
     is left out, and a malformed allocation counts as nothing spent.
     """
     raw = draft.draft_data.get("magic_skills")
@@ -109,6 +126,10 @@ def magic_skill_ratings(draft: CharacterDraft) -> dict[int, int]:
     start = path_skill(draft)
     if start is not None:
         ratings[start.pk] = PATH_SKILL_START + max(ratings.get(start.pk, 0), 0)
+    style = draft.selected_combat_style
+    if style is not None and style.skill_id is not None:
+        first = starting_style_skill(draft.magic_training_pool.base)
+        ratings[style.skill_id] = max(ratings.get(style.skill_id, 0), first)
     return {skill_id: rating for skill_id, rating in ratings.items() if rating > 0}
 
 
