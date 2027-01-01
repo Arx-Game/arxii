@@ -5,8 +5,9 @@ opens (``GET /api/covenants/combat-styles/``), picks a style from the sheet (the
 or by typing ``fightingstyle <style>``, and changes her mind.
 
 Expected values come from the owner's ruling (2027-01-01): a style is chosen before a vow, the
-list says which vows each pairs with, a player may "freely change it for a while", and an
-untrained style still works. Level 2 as the end of "a while" is the spec's.
+list says which vows each pairs with, a player may "freely change it for a while", and the
+first style's skill depends on how much training a character's distinctions gave.
+Level 2 as the end of "a while" is the owner's too; the size of the start is the builder's.
 """
 
 from __future__ import annotations
@@ -30,8 +31,14 @@ from world.covenants.factories import (
     CovenantRoleFactory,
     engage_vow_with_thread,
 )
+from world.distinctions.factories import (
+    CharacterDistinctionFactory,
+    DistinctionEffectFactory,
+    DistinctionFactory,
+)
 from world.items.constants import GearArchetype
 from world.magic.factories import TraditionFactory
+from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.missions.constants import ExternalAct, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
@@ -41,7 +48,8 @@ from world.missions.factories import (
 from world.missions.services.run import staff_assign_mission
 from world.scenes.constants import RoundStatus
 from world.skills.factories import MagicSkillFactory
-from world.traits.models import CharacterTraitValue
+from world.skills.services import set_skill_trait, skill_rating
+from world.traits.models import TraitChangeSource
 
 STYLES_URL = "/api/covenants/combat-styles/"
 CHOOSE = "choose_fighting_style"
@@ -74,6 +82,11 @@ class _TheYard(JourneyCase):
         sheet = self.wren.sheet_data
         sheet.refresh_from_db()
         return sheet.combat_style
+
+    def shown_skill(self, who) -> int:
+        """The style skill on the player's own sheet."""
+        sheet = self.api(self.account_of(who)).get(f"/api/character-sheets/{who.pk}/")
+        return sheet.json()["combat_style"]["skill_value"]
 
     def reach_level(self, level: int) -> None:
         sheet = self.wren.sheet_data
@@ -115,19 +128,42 @@ class ChoosingAFightingStyle(_TheYard):
         self.assertIn("not found", self.telnet(self.wren, "fightingstyle The Glass Waltz"))
         self.assertEqual(self.style(), self.dance)
 
-    def test_a_pick_gives_no_skill(self) -> None:
-        """The owner: "they just have 0 in it"."""
-        self.dance.skill = MagicSkillFactory(name="The Daring Dance")
-        self.dance.save()
-
-        self.pick(self.dance)
-
-        sheet = self.wren.sheet_data
-        shown = self.api(self.account_of(self.wren)).get(f"/api/character-sheets/{sheet.pk}/")
-        self.assertEqual(shown.json()["combat_style"]["skill_value"], 0)
-        self.assertFalse(
-            CharacterTraitValue.objects.filter(character=sheet, trait=self.dance.skill).exists()
+    def test_the_first_style_starts_at_her_training_and_the_skill_follows_a_change(self) -> None:
+        """The owner: her training distinctions set the start; only extra styles are at 0."""
+        for style in (self.dance, self.mask):
+            style.skill = MagicSkillFactory(name=style.name)
+            style.save()
+        schooled = DistinctionFactory(name="Schooled", max_rank=2)
+        DistinctionEffectFactory(
+            distinction=schooled,
+            target=ModifierTargetFactory(
+                name="magic_training_points",
+                category=ModifierCategoryFactory(name="character_creation"),
+            ),
+            value_per_rank=20,
         )
+
+        # A start of 10, half the training points on top, and no more than creation allows.
+        for name, rank, expected in (("Ilse", 0, 10), ("Maren", 1, 20), ("Odile", 2, 30)):
+            with self.subTest(rank=rank):
+                who = self.make_player(name, room=self.room)
+                if rank:
+                    CharacterDistinctionFactory(
+                        character=who.sheet_data, distinction=schooled, rank=rank
+                    )
+                self.web(who, CHOOSE, style_id=self.dance.pk)
+                self.assertEqual(self.shown_skill(who), expected)
+                self.assertEqual(skill_rating(who.sheet_data, self.mask.skill), 0)
+
+                self.telnet(who, "fightingstyle The Iron Mask")
+                self.assertEqual(self.shown_skill(who), expected)
+                self.assertEqual(skill_rating(who.sheet_data, self.dance.skill), 0)
+
+        # What she learned in the other style is traded, not lost.
+        set_skill_trait(who.sheet_data, self.dance.skill, 12, TraitChangeSource.GM_GRANT)
+        self.web(who, CHOOSE, style_id=self.dance.pk)
+        self.assertEqual(self.shown_skill(who), 30)
+        self.assertEqual(skill_rating(who.sheet_data, self.mask.skill), 12)
 
     def test_the_choice_settles_at_level_two_but_a_first_pick_stays_open(self) -> None:
         self.reach_level(2)

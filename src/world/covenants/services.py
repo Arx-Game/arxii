@@ -1702,11 +1702,59 @@ def settle_vows_after_armor(character_sheet: CharacterSheet, gear_archetype: str
 
 
 @transaction.atomic
+def _starting_style_skill(character_sheet: CharacterSheet) -> int:
+    """The rating a character's first fighting style starts at (#6214).
+
+    "the distinctions they have for how much training they got should influence what their
+    starting fighting style starts at" (owner, 2027-01-01). It starts where the Path's skill
+    does and adds half the magic training points her distinctions gave her in creation, up to
+    the most creation lets a skill hold.
+    """
+    from world.character_creation.constants import (  # noqa: PLC0415
+        MAGIC_TRAINING_POINTS_TARGET,
+        PATH_SKILL_START,
+    )
+    from world.character_creation.magic_writer import held_creation_points  # noqa: PLC0415
+    from world.skills.models import SkillPointBudget  # noqa: PLC0415
+
+    training = max(held_creation_points(character_sheet, MAGIC_TRAINING_POINTS_TARGET), 0)
+    return min(
+        PATH_SKILL_START + training // 2, SkillPointBudget.get_active_budget().max_skill_value
+    )
+
+
+def _move_style_skill(
+    character_sheet: CharacterSheet, old: CombatStyle | None, new: CombatStyle
+) -> None:
+    """Start the first style's skill, or trade the two styles' ratings on a change (#6214).
+
+    A trade leaves no starting skill behind in the old style and loses nothing she learned
+    in either.
+    """
+    from world.skills.services import set_skill_trait, skill_rating  # noqa: PLC0415
+    from world.traits.models import TraitChangeSource  # noqa: PLC0415
+
+    if new.skill is None:
+        return
+    held = skill_rating(character_sheet, new.skill)
+    if old is None or old.skill is None:
+        ratings = {new.skill: max(held, _starting_style_skill(character_sheet))}
+    else:
+        ratings = {new.skill: skill_rating(character_sheet, old.skill), old.skill: held}
+        if ratings[new.skill] == held:
+            return
+    for skill, rating in ratings.items():
+        # It is the skill creation would have given her, so a beta reset keeps it.
+        set_skill_trait(character_sheet, skill, rating, TraitChangeSource.CHARACTER_CREATION)
+
+
+@transaction.atomic
 def choose_combat_style(character_sheet: CharacterSheet, style: CombatStyle) -> None:
     """Give a character the fighting style her player picked (#6214).
 
-    Any style will do: one she is not trained in adds 0 (owner ruling, 2027-01-01). A first
-    pick is open at any level and a change only below ``STYLE_SETTLES_AT_LEVEL``. Her lit vows
+    Any style will do. A first pick is open at any level and starts the style's skill from her
+    training; a change is open only below ``STYLE_SETTLES_AT_LEVEL`` and the skill moves with
+    it. Any other style stays at whatever she learned in it, 0 at first. Her lit vows
     are asked again at once, since a vow gives nothing with a style that does not list it, and
     a mission that waits for the pick moves on.
 
@@ -1718,6 +1766,8 @@ def choose_combat_style(character_sheet: CharacterSheet, style: CombatStyle) -> 
     from world.missions.constants import ExternalAct  # noqa: PLC0415
     from world.missions.services.external_acts import notify_external_act  # noqa: PLC0415
 
+    # Two picks at once would each start a skill.
+    CharacterSheet.objects.select_for_update().filter(pk=character_sheet.pk).first()
     if character_sheet.combat_style_id == style.pk:
         return
     if (
@@ -1730,6 +1780,7 @@ def choose_combat_style(character_sheet: CharacterSheet, style: CombatStyle) -> 
         and character_sheet.current_level >= STYLE_SETTLES_AT_LEVEL
     ):
         raise StyleSettledError
+    _move_style_skill(character_sheet, character_sheet.combat_style, style)
     character_sheet.combat_style = style
     character_sheet.save(update_fields=["combat_style"])
     room = character_sheet.character.location

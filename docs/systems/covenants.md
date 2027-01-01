@@ -1629,8 +1629,11 @@ shrinks; an elevated sidekick's bonus grows.
 ### Choosing a fighting style (#6214)
 
 `choose_combat_style(character_sheet, style)` (`world/covenants/services.py`) is the one writer a
-player reaches. Any style can be picked, whatever her Tradition teaches; an untrained one adds 0. A
-first pick is open at any level and a change only below `STYLE_SETTLES_AT_LEVEL` (2). Neither is
+player reaches. Any style can be picked, whatever her Tradition teaches. The first
+style's skill starts at `PATH_SKILL_START` (10) plus half the `magic_training_points` her distinctions
+give, up to `SkillPointBudget.max_skill_value`; with Tradition Training as seeded that is 10, 20 or
+30. A change trades the two styles' ratings, so the start moves with the style, and every other
+style adds what she learned in it, 0 at first. A first pick is open at any level and a change only below `STYLE_SETTLES_AT_LEVEL` (2). Neither is
 allowed in a fight or a battle. It asks her lit vows again at once, and reports `ExternalAct.STYLE_CHOSEN` to a
 mission that waits for it. `ChooseFightingStyleAction` wraps it for the sheet's Fighting style block
 and for `fightingstyle <style>`; `fightingstyle` alone lists the styles with their vows.

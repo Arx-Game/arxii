@@ -129,16 +129,14 @@ class MagicHooks:
 BASE_TECHNIQUE_PICKS = 1
 
 
-def technique_pick_limit(sheet: CharacterSheet) -> int:
-    """How many starting techniques a sheet may hold: 1 plus its distinctions' bonus.
+def held_creation_points(sheet: CharacterSheet, target_name: str) -> int:
+    """What a sheet's distinctions add to one creation number, at the ranks it holds them.
 
-    The same rule as ``CharacterDraft.starting_technique_picks``, read from the
-    distinctions the sheet holds instead of a draft's picks.
+    ``target_name`` names a ``ModifierTarget`` in the creation category. The same sum as a
+    draft's (``CharacterDraft._get_distinction_bonus``), read from the sheet instead of the
+    draft's picks.
     """
-    from world.character_creation.constants import (  # noqa: PLC0415
-        CG_MODIFIER_CATEGORY,
-        STARTING_TECHNIQUE_PICKS_TARGET,
-    )
+    from world.character_creation.constants import CG_MODIFIER_CATEGORY  # noqa: PLC0415
     from world.distinctions.models import CharacterDistinction, DistinctionEffect  # noqa: PLC0415
 
     ranks: dict[int, list[int]] = {}
@@ -147,17 +145,26 @@ def technique_pick_limit(sheet: CharacterSheet) -> int:
     ):
         ranks.setdefault(distinction_id, []).append(rank)
     if not ranks:
-        return BASE_TECHNIQUE_PICKS
+        return 0
     effects = DistinctionEffect.objects.filter(
         distinction_id__in=list(ranks),
-        target__name=STARTING_TECHNIQUE_PICKS_TARGET,
+        target__name=target_name,
         target__category__name=CG_MODIFIER_CATEGORY,
     )
-    return BASE_TECHNIQUE_PICKS + sum(
+    return sum(
         effect.get_value_at_rank(rank)
         for effect in effects
         for rank in ranks[effect.distinction_id]
     )
+
+
+def technique_pick_limit(sheet: CharacterSheet) -> int:
+    """How many starting techniques a sheet may hold: 1 plus its distinctions' bonus."""
+    from world.character_creation.constants import (  # noqa: PLC0415
+        STARTING_TECHNIQUE_PICKS_TARGET,
+    )
+
+    return BASE_TECHNIQUE_PICKS + held_creation_points(sheet, STARTING_TECHNIQUE_PICKS_TARGET)
 
 
 def _check_techniques(sheet: CharacterSheet, picks: MagicPicks, path: Path, gift: Gift) -> None:
