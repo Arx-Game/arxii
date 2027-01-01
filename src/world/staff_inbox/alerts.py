@@ -39,7 +39,8 @@ def alert_staff(text: str, path: str) -> None:
         response = requests.post(webhook, json=payload, timeout=_TIMEOUT)
     except requests.RequestException as exc:
         # The error's own text holds the webhook address, which is a secret.
-        logger.error("Could not reach Discord for a staff alert (%s)", type(exc).__name__)  # noqa: TRY400
+        reason = type(exc).__name__
+        logger.error("Could not reach Discord for a staff alert (%s)", reason)  # noqa: TRY400 # NOSONAR
         return
     if not response.ok:
         logger.error("Discord refused a staff alert (HTTP %s)", response.status_code)
