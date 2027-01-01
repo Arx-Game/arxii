@@ -376,7 +376,12 @@ class CharteredFief(SharedMemoryModel):
     title = models.ForeignKey("arxii.Title", on_delete=models.CASCADE, related_name="charter")
     fief = models.ForeignKey("arxii.Title", on_delete=models.CASCADE, related_name="chartered_by")
     basis = models.CharField(
-        max_length=200, blank=True, help_text="By what right or history the charter holds it."
+        max_length=200,
+        blank=True,
+        help_text=(
+            "By what right or history the charter holds it, or how the quarrel stands. "
+            "Players read it on the realm page."
+        ),
     )
 
     class Meta:

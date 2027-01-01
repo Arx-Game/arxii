@@ -241,6 +241,7 @@ class ChartersAndClaimsJourney(JourneyCase):
             ("Sharlotte", "By her husband's law"),
             ("The Twins", "By blood"),
         ]
+        assert crown["chartered_by"][0]["name"] == "The Umbral Empire"
         (empire,) = crowns("umbros")
         assert [(f["name"], f["note"]) for f in empire["charter"]] == [
             ("Republic of Luxen", "In revolt, at war")

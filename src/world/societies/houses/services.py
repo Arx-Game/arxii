@@ -687,6 +687,14 @@ def _living_family_members(family: Family) -> list[FamilyMembership]:
     return [m for m in memberships if not m.kinsperson.is_deceased]
 
 
+def _years_lived(person: Kinsperson) -> int:
+    """Years since birth; a played character's are on their sheet, not their node."""
+    if person.sheet is None:
+        return person.age or 0
+    years = person.sheet.chronological_age
+    return years if years is not None else person.sheet.apparent_age
+
+
 def _heir_sort_key(law: SuccessionLaw) -> Callable[[Kinsperson], tuple[int, ...]]:
     """First in line sorts lowest (#6197).
 
@@ -699,10 +707,10 @@ def _heir_sort_key(law: SuccessionLaw) -> Callable[[Kinsperson], tuple[int, ...]
         wanted = law.gender_tiebreak
         if wanted in (SuccessionGenderTiebreak.NONE, SuccessionGenderTiebreak.FEMALE_ONLY):
             return 0
-        return 0 if _parent_gender_key(person) == wanted else 1
+        return 0 if _gender_key(person) == wanted else 1
 
     def key(person: Kinsperson) -> tuple[int, ...]:
-        age = person.age or 0
+        age = _years_lived(person)
         if law.ordering_rule == SuccessionOrdering.ELDEST or _gifted_power_rater is None:
             return (-age, preferred(person))
         level = _gifted_power_rater(person)
@@ -717,7 +725,7 @@ def _may_inherit(person: Kinsperson, law: SuccessionLaw) -> bool:
         return False
     return (
         law.gender_tiebreak != SuccessionGenderTiebreak.FEMALE_ONLY
-        or _parent_gender_key(person) == _FEMALE_GENDER_KEY
+        or _gender_key(person) == _FEMALE_GENDER_KEY
     )
 
 
@@ -743,7 +751,10 @@ def _living_spouses(holder: Kinsperson) -> list[Kinsperson]:
     return [
         partner
         for union in unions_of(holder, OMNISCIENT)
-        if union.ended_at is None and union.kind.confers_wedlock and union.secret_id is None
+        if union.ended_at is None
+        and union.kind.confers_wedlock
+        and union.is_public_record
+        and union.is_true
         for partner in union.members.all()
         if partner.pk != holder.pk and not partner.is_deceased
     ]

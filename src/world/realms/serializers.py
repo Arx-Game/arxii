@@ -131,4 +131,5 @@ class RealmCrownSerializer(serializers.Serializer):
     government = serializers.CharField(allow_blank=True)
     government_description = serializers.CharField(allow_blank=True)
     charter = RealmCrownNoteSerializer(many=True)
+    chartered_by = RealmCrownNoteSerializer(many=True)
     claims = RealmCrownNoteSerializer(many=True)

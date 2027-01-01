@@ -52965,6 +52965,7 @@ export interface components {
       government: string;
       government_description: string;
       charter: components['schemas']['RealmCrownNote'][];
+      chartered_by: components['schemas']['RealmCrownNote'][];
       claims: components['schemas']['RealmCrownNote'][];
     };
     /** @description A land on a crown's charter, or a person who claims the crown, with staff's note. */

@@ -64,6 +64,7 @@ from world.societies.houses.constants import (
 from world.societies.houses.demography import population_now
 from world.societies.houses.models import Domain, DomainGarrisonPost, DomainHolding, Title
 from world.societies.houses.services import (
+    _gender_key,
     derive_succession_candidates,
     name_prefix,
     resolve_succession_law,
@@ -919,7 +920,8 @@ def crowns_of(realm: Realm) -> list[dict]:
     """The realm's kingdoms and empires for anyone to read: who rules, under what
     government, what the charter covers, and who else claims the crown.
 
-    A seat shared by an empire and its own kingdom is one crown, the higher one. A
+    A seat shared by an empire and its own kingdom is one crown, the higher one, unless
+    the kingdom has a charter or a claimant of its own. A
     potential or unnamed title is left out. An unpublished or covert house is not
     named, nor is its ruler.
     """
@@ -928,16 +930,23 @@ def crowns_of(realm: Realm) -> list[dict]:
         .exclude(station=TitleStation.POTENTIAL)
         .exclude(name="")
         .select_related("house", "holder__gender", "holder__sheet__character", "succession_law"),
-        key=lambda t: (-TITLE_TIER_RANK[t.tier], t.name),
+        key=lambda t: (
+            t.station == TitleStation.TITULAR,
+            -TITLE_TIER_RANK[t.tier],
+            t.name,
+        ),
     )
     crowns: list[dict] = []
     seats: set[int] = set()
     for title in titles:
-        if title.seat_domain_id in seats:
+        charter = _public_charter(title.charter.select_related("fief"), "fief")
+        claims = [{"name": row["claimant"], "note": row["basis"]} for row in _claim_rows(title)]
+        if title.seat_domain_id in seats and not charter and not claims:
             continue
         if title.seat_domain_id is not None:
             seats.add(title.seat_domain_id)
-        law = resolve_succession_law(title)
+        # an unseen house's own law would say a house is there
+        law = title.succession_law if _house_unseen(title.house) else resolve_succession_law(title)
         crowns.append(
             {
                 "id": title.pk,
@@ -946,30 +955,38 @@ def crowns_of(realm: Realm) -> list[dict]:
                 **_public_ruler(title),
                 "government": law.name if law is not None else "",
                 "government_description": law.description if law is not None else "",
-                "charter": [
-                    {"name": row["name"], "note": row["basis"]}
-                    for row in _charter_rows(title.charter.select_related("fief"), "fief")
-                    if row["name"]
-                ],
-                "claims": [
-                    {"name": row["claimant"], "note": row["basis"]} for row in _claim_rows(title)
-                ],
+                "charter": charter,
+                "chartered_by": _public_charter(
+                    title.chartered_by.select_related("title"), "title"
+                ),
+                "claims": claims,
             }
         )
     return crowns
+
+
+def _public_charter(rows, attr: str) -> list[dict[str, str]]:
+    return [
+        {"name": row["name"], "note": row["basis"]}
+        for row in _charter_rows(rows, attr)
+        if row["name"]
+    ]
+
+
+def _house_unseen(house: Organization | None) -> bool:
+    return house is not None and (house.published_at is None or house.is_covert)
 
 
 def _public_ruler(title: Title) -> dict[str, str]:
     """The ruler's styled name and the house or body that holds the title. A ruler who
     is dead, or said to be, rules nothing (the family page's own rule)."""
     house = title.house
-    if house is not None and (house.published_at is None or house.is_covert):
+    if _house_unseen(house):
         return {"ruler": "", "ruling_body": ""}
     ruler = ""
     holder = title.holder
     if holder is not None and not viewer_sees_deceased(holder, None):
-        gender = holder.gender.key if holder.gender_id is not None else ""
-        ruler = f"{name_prefix(gender, titles=[title])} {holder.display_name}".strip()
+        ruler = f"{name_prefix(_gender_key(holder), titles=[title])} {holder.display_name}".strip()
     return {"ruler": ruler, "ruling_body": house.name if house is not None else ""}
 
 

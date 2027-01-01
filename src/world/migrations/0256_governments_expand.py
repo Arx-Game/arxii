@@ -22,20 +22,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AlterField(
             model_name="successionlaw",
-            name="derivation",
-            field=models.CharField(
-                "how it passes",
-                choices=[
-                    ("blood", "By blood"),
-                    ("vote", "By vote"),
-                    ("story", "Only by story"),
-                ],
-                help_text="Only 'By blood' names an heir; the settings below matter only to it.",
-                max_length=30,
-            ),
-        ),
-        migrations.AlterField(
-            model_name="successionlaw",
             name="gender_tiebreak",
             field=models.CharField(
                 "gender",

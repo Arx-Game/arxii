@@ -106,6 +106,7 @@ describe('RealmPage (#3725)', () => {
           government: 'Theocracy',
           government_description: 'The Church names its own.',
           charter: [],
+          chartered_by: [{ name: 'The Old Empire', note: 'Lost in the revolt' }],
           claims: [{ name: 'Beatrys', note: 'By her husband' }],
         },
         {
@@ -117,13 +118,21 @@ describe('RealmPage (#3725)', () => {
           government: '',
           government_description: '',
           charter: [{ name: 'The Republic', note: 'In revolt, at war' }],
+          chartered_by: [],
           claims: [],
         },
       ],
     };
     renderPage();
     const republic = screen.getByRole('heading', { name: 'The Republic' }).parentElement!;
-    for (const text of ['Dominus Aldous', 'The Church', 'Theocracy', 'Beatrys', 'By her husband']) {
+    for (const text of [
+      'Dominus Aldous',
+      'The Church',
+      'Theocracy',
+      'Beatrys',
+      'By her husband',
+      'Lost in the revolt',
+    ]) {
       expect(within(republic).getByText(text)).toBeInTheDocument();
     }
     const empire = screen.getByRole('heading', { name: 'The Old Empire' }).parentElement!;

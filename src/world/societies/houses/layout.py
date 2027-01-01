@@ -911,7 +911,7 @@ class _Walk:
             fief = self._title_named(fief_name)
             if fief is None:
                 raise LayoutError(rung.line_no, f"no rung named {fief_name} to charter")
-            charter_fief(title=rung.title, fief=fief, basis=f"By the layout, line {rung.line_no}")
+            charter_fief(title=rung.title, fief=fief)
             report.charters.append(f"{rung.name or rung.tier} charters {fief.name}")
         for who, basis in rung.claims:
             claimant = self._claimant_named(who)

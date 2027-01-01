@@ -94678,12 +94678,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RealmCrownNote'
+        chartered_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/RealmCrownNote'
         claims:
           type: array
           items:
             $ref: '#/components/schemas/RealmCrownNote'
       required:
       - charter
+      - chartered_by
       - claims
       - dormant
       - government

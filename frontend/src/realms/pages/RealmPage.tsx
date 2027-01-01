@@ -135,6 +135,7 @@ function Crown({ crown }: { crown: RealmCrown }) {
       </dl>
       {crown.government_description && <p>{crown.government_description}</p>}
       <NoteList title="Lands in its charter" rows={crown.charter} />
+      <NoteList title="In the charter of" rows={crown.chartered_by} />
       <NoteList title="Claimants" rows={crown.claims} />
     </div>
   );

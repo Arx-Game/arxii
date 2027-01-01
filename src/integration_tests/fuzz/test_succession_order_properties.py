@@ -20,7 +20,9 @@ LAW = SimpleNamespace(
     ordering_rule=SuccessionOrdering.MOST_POWERFUL_GIFTED,
 )
 CHILD = st.builds(
-    lambda key, level, age: SimpleNamespace(gender=SimpleNamespace(key=key), level=level, age=age),
+    lambda key, level, age: SimpleNamespace(
+        sheet=None, gender=SimpleNamespace(key=key), level=level, age=age
+    ),
     st.sampled_from(["female", "male"]),
     st.integers(1, 30),
     st.integers(0, 80),

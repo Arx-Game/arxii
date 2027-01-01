@@ -4,7 +4,7 @@ fealty, pacts, domains, and the house feed."""
 from django.test import TestCase, override_settings
 
 from world.areas.factories import AreaFactory
-from world.character_sheets.factories import GenderFactory
+from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
 from world.character_sheets.services import create_character_with_sheet
 from world.currency.services import (
     accrue_income_stream,
@@ -369,8 +369,8 @@ class RecognitionTests(TestCase):
 class SuccessionTests(TestCase):
     """Who inherits a title under each government (#6197, rulings 5 and 6 and calls 8 to 10).
 
-    Nobody here has a sheet, so a person's level is their Gifted rating times four:
-    0 and 4 are tier 1, 8 is tier 2, 12 is tier 3, 16 and 20 are tier 4.
+    The daughters-first rule itself is the property in
+    ``integration_tests/fuzz/test_succession_order_properties.py``.
     """
 
     @classmethod
@@ -415,15 +415,34 @@ class SuccessionTests(TestCase):
         self._child("Outside the family", self.female, rating=5, family=None)
         self.assertEqual(self._heirs(), ["Strongest", "Elder Son", "Younger Daughter"])
 
-    def test_a_preferred_daughter_loses_only_to_a_son_a_whole_tier_above(self):
-        self._child("Son 20", self.male, rating=5, age=40)
-        self._child("Daughter 16", self.female, rating=4)
-        self._child("Son 12", self.male, rating=3)
-        self._child("Daughter 8", self.female, rating=2)
-        self.assertEqual(
-            self._heirs(gender_tiebreak=SuccessionGenderTiebreak.FEMALE),
-            ["Daughter 16", "Son 20", "Son 12", "Daughter 8"],
+    def test_a_played_heir_is_read_from_their_sheet(self):
+        """Gender, age and level live on the sheet; the family tree node holds none."""
+        played = {}
+        for name, gender, years in (
+            ("Played Son", self.male, 40),
+            ("Older Daughter", self.female, 30),
+            ("Younger Daughter", self.female, 20),
+        ):
+            sheet = CharacterSheetFactory(gender=gender, matured_years=years)
+            played[name] = self._child("", None, age=None, sheet=sheet)
+        law = SuccessionLaw.objects.create(
+            name="Daughters first",
+            derivation=SuccessionDerivation.BLOOD,
+            ordering_rule=SuccessionOrdering.MOST_POWERFUL_GIFTED,
+            gender_tiebreak=SuccessionGenderTiebreak.FEMALE,
         )
+        title = Title.objects.create(
+            name="Seat",
+            tier="duchy",
+            realm=self.realm,
+            house=self.org,
+            holder=self.ruler,
+            succession_law=law,
+        )
+        names = ["Older Daughter", "Younger Daughter", "Played Son"]
+        self.assertEqual(derive_succession_candidates(title), [played[name] for name in names])
+        law.gender_tiebreak = SuccessionGenderTiebreak.FEMALE_ONLY
+        self.assertEqual(derive_succession_candidates(title), [played[name] for name in names[:2]])
 
     def test_where_only_women_inherit_a_man_is_never_named(self):
         self._child("Son", self.male, rating=5)

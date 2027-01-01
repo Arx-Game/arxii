@@ -37,6 +37,11 @@ def carry_over(apps, schema_editor):
             claims.filter(pk=claim.pk).update(claimant_kin_id=person.pk)
     claims.filter(claimant_kin=None).delete()
 
+    # A pasted layout used to write its own line number as the charter's note, which the
+    # public realm page would now show.
+    charters = apps.get_model("arxii", "CharteredFief").objects.using(db)
+    charters.filter(basis__startswith="By the layout, line ").update(basis="")
+
 
 class Migration(migrations.Migration):
     dependencies = [
