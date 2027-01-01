@@ -4078,6 +4078,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/character-creation/drafts/{id}/staff-edit/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * @description Staff change the draft from its waiting sheet while they review it (#6198).
+     *
+     *     The body uses the finished sheet's staff-edit keys, those a draft holds; the save
+     *     passes the draft serializer's own validation. 404 for anyone but staff and for a
+     *     draft whose application is not in review. Answers with the refreshed waiting sheet.
+     */
+    patch: operations['character_creation_drafts_staff_edit_partial_update'];
+    trace?: never;
+  };
   '/api/character-creation/drafts/{id}/submit/': {
     parameters: {
       query?: never;
@@ -49026,6 +49049,22 @@ export interface components {
       description?: string;
     };
     /**
+     * @description Input for ``PATCH .../drafts/{id}/staff-edit/``: the sheet's keys a draft holds.
+     *
+     *     Shapes only; ``CharacterDraftSerializer`` judges the values. A key outside the list is
+     *     refused rather than ignored, so a field the draft does not hold never reads as saved.
+     */
+    PatchedDraftStaffEditRequest: {
+      concept?: string;
+      quote?: string;
+      description?: string;
+      background?: string;
+      name?: string;
+      true_height_inches?: number | null;
+      build?: number | null;
+      gender?: number | null;
+    };
+    /**
      * @description One striking feature on a draft (#5283): a quality on a trait or on a marking.
      *
      *     The description is not here. A trait's is the draft's ``form_trait_descriptors``
@@ -65855,6 +65894,30 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      /** @description No response body */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  character_creation_drafts_staff_edit_partial_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['PatchedDraftStaffEditRequest'];
+      };
+    };
     responses: {
       /** @description No response body */
       200: {
