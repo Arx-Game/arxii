@@ -67,7 +67,8 @@ several stages use the graph this way, not a second engine.
 
 `report.report_to_role_for` reads `MissionTemplate.report_to_role`, else the accepting
 offer's NPC role. With one, a finished run waits at `RESOLVED` until a participant reports to
-that NPC's Functionary (`report.report_mission`, `ReportStyle`). Without one, it goes to
+that NPC's Functionary (`report.report_mission`, `ReportStyle`). Until then no NPC
+offers that mission to the same persona again (`npc_services.services._mission_gates_pass`). Without one, it goes to
 `COMPLETE` with no payout. So a template granted by a trigger or a board must set
 `report_to_role`, or its authored money is never paid.
 
