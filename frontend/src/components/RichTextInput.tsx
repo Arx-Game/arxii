@@ -399,6 +399,7 @@ export function RichTextInput({
         <button
           type="button"
           className="ml-auto min-h-11 min-w-11 shrink-0 rounded bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={onSubmit}
           aria-label="Send"
           disabled={disabled || submitDisabled}

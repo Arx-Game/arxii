@@ -27,7 +27,7 @@ test('a scene with one pose, and its end', async ({ page }, testInfo) => {
 });
 
 test('the Selections panel in a short window', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1456, height: 400 });
+  await page.setViewportSize({ width: 1456, height: 320 });
   const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
   draft.current_stage = 7;
   draft.draft_data = { first_name: 'Testcharactertwentyseven' };

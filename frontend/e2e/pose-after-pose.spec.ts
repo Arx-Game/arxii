@@ -5,7 +5,7 @@ import { mockRestRoutes, pushForeignPose, reachReadySession } from './support/ga
 // Regression for #6211. Sending a pose took the focus from the writing box, so the next
 // one was typed into nothing, and a single pose gave the feed a sideways scrollbar.
 test(
-  'two poses can be written without touching the mouse',
+  'the writing box keeps the keyboard after a pose, sent by key or by button',
   { tag: '@regression' },
   async ({ page }) => {
     await mockRestRoutes(page);
@@ -25,12 +25,17 @@ test(
     pushForeignPose(connection, { id: 901, content: 'Lorem ipsum.' });
 
     await page.getByRole('textbox').click();
-    for (const line of ['Lorem one.', 'Lorem two.']) {
+    const send = {
+      'Lorem one.': () => page.keyboard.press('Enter'),
+      'Lorem two.': () => page.getByRole('button', { name: 'Send' }).click(),
+      'Lorem three.': () => page.keyboard.press('Enter'),
+    };
+    for (const [line, press] of Object.entries(send)) {
       await page.keyboard.type(line);
-      await page.keyboard.press('Enter');
+      await press();
+      await expect.poll(() => posed.at(-1)).toBe(line);
       await expect(page.getByRole('textbox')).toHaveValue('');
     }
-    expect(posed).toEqual(['Lorem one.', 'Lorem two.']);
 
     const feed = page.getByTestId('chrono-scroll-container');
     await expect(feed.getByTestId('pose-unit').first()).toBeVisible();
