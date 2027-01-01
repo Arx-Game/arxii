@@ -107,7 +107,8 @@ class ComfortAtCreationTests(FinalizationTestMixin, TestCase):
         self.area.default_starting_room = self.home
         self.area.save(update_fields=["default_starting_room"])
         # The character's home is a bedroom in the building off this Circle (#5819).
-        ApartmentSite.objects.create(circle=self.home, beginnings=self.beginnings)
+        site = ApartmentSite.objects.create(circle=self.home)
+        site.beginnings.add(self.beginnings)
 
     def _modifier(self, sheet, target_name: str = DAILY) -> int | None:
         mod = CharacterModifier.objects.filter(character=sheet, target__name=target_name).first()
