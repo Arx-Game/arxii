@@ -366,7 +366,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
         PostgreSQL was free to return them in any order once a clash row had been rewritten
         (every clash is rewritten each round it runs). SQLite hands rows back in pk order with
         or without the ORDER BY, so asserting the resulting order proves nothing here; this
-        asserts the ordering on the read itself, as the completion counters' test does.
+        asserts the ordering on the read itself.
         """
         encounter, participant = self._start_fight()
         opponent = self._make_opponent(encounter)
