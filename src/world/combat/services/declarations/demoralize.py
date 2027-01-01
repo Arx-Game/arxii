@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from world.combat.constants import ENTITY_TYPE_PC, CombatManeuver, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
+from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
@@ -23,7 +26,7 @@ def declare_demoralize(
     the target's Composure; on success it depletes the target's morale. Mindless
     opponents resist (not immune). This function only records the declaration.
     """
-    from world.vitals.services import is_dead  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
@@ -34,8 +37,8 @@ def declare_demoralize(
         msg = "Cannot demoralize: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    if is_dead(participant.character_sheet):
-        msg = "Cannot demoralize: character is dead."
+    if not can_act(participant.character_sheet):
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
 
     if opponent.encounter_id != encounter.pk or opponent.status != OpponentStatus.ACTIVE:

@@ -339,3 +339,45 @@ class ACharacterWhoCannotAct(_Weir):
                 with self.assertRaises(ValueError) as caught:
                     declaration()
                 self.assertEqual(str(caught.exception), NO_STATE)
+
+    @tag("regression")
+    def test_an_unconscious_character_cannot_help_or_sway_anyone(self) -> None:
+        """Regression for #ISSUE_TBD. She read "You stand ready to interpose."."""
+        apply_condition(self.mira(), _make_unconscious_condition())
+        mine = self.mira_seat()
+        ally = self.seat(self.tomas_seat_pk)
+        bandit = self.bandit()
+
+        told = self.web(self.mira(), "combat_interpose", ally_participant_id=self.tomas_seat_pk)
+        self.assertEqual(told.detail.message, NO_STATE)
+        self.assertIn(NO_STATE, self.telnet(self.mira(), "rally Tomas"))
+        declarations = {
+            "cover": partial(declare_cover, mine, ally),
+            "demoralize": partial(declare_demoralize, mine, bandit),
+            "interpose": partial(declare_interpose, mine, ally),
+            "parley": partial(declare_parley, mine, bandit),
+            "rally": partial(declare_rally, mine, ally),
+            "succor": partial(declare_succor, mine, ally),
+            "taunt": partial(declare_taunt, mine, bandit),
+            "use item": partial(declare_use_item, mine, ItemInstanceFactory()),
+        }
+        for name, declaration in declarations.items():
+            with self.subTest(declaration=name):
+                with self.assertRaises(ValueError) as caught:
+                    declaration()
+                self.assertEqual(str(caught.exception), NO_STATE)
+        self.assertFalse(
+            CombatRoundAction.objects.filter(participant_id=self.mira_seat_pk).exists()
+        )
+
+    @tag("regression")
+    def test_an_unconscious_bystander_is_not_brought_into_the_fight(self) -> None:
+        """Regression for #ISSUE_TBD. She read "You join the fight. You rally your ally."."""
+        sefa = self.make_player("Sefa", room=self.mira().location)
+        apply_condition(sefa, _make_unconscious_condition())
+
+        self.assertIn(NO_STATE, self.telnet(sefa, "rally Tomas"))
+        with self.assertRaises(ValueError) as caught:
+            join_and_declare_taunt(self.encounter(), sefa.sheet_data, self.bandit())
+        self.assertEqual(str(caught.exception), NO_STATE)
+        self.assertFalse(CombatParticipant.objects.filter(character_sheet_id=sefa.pk).exists())

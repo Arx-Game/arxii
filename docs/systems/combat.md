@@ -271,6 +271,14 @@ A few declarations have their own rules:
   again moves it. Everyone who can read the encounter sees the marks. The only rule that reads
   them is the vow situation `TARGET_IS_MARKED_BY_ALLY`.
 
+An unconscious character (`can_act` is false) reads "You are in no state to act." when she
+declares a cast, a Strike, a Charge, a Joust, an Interpose, a Cover, a Succor, a use of an item,
+a Taunt, a Demoralize, a Parley or a Rally. The services give a dead character the same sentence;
+a dead player is answered earlier, by the dead gate in `Action.run`. A Taunt or a Rally from
+outside the fight refuses her before it seats her. Flee and Mark do not ask. One knocked out after
+she declared helps nobody for the rest of that round: as a guardian she turns no blow and catches
+nobody sent flying, her Succor shelters nobody, and her Cover adds nothing to a flee roll.
+
 ### Combos
 
 `scan_round_combos` lists the combos taking shape in the round's declarations and marks each
@@ -328,11 +336,11 @@ of the outcome line. Both must use `{actor}` and `{target}`, and blank text uses
 ### Thrown through the air
 
 A threat entry with `sends_flying` that damages a player character applies the Sent Flying
-condition (ADR-0162). Anyone holding an Interpose for that character catches them with no roll,
-which counts as one of the catcher's reactions. An uncaught character is resolved at the end of
-the round: they go over the edge if the room has a chasm, and otherwise take half the damage
-again. The vow situation `ALLY_SENT_FLYING` holds while a covenant-mate in the fight is in the
-air. The condition is seeded by the `combat` seed cluster.
+condition (ADR-0162). Anyone holding an Interpose for that character who can still act catches
+them with no roll, which counts as one of the catcher's reactions. An uncaught character is
+resolved at the end of the round: they go over the edge if the room has a chasm, and otherwise
+take half the damage again. The vow situation `ALLY_SENT_FLYING` holds while a covenant-mate in
+the fight is in the air. The condition is seeded by the `combat` seed cluster.
 
 ## Guarding and reactions
 

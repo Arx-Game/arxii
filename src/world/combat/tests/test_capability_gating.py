@@ -14,12 +14,30 @@ Tiering:
   Those tests carry @tag("postgres").
 """
 
+from functools import partial
+
 from django.test import TestCase, tag
 
+from actions.constants import ActionBackend
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import SeededLevelLadderMixin, seed_doubling_ladder
 from world.combat.constants import ActionCategory
-from world.combat.services import declare_action
+from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.services import (
+    declare_action,
+    declare_cover,
+    declare_demoralize,
+    declare_interpose,
+    declare_parley,
+    declare_rally,
+    declare_succor,
+    declare_taunt,
+    declare_use_item,
+    join_and_declare_rally,
+    join_and_declare_taunt,
+)
 from world.combat.test_helpers import FightSetup
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
@@ -34,6 +52,7 @@ from world.conditions.factories import (
 )
 from world.conditions.services import apply_condition
 from world.fatigue.constants import EffortLevel
+from world.items.factories import ItemInstanceFactory
 from world.magic.factories import (
     EffectTypeFactory,
     GiftFactory,
@@ -42,6 +61,9 @@ from world.magic.factories import (
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.vitals.services import can_act
+
+# What a character unfit to act reads (#5848).
+NO_STATE = "You are in no state to act."
 
 
 def _awareness_capability():
@@ -124,6 +146,58 @@ class DeclareActionCapabilityGatingTests(FightSetup, TestCase):
                 effort_level=EffortLevel.MEDIUM,
                 focused_opponent_target=opponent,
             )
+
+    @tag("regression")
+    def test_unconscious_character_cannot_declare_a_helping_or_social_maneuver(self) -> None:
+        """Regression for #ISSUE_TBD. Each was accepted: only a dead character was refused."""
+        fight = self.new_fight(pcs=2)
+        participant, ally = fight.participants
+        opponent = fight.opponents[0]
+        character = participant.character_sheet.character
+        apply_condition(target=character, condition=_make_unconscious_condition())
+
+        declarations = {
+            "cover": partial(declare_cover, participant, ally),
+            "demoralize": partial(declare_demoralize, participant, opponent),
+            "interpose": partial(declare_interpose, participant, ally),
+            "parley": partial(declare_parley, participant, opponent),
+            "rally": partial(declare_rally, participant, ally),
+            "succor": partial(declare_succor, participant, ally),
+            "taunt": partial(declare_taunt, participant, opponent),
+            "use item": partial(declare_use_item, participant, ItemInstanceFactory()),
+        }
+        for name, declaration in declarations.items():
+            with self.subTest(declaration=name):
+                with self.assertRaises(ValueError) as caught:
+                    declaration()
+                self.assertEqual(str(caught.exception), NO_STATE)
+        # The seam telnet and the web share: the player reads the same sentence.
+        told = dispatch_player_action(
+            character,
+            ActionRef(backend=ActionBackend.REGISTRY, registry_key="combat_interpose"),
+            {"ally_participant_id": ally.pk},
+        )
+        self.assertEqual(told.detail.message, NO_STATE)
+        self.assertFalse(CombatRoundAction.objects.filter(participant=participant).exists())
+
+    @tag("regression")
+    def test_unconscious_bystander_is_not_seated_by_a_taunt_or_a_rally(self) -> None:
+        """Regression for #ISSUE_TBD. She joined the fight and her maneuver was declared."""
+        bystander = CharacterSheetFactory()
+        apply_condition(target=bystander.character, condition=_make_unconscious_condition())
+
+        joins = {
+            "rally": partial(join_and_declare_rally, self.encounter, bystander, self.participant),
+            "taunt": partial(join_and_declare_taunt, self.encounter, bystander, self.opponent),
+        }
+        for name, join in joins.items():
+            with self.subTest(join=name):
+                with self.assertRaises(ValueError) as caught:
+                    join()
+                self.assertEqual(str(caught.exception), NO_STATE)
+                self.assertFalse(
+                    CombatParticipant.objects.filter(character_sheet=bystander).exists()
+                )
 
     def test_conscious_character_can_declare(self) -> None:
         """An ALIVE + aware participant declares normally (sanity baseline)."""

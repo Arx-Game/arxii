@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatParticipant, CombatRoundAction
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
+from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.mechanics.types import ChallengeResolutionResult
@@ -29,7 +32,7 @@ def declare_succor(
     THIS person," not "I'll block whichever hazard lands on someone." Resolution
     happens later, at round-tick DoT application (#1744).
     """
-    from world.vitals.services import is_dead  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
@@ -38,8 +41,8 @@ def declare_succor(
     if participant.status != ParticipantStatus.ACTIVE:
         msg = "Cannot succor: participant is no longer active in this encounter."
         raise ValueError(msg)
-    if is_dead(participant.character_sheet):
-        msg = "Cannot succor: character is dead."
+    if not can_act(participant.character_sheet):
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
     if ally.pk == participant.pk:
         msg = "Cannot succor yourself."

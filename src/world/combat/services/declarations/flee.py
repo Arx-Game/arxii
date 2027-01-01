@@ -167,7 +167,8 @@ def _resolve_flee(
     auto-success). Allied opponents count for neither.
     Each same-round COVER declaration by an ACTIVE participant whose
     focused_ally_target is this participant adds that coverer's Cover escape
-    bonus (the maneuver effect catalog).
+    bonus (the maneuver effect catalog). A coverer who cannot act (``can_act``:
+    knocked unconscious since she declared, so still ACTIVE) adds nothing.
 
     Graded outcome by success_level: Partial Success (0) or better escapes
     (status → FLED); Partial Success and below applies the selected pool consequence
@@ -181,6 +182,7 @@ def _resolve_flee(
         select_consequence,
     )
     from world.checks.types import ResolutionContext  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
     config = get_flee_config()
@@ -192,7 +194,7 @@ def _resolve_flee(
     # catalog gives THAT coverer (base plus their own modifiers), labelled with their
     # name. One query for the cover actions, one batched name lookup, and the catalog row
     # and its targets read once (``effect_values``); only each coverer's own modifier
-    # totals are read per coverer. Routed through the shared modifier
+    # totals and whether she can still act are read per coverer. Routed through the shared modifier
     # seam (the same idiom as effort in CombatTechniqueResolver._roll_check) so the
     # recorded provenance carries a labeled contribution per coverer.
     coverers = [
@@ -206,6 +208,7 @@ def _resolve_flee(
         )
         .select_related("participant__character_sheet__character")
         .order_by("pk")
+        if can_act(cover_action.participant.character_sheet)
     ]
     cover_names = persona_names_for_sheets(c.character_sheet_id for c in coverers)
     cover_bonuses = effect_values(

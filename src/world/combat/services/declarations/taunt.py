@@ -13,6 +13,7 @@ from world.combat.constants import (
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
     _validate_no_pending_sustained,
     fight_moment_sentence,
 )
@@ -120,7 +121,7 @@ def declare_taunt(
     function only records the declaration, and refuses nothing a taunted player character
     later declares.
     """
-    from world.vitals.services import is_dead  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
@@ -131,8 +132,8 @@ def declare_taunt(
         msg = "Cannot taunt: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    if is_dead(participant.character_sheet):
-        msg = "Cannot taunt: character is dead."
+    if not can_act(participant.character_sheet):
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
 
     opponent_target, ally_target = _taunt_targets(encounter, target, taunter=participant)
@@ -175,14 +176,14 @@ def join_and_declare_taunt(
     Raises:
         ValueError: The join or the Taunt is refused.
     """
-    from world.vitals.services import is_dead  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     refuse_join(encounter, character_sheet)
     if encounter.status != RoundStatus.DECLARING:
         msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
-    if is_dead(character_sheet):
-        msg = "Cannot taunt: character is dead."
+    if not can_act(character_sheet):
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
     if isinstance(target, CombatParticipant) and target.character_sheet_id == character_sheet.pk:
         msg = "Cannot taunt yourself."

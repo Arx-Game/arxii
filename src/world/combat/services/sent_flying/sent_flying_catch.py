@@ -19,7 +19,8 @@ def _try_catch_sent_flying(participant: CombatParticipant) -> Character | None:
 
     Same query shape as :func:`_try_interpose` (an armed INTERPOSE this round
     whose ``focused_ally_target`` is *participant* or ``None``), restricted to
-    ACTIVE participants and excluding self-interpose. There is no cap
+    ACTIVE participants who can act (``can_act``: one knocked unconscious since
+    she declared catches no one) and excluding self-interpose. There is no cap
     (#4676): the catch counts as one more of the interposer's
     ``reactions_used`` this round. It deliberately never calls
     ``dispatch_interpose``/the mundane or technique challenge chain: that
@@ -37,6 +38,8 @@ def _try_catch_sent_flying(participant: CombatParticipant) -> Character | None:
     exhausted guardian (who is told privately, #3574): the marker stays for
     explicit resolution).
     """
+    from world.vitals.services import can_act  # noqa: PLC0415
+
     encounter = participant.encounter
     if encounter.status != RoundStatus.RESOLVING:
         return None
@@ -46,7 +49,7 @@ def _try_catch_sent_flying(participant: CombatParticipant) -> Character | None:
     # None member to a bare `IN (x)`, never `x OR field IS NULL`) — see the
     # bug-fix note on _try_interpose's identical query, discovered while
     # writing this sibling (#2638).
-    action = (
+    actions = (
         CombatRoundAction.objects.filter(
             Q(focused_ally_target=participant) | Q(focused_ally_target__isnull=True),
             participant__encounter=encounter,
@@ -56,8 +59,9 @@ def _try_catch_sent_flying(participant: CombatParticipant) -> Character | None:
         )
         .exclude(participant=participant)
         .select_related("participant__character_sheet__character")
-        .first()
+        .order_by("pk")
     )
+    action = next((a for a in actions if can_act(a.participant.character_sheet)), None)
     if action is None:
         return None
 

@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import ENTITY_TYPE_PC, CombatManeuver, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
+from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.techniques.kindled_deed import award_unrolled
 from world.combat.types import ActionOutcome
@@ -37,7 +40,7 @@ def declare_use_item(
     (``_resolve_use_item``) dispatches the existing ``UseItemAction`` machinery.
     """
     from flows.object_states.item_state import ItemState  # noqa: PLC0415
-    from world.vitals.services import is_dead  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
@@ -48,8 +51,8 @@ def declare_use_item(
         msg = "Cannot use item: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    if is_dead(participant.character_sheet):
-        msg = "Cannot use item: character is dead."
+    if not can_act(participant.character_sheet):
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
 
     character = participant.character_sheet.character

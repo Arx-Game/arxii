@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from flows.events.payloads import DamagePreApplyPayload, DamageSource
 from world.checks.test_helpers import seed_doubling_ladder
@@ -274,6 +274,26 @@ class StandingGuardTests(FightSetup, TestCase):
         _try_interpose(self.ward, _payload(10))
 
         self.assertEqual(dispatch.call_args.args[0], self.guard_b.character_sheet.character)
+
+    @tag("regression")
+    @patch("world.combat.services.dispatch_interpose")
+    def test_a_guardian_knocked_out_after_declaring_does_not_step_in(self, dispatch) -> None:
+        """Regression for #ISSUE_TBD. She still rolled, paid fatigue and used a reaction."""
+        self._declare(self.guard_a, target=self.ward)
+        self._declare(self.guard_c, target=None)
+        self._knock_out(self.guard_a)
+        payload = _payload(10)
+
+        with patch("world.scenes.interaction_services.narrate_privately") as private:
+            _try_interpose(self.ward, payload)
+
+        dispatch.assert_called_once()
+        self.assertEqual(dispatch.call_args.args[0], self.guard_c.character_sheet.character)
+        private.assert_not_called()
+        self.guard_a.refresh_from_db()
+        self.assertEqual(self.guard_a.reactions_used, 0)
+        pool = get_or_create_fatigue_pool(self.guard_a.character_sheet)
+        self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 0)
 
     def test_a_ward_guarded_only_by_a_knocked_out_guardian_gets_no_challenge(self) -> None:
         template = ChallengeTemplateFactory(name="Interpose")

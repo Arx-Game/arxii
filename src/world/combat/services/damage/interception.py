@@ -715,10 +715,17 @@ def _attempt_guardian_interpose(
     (ADR-4584-A).
 
     A false result means the guardian was unavailable and selection may try
-    another. A true result includes a failed challenge: once a guardian actually
-    attempts, her reaction and this hit's answer budget are consumed and no later
-    guardian is retried.
+    another. A guardian who cannot act (``can_act``: knocked unconscious since she
+    declared, so still ACTIVE) is unavailable, as a standing guard in that state is
+    (:func:`_standing_guardians`); she is told nothing and pays nothing. A true
+    result includes a failed challenge: once a guardian actually attempts, her
+    reaction and this hit's answer budget are consumed and no later guardian is
+    retried.
     """
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    if not can_act(guardian.character_sheet):
+        return False
     interposer = guardian.character_sheet.character
     if pre_payload.answers_consumed >= ABSORPTION_CAP_PER_MOMENT:
         _narrate_reaction_declined(interposer, protected)

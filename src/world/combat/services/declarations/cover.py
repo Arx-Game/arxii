@@ -11,7 +11,10 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
 )
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
+from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
@@ -35,7 +38,7 @@ def declare_cover(
     flee check in _resolve_flee.
     Covering an ally who never declares flee simply wastes the action.
     """
-    from world.vitals.services import is_dead  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
@@ -46,8 +49,8 @@ def declare_cover(
         msg = "Cannot cover: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    if is_dead(participant.character_sheet):
-        msg = "Cannot cover: character is dead."
+    if not can_act(participant.character_sheet):
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
     if ally.pk == participant.pk:
         msg = "Cannot cover yourself."
