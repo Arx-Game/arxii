@@ -176,13 +176,15 @@ that effective side. An allied summon attacks enemy opponents
 (`CombatOpponentAction.opponent_targets`), and its blows skip the player survivability
 pipeline.
 
-An opponent aims its blows when the round begins and makes them in its own turn, and the side
-is read again in that turn (`_rows_its_side_allows`). An opponent that was charmed, turned or
-calmed in between does not land a blow it had aimed at a player character. A calmed one does
-nothing for the round. A charmed or a turned one keeps its move and any blow aimed at another
-opponent; the dropped blow is not aimed at someone else that round, and no line is printed for
-it. The same holds for a wind-up: one aimed at a player or at a place comes to nothing when it
-comes due ("{name}'s wind-up loses its target and comes to nothing!").
+An opponent aims its blows when the round begins and makes them in its own turn. When it holds
+a blow that could land on a player character, its side is read again in that turn
+(`_rows_its_side_allows`). An opponent that was charmed, turned or calmed in between does not
+land that blow. A calmed opponent that held such a blow does nothing for the round. A calmed
+opponent that held only a move plan, such as battering a barricade, still carries that plan
+out, because its side is not read. A charmed or a turned one keeps its move and any blow aimed
+at another opponent; the dropped blow is not aimed at someone else that round, and no line is
+printed for it. The same holds for a wind-up: one aimed at a player or at a place comes to
+nothing when it comes due ("{name}'s wind-up loses its target and comes to nothing!").
 
 ### Level
 
