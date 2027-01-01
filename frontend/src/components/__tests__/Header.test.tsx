@@ -184,6 +184,17 @@ describe('Header', () => {
     expect(item).toContainElement(screen.getByRole('link', { name: /roster/i }));
   });
 
+  it('gives Channels its own link in the top bar, outside every menu', () => {
+    render(
+      <Wrapper store={storeFor(viewerAccount())}>
+        <Header />
+      </Wrapper>
+    );
+
+    // No menu is open, so a link inside one is not on the page.
+    expect(screen.getByRole('link', { name: 'Channels' })).toHaveAttribute('href', '/channels');
+  });
+
   it('renders Story dropdown links when opened', async () => {
     const { user } = setupUser();
     render(

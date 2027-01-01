@@ -23,8 +23,7 @@ All of that is gone: the stock and bridge commands are removed from the
 deleted the Evennia `Public` and `house_*` `ChannelDB` rows, the Attribute rows
 they owned, and the channel nicks on accounts. Old Evennia history and
 subscriptions were deliberately discarded (Evennia keeps channel lines in log
-files only, so there was no history in the database to carry); players opt in
-again. `CHANNEL_MUDINFO` stays: it is Evennia's staff connection log, not a
+files only, so there was no history in the database to carry). `CHANNEL_MUDINFO` stays: it is Evennia's staff connection log, not a
 player channel.
 
 ## Models (`world.channels.models`)
@@ -68,6 +67,14 @@ channel, and frozen on each message as `author_tenure`.
   held by an established face (an alter ego, a Presumed Dead guise) never
   counts, for eligibility, access or delivery alike: the true character's first
   post would tell the room who the face is.
+
+**Every account is in Public from the start (#6266).** `Account.at_account_creation`
+calls `join_public_channel`, and migration 0269 added the accounts made before that.
+It happens once per account, so a player who leaves Public stays out. Banned accounts
+are skipped. Entering the world (`Account.puppet_object`) calls `offer_public_speaker`:
+the character entered as becomes the Public speaker, unless the player chose another
+who may still speak there. Both calls are guarded (`run_safely`), so a failure never
+stops a signup or a login. Organization channels are joined by hand.
 
 A join from the website offers the tab's character (`acting_persona`, #5593), and
 nobody when that character is not eligible. Otherwise
@@ -220,11 +227,16 @@ note, led by the channel name and the speaker label.
 Posting is the conversation rail's **Channels** group (`railRows.ts`,
 `channelRowKey`): one row per joined, unmuted channel in the player's order. A
 row selects that channel's lines and addresses the composer to it
-(`channelRowComposerMode`; `CommandInput` posts through
+(`channelRowComposerMode`, whose label names the speaker: "Post in Public as
+Ariel"; `CommandInput` posts through
 `POST /api/channels/messages/`, the same call a lane makes). A channel with no
 speaker chosen shows the Speak as picker on its row, and the composer refuses
 to send with a toast until one is picked. A selected row counts as an open lane:
 no unread bump, and its count clears. Unread counts live on the rail rows.
+
+Under that group the rail lists the channels the player can join
+(`ChannelDirectory`, #6266). The list starts folded for staff, who can reach every
+organization's channel. The top menu has Channels as its own item beside Inbox.
 
 **Opt-in sidebar.** The Display settings checkbox "Channels in sidebar"
 (`PlayPreferences.channelsInSidebar`, off by default, per account per browser)

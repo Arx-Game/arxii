@@ -169,18 +169,19 @@ export function replyComposerMode(
 
 /**
  * Composer mode for a channel row in the rail (#3299): always `locked`, posting
- * through the channels REST API. `channelId` is set only once the player has a
- * speaker chosen in that channel; without it the composer refuses to send.
+ * through the channels REST API. `speaker` is who the player speaks as there: the
+ * label names them (#6266), so a player of several characters sees who will speak,
+ * and without one `channelId` is left out and the composer refuses to send.
  */
 export function channelRowComposerMode(
   channel: { id: number; name: string },
-  canSpeak: boolean
+  speaker: string | null
 ): ComposerMode {
   return {
     command: 'channel',
     targets: [],
-    label: `Post in ${channel.name}`,
+    label: speaker ? `Post in ${channel.name} as ${speaker}` : `Post in ${channel.name}`,
     locked: true,
-    ...(canSpeak ? { channelId: channel.id } : {}),
+    ...(speaker ? { channelId: channel.id } : {}),
   };
 }

@@ -939,6 +939,13 @@ export function GamePage() {
     () => (channelsInSidebar ? EMPTY_CHANNELS : (channelList ?? []).filter(isFeedChannel)),
     [channelsInSidebar, channelList]
   );
+  const joinableChannels = useMemo(
+    () =>
+      channelsInSidebar
+        ? undefined
+        : channelList?.filter((channel) => channel.subscription === null),
+    [channelsInSidebar, channelList]
+  );
   const channelNotes = useChannelFeedNotes(!channelsInSidebar);
   const railGroups = useMemo(
     () =>
@@ -1064,7 +1071,7 @@ export function GamePage() {
     if (isChannelRowKey(activeThreadTab)) {
       return channelRowComposerMode(
         { id: selectedRow?.channel?.id ?? 0, name: selectedRow?.label ?? '' },
-        Boolean(selectedRow?.channel?.subscription.display_tenure)
+        selectedRow?.channel?.subscription.display_label ?? null
       );
     }
     return tabKeyToComposerMode(
@@ -1381,6 +1388,7 @@ export function GamePage() {
           rail={activeConversationRail(Boolean(activeSession), {
             accountId: account.id,
             groups: railGroups,
+            joinableChannels,
             selectedKey: activeThreadTab,
             onSelect: handleRailSelect,
             personActions,
