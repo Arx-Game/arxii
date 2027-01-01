@@ -171,7 +171,7 @@ export function OriginStage({
                 name={area.name}
                 tag={realmName}
                 chosen={isChosen}
-                open={isChosen || areas?.length === 1}
+                open={isChosen || shown?.length === 1}
                 onChoose={() => choose(area)}
                 onSetAside={() => apply(null)}
                 profile={profileOf(area)}

@@ -37,6 +37,8 @@ test('the origins name their species and filter by one', async ({ page }, testIn
   await filter.selectOption('Khati');
   await expect(names).toHaveText(['First']);
   await expect(page.locator('.entry-profile')).toHaveText(['BeginningsAlpha, Beta']);
+  // A list of one arrives open (#5204).
+  await expect(page.locator('details.entry')).toHaveAttribute('open', '');
   await page.screenshot({ path: testInfo.outputPath('filtered.png') });
   await filter.selectOption('');
   await expect(names).toHaveCount(3);

@@ -333,7 +333,7 @@ export function HeritageStage({
               tag=""
               tags={b.not_yet_implemented ? [NOT_YET_IMPLEMENTED] : undefined}
               chosen={isChosen}
-              open={isChosen || beginnings?.length === 1}
+              open={isChosen || shown?.length === 1}
               onChoose={() => chooseBeginning(b)}
               onSetAside={clearBeginning}
               preview={b.frame}
