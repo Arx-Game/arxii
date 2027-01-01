@@ -1576,6 +1576,7 @@
   - starting_languages -> species.Language [M2M]
   - societies -> societies.Society [M2M]
   - traditions -> magic.Tradition [M2M]
+  - starting_items -> items.ItemTemplate [M2M]
 **Pointed to by:**
   - apartment_site <- apartments.ApartmentSite
   - enemy_offers <- character_creation.BeginningEnemyOffer
@@ -5546,6 +5547,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -5868,6 +5870,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -6096,6 +6099,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -6242,6 +6246,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -6290,6 +6295,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry
@@ -9445,7 +9451,7 @@
 ### PlayerFeedback
 **Foreign Keys:**
   - reporter_account -> evennia.AccountDB [FK]
-  - reporter_persona -> scenes.Persona [FK]
+  - reporter_persona -> scenes.Persona [FK] (nullable)
   - location -> evennia.ObjectDB [FK] (nullable)
 
 ### PlayerReport

@@ -284,7 +284,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 667
+ROWS_MADE = 668
 COLUMNS_FILLED = 11
 LINKS_ADDED = 14
 VALUES_CHANGED = 9
@@ -812,15 +812,15 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
         self.assertEqual(
             set(
                 EscalationCurve.objects.values_list(
-                    "suggested_for", "name", "intensity_step", "can_peak"
+                    "suggested_for", "name", "intensity_step", "ceiling"
                 )
             ),
             {
-                ("boss", "Boss Fight", 2, False),
-                ("duel", "Duel", 1, False),
-                ("episode", "Episode Climax", 2, True),
-                ("chapter", "Chapter Climax", 3, True),
-                ("story", "Story Climax", 4, True),
+                ("boss", "Boss Fight", 2, 12),
+                ("duel", "Duel", 1, 10),
+                ("episode", "Episode Climax", 2, 16),
+                ("chapter", "Chapter Climax", 3, 17),
+                ("story", "Story Climax", 4, 20),
             },
         )
         surges = {

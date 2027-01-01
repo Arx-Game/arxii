@@ -365,6 +365,7 @@ character-creation/
     │                            #   stores (`VisibilityChoice.as_draft_keys`), so the
     │                            #   stage's change check compares like with like
     ├── ReviewStage.tsx      # Stage 11: Review and submit. The whole character grouped
+    ├── StepFeedback.tsx     # The Feedback button at the foot of every step and its box (#6180)
     │                        #   by stage (#5203, `reviewGroups.ts`, from `useReviewSheet`:
     │                        #   `GET .../drafts/{id}/review/`, the waiting sheet's payload
     │                        #   at any point in creation, keyed under the waiting sheet's

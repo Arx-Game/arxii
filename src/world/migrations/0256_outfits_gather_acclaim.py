@@ -7,7 +7,7 @@ import evennia_extensions.cached_property
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0252_item_materials")]
+    dependencies = [("arxii", "0255_item_materials")]
 
     operations = [
         migrations.CreateModel(

@@ -10,7 +10,7 @@ How a player tells staff something, and the one inbox where staff triage it.
 
 | Model | What it is |
 |-------|------------|
-| `PlayerFeedback` | Feedback from a player |
+| `PlayerFeedback` | Feedback from a player. The persona is empty for a player who has no character (#6180); `creation_stage` is the character creation step the note is about, if any |
 | `BugReport` | A player's bug report |
 | `PlayerReport` | A conduct report, anchored on the persona each side wore |
 | `SystemErrorReport` | A runtime error the game captured itself (#1164), one row per `signature` with an `occurrence_count` |
@@ -58,6 +58,9 @@ Only petitions are filtered that way. `accounts/<id>/history/`
 
 ## Web and telnet
 
+- Every step of character creation has a Feedback button at its foot (`StepFeedback`, #6180).
+  Its label is the `CGExplanation` row `feedback_link`. A blank row takes the button away;
+  with no row it reads "Feedback". Staff read the step on `/staff/feedback` and filter by it.
 - Players file a petition at `/petition` (`PetitionPage`), linked from the Profile menu.
 - Staff resolve one at `/staff/petitions/:id` (`StaffPetitionDetailPage`). `StaffInboxPage`
   shows the sender's kudos and track record, sorts by kudos and can reveal ignored senders.

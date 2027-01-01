@@ -34419,6 +34419,35 @@ paths:
         schema:
           type: string
           format: date-time
+      - in: query
+        name: creation_stage
+        schema:
+          type: integer
+          nullable: true
+          enum:
+          - 1
+          - 10
+          - 11
+          - 2
+          - 3
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+        description: |-
+          The character creation step it was written on, if any.
+
+          * `1` - Origin
+          * `2` - Heritage
+          * `3` - Lineage
+          * `5` - Path
+          * `6` - Gift
+          * `7` - Attributes & Skills
+          * `8` - Appearance
+          * `9` - Identity
+          * `10` - Final Touches
+          * `11` - Review
       - name: page
         required: false
         in: query
@@ -59838,6 +59867,30 @@ components:
         * `staff` - Staff-created
         * `gm_table` - GM-created (for a table)
         * `player` - Player-created
+    CreationStageEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      - 5
+      - 6
+      - 7
+      - 8
+      - 9
+      - 10
+      - 11
+      type: integer
+      description: |-
+        * `1` - Origin
+        * `2` - Heritage
+        * `3` - Lineage
+        * `5` - Path
+        * `6` - Gift
+        * `7` - Attributes & Skills
+        * `8` - Appearance
+        * `9` - Identity
+        * `10` - Final Touches
+        * `11` - Review
     CreatureTemplate:
       type: object
       description: |-
@@ -88413,7 +88466,9 @@ components:
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           minLength: 1
@@ -91954,40 +92009,82 @@ components:
       description: |-
         Write serializer - player creates feedback.
 
-        Frontend supplies ``reporter_persona``; the serializer validates
-        that the requesting account currently plays that persona.
+        A supplied ``reporter_persona`` must be one the requesting account
+        currently plays. A player with no character sends none (#6180).
         ``location`` is auto-populated server-side and is not accepted as
         input.
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           description: Freeform feedback text from the player.
+        creation_stage:
+          nullable: true
+          description: |-
+            The character creation step it was written on, if any.
+
+            * `1` - Origin
+            * `2` - Heritage
+            * `3` - Lineage
+            * `5` - Path
+            * `6` - Gift
+            * `7` - Attributes & Skills
+            * `8` - Appearance
+            * `9` - Identity
+            * `10` - Final Touches
+            * `11` - Review
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/CreationStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - description
-      - reporter_persona
     PlayerFeedbackCreateRequest:
       type: object
       description: |-
         Write serializer - player creates feedback.
 
-        Frontend supplies ``reporter_persona``; the serializer validates
-        that the requesting account currently plays that persona.
+        A supplied ``reporter_persona`` must be one the requesting account
+        currently plays. A player with no character sends none (#6180).
         ``location`` is auto-populated server-side and is not accepted as
         input.
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           minLength: 1
           description: Freeform feedback text from the player.
+        creation_stage:
+          nullable: true
+          description: |-
+            The character creation step it was written on, if any.
+
+            * `1` - Origin
+            * `2` - Heritage
+            * `3` - Lineage
+            * `5` - Path
+            * `6` - Gift
+            * `7` - Attributes & Skills
+            * `8` - Appearance
+            * `9` - Identity
+            * `10` - Final Touches
+            * `11` - Review
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/CreationStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - description
-      - reporter_persona
     PlayerFeedbackDetail:
       type: object
       description: Read serializer for staff review.
@@ -92004,13 +92101,35 @@ components:
           readOnly: true
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         reporter_persona_name:
           type: string
           readOnly: true
+          nullable: true
         description:
           type: string
           description: Freeform feedback text from the player.
+        creation_stage:
+          readOnly: true
+          nullable: true
+          description: |-
+            The character creation step it was written on, if any.
+
+            * `1` - Origin
+            * `2` - Heritage
+            * `3` - Lineage
+            * `5` - Path
+            * `6` - Gift
+            * `7` - Attributes & Skills
+            * `8` - Appearance
+            * `9` - Identity
+            * `10` - Final Touches
+            * `11` - Review
+          oneOf:
+          - $ref: '#/components/schemas/CreationStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
         location:
           type: integer
           nullable: true
@@ -92023,11 +92142,11 @@ components:
           $ref: '#/components/schemas/StatusD66Enum'
       required:
       - created_at
+      - creation_stage
       - description
       - id
       - reporter_account
       - reporter_account_username
-      - reporter_persona
       - reporter_persona_name
     PlayerFeedbackDetailRequest:
       type: object
@@ -92035,7 +92154,9 @@ components:
       properties:
         reporter_persona:
           type: integer
+          nullable: true
           description: The persona the submitter was wearing when they submitted.
+            Empty when it was sent from character creation or without a character.
         description:
           type: string
           minLength: 1
@@ -92048,7 +92169,6 @@ components:
           $ref: '#/components/schemas/StatusD66Enum'
       required:
       - description
-      - reporter_persona
     PlayerMail:
       type: object
       description: Serialize player mail messages.

@@ -1879,12 +1879,14 @@ def _apply_character_mechanics(
 
     Centralized so both player and GM finalize flows share the same mechanics setup.
     """
+    from world.items.services.narrative_grants import apply_starting_items  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
 
     _create_stat_values(character, draft, Trait, TraitType, CharacterTraitValue)
     _create_skill_values(character, draft)
     _build_and_create_goals(character, draft)
     _create_distinctions(character, draft)
+    apply_starting_items(character.sheet_data, draft.selected_beginnings)
     _create_worship_declaration(character, draft)
     _create_path_history(character, draft)
     _stamp_default_class_level(character)
