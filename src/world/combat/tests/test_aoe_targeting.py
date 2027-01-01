@@ -21,8 +21,8 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
-from world.combat.models import CombatRoundAction, CombatRoundActionTarget
-from world.combat.services import CombatTechniqueResolver
+from world.combat.models import CombatOpponent, CombatRoundAction, CombatRoundActionTarget
+from world.combat.services import CombatTechniqueResolver, declare_flee
 from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -32,6 +32,7 @@ from world.magic.factories import (
     TechniqueDamageProfileFactory,
     TechniqueFactory,
 )
+from world.magic.models import Technique
 from world.magic.types.power_ledger import PowerLedger
 
 
@@ -476,6 +477,102 @@ class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
             )
         )
         self.assertEqual(stored_ids, {opp_a.pk, opp_b.pk})
+
+    def _mooks(self, count: int) -> list[CombatOpponent]:
+        """``count`` opponents in this fight, each with 50 health and no soak."""
+        pool = ThreatPoolFactory()
+        ThreatPoolEntryFactory(pool=pool)
+        return [
+            CombatOpponentFactory(
+                encounter=self.encounter,
+                tier=OpponentTier.MOOK,
+                health=50,
+                max_health=50,
+                soak_value=0,
+                threat_pool=pool,
+            )
+            for _ in range(count)
+        ]
+
+    def _group_technique(self) -> Technique:
+        """A hostile FILTERED_GROUP technique with one damage profile."""
+        from actions.constants import ActionTargetType
+
+        technique = TechniqueFactory(
+            gift=GiftFactory(),
+            effect_type=EffectTypeFactory(name="GroupAttack", base_power=20),
+            target_type=ActionTargetType.FILTERED_GROUP,
+            damage_profile=False,
+        )
+        TechniqueDamageProfileFactory(technique=technique)
+        return technique
+
+    def _declare(
+        self, technique: Technique, slot: str = "focused", **targets: object
+    ) -> CombatRoundAction:
+        """Declare ``technique`` in ``slot`` through the round context, as a dispatch does."""
+        from actions.constants import ActionBackend
+        from actions.round_context import get_active_round_context
+        from actions.types import ActionRef, PlayerAction
+
+        ctx = get_active_round_context(self.sheet)
+        assert ctx is not None
+        ref = ActionRef(backend=ActionBackend.COMBAT, technique_id=technique.pk, action_slot=slot)
+        ctx.record_declaration(
+            self.sheet,
+            PlayerAction(backend=ActionBackend.COMBAT, display_name=technique.name, ref=ref),
+            {"effort_level": EffortLevel.MEDIUM, **targets},
+        )
+        return CombatRoundAction.objects.get(participant=self.participant, round_number=1)
+
+    def _stored_ids(self) -> list[int]:
+        """The opponents this round's declaration holds as its picked group, in order."""
+        return list(
+            CombatRoundActionTarget.objects.filter(action__participant=self.participant)
+            .order_by("pk")
+            .values_list("opponent_id", flat=True)
+        )
+
+    @tag("regression")
+    def test_group_cast_redeclared_at_one_opponent_hits_only_that_one(self) -> None:
+        """Regression for #ISSUE_TBD. A group cast declared again at one opponent kept the
+        group picked first, so it struck that group and not the opponent chosen."""
+        opp_a, opp_b, opp_c = self._mooks(3)
+        technique = self._group_technique()
+        self._declare(technique, focused_opponent_target_ids=[opp_a.pk, opp_b.pk])
+
+        action = self._declare(technique, focused_opponent_target_id=opp_c.pk)
+
+        with patch("world.combat.services.perform_check") as mock_check:
+            mock_check.return_value = make_check_result(1)
+            result = _resolver(self.participant, action)(power=20, ledger=_ledger(20))
+        self.assertEqual({r.opponent_id for r in result.damage_results}, {opp_c.pk})
+        self.assertEqual(self._stored_ids(), [])
+
+    @tag("regression")
+    def test_flee_declared_after_group_cast_keeps_no_stored_targets(self) -> None:
+        """Regression for #ISSUE_TBD. A declaration replaces the whole action, but the group
+        picked for a cast stayed on the round's row when the player declared Flee instead."""
+        opp_a, opp_b = self._mooks(2)
+        self._declare(self._group_technique(), focused_opponent_target_ids=[opp_a.pk, opp_b.pk])
+
+        declare_flee(self.participant)
+
+        self.assertEqual(self._stored_ids(), [])
+
+    def test_passive_added_to_group_cast_keeps_the_group_in_order(self) -> None:
+        """A passive is sent as its own call and names no opponents, so the focused cast's
+        group stays as it was picked, in the order it was picked."""
+        opp_a, opp_b = self._mooks(2)
+        passive = TechniqueFactory(
+            gift=GiftFactory(), action_category=ActionCategory.MENTAL, damage_profile=False
+        )
+        self._declare(self._group_technique(), focused_opponent_target_ids=[opp_b.pk, opp_a.pk])
+
+        action = self._declare(passive, slot="passive-mental")
+
+        self.assertEqual(action.mental_passive, passive)
+        self.assertEqual(self._stored_ids(), [opp_b.pk, opp_a.pk])
 
 
 @tag("postgres")

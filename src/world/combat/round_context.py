@@ -401,7 +401,8 @@ class CombatRoundContext(RoundContext):
 
         ``aoe_opponents`` is the full ordered opponent list for AoE/FILTERED_GROUP
         dispatches (empty for SINGLE/SELF).  The caller writes
-        ``CombatRoundActionTarget`` join rows from this list.
+        ``CombatRoundActionTarget`` join rows from this list.  A passive dispatch
+        returns the list the focused cast stored, for as long as that cast is kept.
 
         ``cast_positions`` is the ``resolve_cast_position_params`` result dict
         (``cast_destination``/``cast_position_a``/``cast_position_b``). Like the
@@ -445,6 +446,16 @@ class CombatRoundContext(RoundContext):
             social = technique
         elif slot == CombatActionSlot.PASSIVE_MENTAL:
             mental = technique
+
+        if slot != CombatActionSlot.FOCUSED and existing is not None and focused is not None:
+            # The group the focused cast picked belongs to that cast, like its other
+            # targets. ``upsert_round_action`` drops the stored rows on every
+            # re-declaration, so a passive call hands them back in the order they were
+            # picked and the caller writes them again.
+            aoe_opponents = [
+                row.opponent
+                for row in existing.extra_targets.select_related("opponent").order_by("pk")
+            ]
 
         return (
             focused,
@@ -820,9 +831,9 @@ class CombatRoundContext(RoundContext):
 
         # AoE / FILTERED_GROUP: persist the full target set as join rows so the
         # resolver can iterate them without a round-trip to the declaration kwargs.
-        # Always clear then re-insert so a re-declaration stays consistent.
+        # ``upsert_round_action`` has already dropped the rows of the declaration this one
+        # replaces, so a re-declaration that names no group leaves none behind.
         if aoe_opponents:
-            action.extra_targets.all().delete()
             CombatRoundActionTarget.objects.bulk_create(
                 [CombatRoundActionTarget(action=action, opponent=opp) for opp in aoe_opponents]
             )
