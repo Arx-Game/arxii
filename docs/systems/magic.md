@@ -1961,7 +1961,8 @@ layer both combat and magic depend on; no deferred import needed.)
 **AoE — combat** (`world/combat/models.py:CombatRoundActionTarget`):
 New join table. For AREA and FILTERED_GROUP techniques, each targeted `CombatOpponent`
 gets one row. AREA auto-expands to all active opponents; FILTERED_GROUP uses the
-stored/supplied subset, less any that is no longer active. Active means status `ACTIVE`:
+stored/supplied subset, less any that is no longer active; an opponent the supplied list
+names more than once is stored, and struck, once. Active means status `ACTIVE`:
 an opponent that was defeated, fled or was removed by a GM keeps its row, its health and
 its position, but it is out of the fight and `aoe_opponent_candidates` passes over it.
 Per-target damage + condition expansion happens in `CombatTechniqueResolver`, which tests

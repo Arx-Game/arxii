@@ -400,6 +400,21 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         condition_targets = _resolver(participant, action).condition_targets()
         self.assertNotIn(ConditionTargetKind.ENEMY, condition_targets)
 
+    @tag("regression")
+    def test_filtered_group_strikes_opponent_stored_twice_once(self) -> None:
+        """Regression for #ISSUE_TBD. Each picked opponent is struck once by the cast: the
+        technique's one damage profile lands once on an opponent the stored group holds twice."""
+        _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
+            _group_technique()
+        )
+        CombatRoundActionTarget.objects.create(action=action, opponent=opponent_a)
+
+        result = _cast(participant, action)
+
+        self.assertEqual(
+            sorted(r.opponent_id for r in result.damage_results), [opponent_a.pk, opponent_b.pk]
+        )
+
 
 class AoETargetPrerequisitesTests(TestCase):
     """AREA/FILTERED_GROUP techniques silently filter targets by target_prerequisites (#1793).
@@ -578,6 +593,41 @@ class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
             )
         )
         self.assertEqual(stored_ids, {opp_a.pk, opp_b.pk})
+
+    @tag("regression")
+    def test_repeated_id_is_stored_once(self) -> None:
+        """Regression for #ISSUE_TBD. An id named more than once in
+        ``focused_opponent_target_ids`` is one target: it gets one join row, in first-seen
+        order."""
+        from actions.constants import ActionBackend
+        from actions.round_context import get_active_round_context
+        from actions.types import ActionRef, PlayerAction
+
+        pool = ThreatPoolFactory()
+        ThreatPoolEntryFactory(pool=pool)
+        opp_a = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
+        opp_b = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
+        technique = _group_technique()
+        ctx = get_active_round_context(self.sheet)
+        assert ctx is not None
+
+        ctx.record_declaration(
+            self.sheet,
+            PlayerAction(
+                backend=ActionBackend.COMBAT,
+                display_name="Group attack",
+                ref=ActionRef(
+                    backend=ActionBackend.COMBAT, technique_id=technique.pk, action_slot="focused"
+                ),
+            ),
+            {
+                "effort_level": EffortLevel.MEDIUM,
+                "focused_opponent_target_ids": [opp_a.pk, opp_b.pk, opp_a.pk],
+            },
+        )
+
+        stored = CombatRoundActionTarget.objects.filter(action__participant=self.participant)
+        self.assertEqual(list(stored.values_list("opponent_id", flat=True)), [opp_a.pk, opp_b.pk])
 
 
 @tag("postgres")
