@@ -2,14 +2,18 @@
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
+from world.areas.positioning.constants import PositionKind
+from world.areas.positioning.factories import PositionFactory
+from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, CombatAllegiance
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
+    PendingOpponentAttackFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -18,6 +22,7 @@ from world.combat.services import (
     CombatTechniqueResolver,
     _resolve_npc_action,
     combatants_hostile_to,
+    resolve_round,
     select_npc_actions,
 )
 from world.combat.test_helpers import FightSetup, make_fight
@@ -36,6 +41,7 @@ from world.magic.factories import (
 )
 from world.magic.types.power_ledger import PowerLedger
 from world.scenes.constants import RoundStatus
+from world.vitals.models import CharacterVitals
 
 
 class RoutingTests(FightSetup, TestCase):
@@ -135,6 +141,98 @@ class RoutingTests(FightSetup, TestCase):
         ConditionInstanceFactory(target=self.a.objectdb, condition=self.charm)
         actions = self._actions_for(self.a)
         self.assertTrue(all(a.opponent_targets.exists() for a in actions))
+
+
+class SideChangedAfterTheBlowWasAimedTests(FightSetup, TestCase):
+    """An enemy won over after it aimed a blow at a player does not land that blow (ADR-4091).
+
+    ADR-4091, in-fight routing: a charmed or a turned opponent never targets a player
+    character, and a calmed one skips its round.
+    """
+
+    fight_options = {"pc_health": 1000, "pc_max_health": 1000}
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        check = CheckTypeFactory(name="Side changed break")
+        cls.holds = {
+            kind: ConditionTemplateFactory(
+                name=f"Side changed {kind}",
+                sets_allegiance=kind,
+                allegiance_break_check_type=check,
+            )
+            for kind in (Allegiance.ALLY_OF_CASTER, Allegiance.TURNED, Allegiance.NEUTRAL)
+        }
+
+    def setUp(self):
+        super().setUp()
+        broadcast = patch("world.scenes.interaction_services._broadcast_to_location")
+        broadcast.start()
+        self.addCleanup(broadcast.stop)
+
+    def _health(self, fight) -> int:
+        return CharacterVitals.objects.get(character_sheet=fight.sheet).health
+
+    @tag("regression")
+    def test_wind_up_begun_before_the_hold_never_lands_on_the_player(self):
+        """Regression for #ISSUE_TBD. An enemy began a wind-up at one player in round 1 and
+        was charmed, turned or calmed before it came due in round 2. The blow still landed
+        on that player."""
+        for kind, hold in self.holds.items():
+            with self.subTest(kind=kind):
+                fight = self.new_fight(round_number=2)
+                PendingOpponentAttackFactory(
+                    encounter=fight.encounter,
+                    opponent=fight.opponent,
+                    threat_entry=ThreatPoolEntryFactory(windup_rounds=1),
+                    target=fight.participant,
+                    declared_round=1,
+                    resolves_round=2,
+                )
+                ConditionInstanceFactory(target=fight.opponent.objectdb, condition=hold)
+
+                resolve_round(fight.encounter)
+
+                self.assertEqual(self._health(fight), 1000)
+
+    @tag("regression")
+    def test_blow_aimed_before_the_hold_never_lands_on_the_player(self):
+        """Regression for #ISSUE_TBD. An enemy aimed its blow at a player when the round
+        began and was charmed, turned or calmed before its own turn in that round. It
+        struck the player all the same."""
+        for kind, hold in self.holds.items():
+            with self.subTest(kind=kind):
+                fight = self.new_fight()
+                ThreatPoolEntryFactory(pool=fight.opponent.threat_pool)
+                rows = select_npc_actions(fight.encounter)
+                self.assertEqual([list(row.targets.all()) for row in rows], [[fight.participant]])
+                ConditionInstanceFactory(target=fight.opponent.objectdb, condition=hold)
+
+                resolve_round(fight.encounter)
+
+                self.assertEqual(self._health(fight), 1000)
+
+    def test_summon_still_closes_in_and_strikes_its_enemy(self):
+        """A stored ally reads as ALLY_OF_CASTER too: its plan and its blow stand."""
+        fight = self.new_fight(opponents=0)
+        room = fight.encounter.room
+        gate = PositionFactory(room=room, name="Gate", kind=PositionKind.PRIMARY)
+        courtyard = PositionFactory(room=room, name="Courtyard")
+        keep = PositionFactory(room=room, name="Keep")
+        connect_positions(gate, courtyard)
+        connect_positions(courtyard, keep)
+        enemy = CombatOpponentFactory(encounter=fight.encounter, soak_value=0)
+        summon = CombatOpponentFactory(encounter=fight.encounter, allegiance=CombatAllegiance.ALLY)
+        ThreatPoolEntryFactory(pool=summon.threat_pool)
+        place_in_position(summon.objectdb, gate)
+        place_in_position(enemy.objectdb, keep)
+
+        resolve_round(fight.encounter)
+
+        enemy.refresh_from_db()
+        self.assertEqual(position_of(summon.objectdb), courtyard)
+        self.assertLess(enemy.health, 50)
 
 
 class ConditionsAppliedOnOpponentTargetTests(FightSetup, TestCase):

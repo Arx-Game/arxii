@@ -1436,6 +1436,8 @@ _resolve_pc_action (any PC's landed hit on the winding-up opponent, PC resolutio
 _mature_pending_opponent_attacks (top of resolve_round, resolves_round == round_number)
   downgrades >= 3 (WINDUP_FIZZLE_DOWNGRADES)?
     yes → _broadcast_windup_fizzled; pending.delete()         # the perfect chain — cancel, earned
+  aimed at a player or a place, and the opponent is charmed, turned or calmed now (ADR-4091)?
+    yes → _broadcast_windup_fizzled(reason="loses its target"); pending.delete()
     no  → damage_scale = max(0.25, 1 - 0.25*downgrades)
           CombatOpponentAction.objects.create(round_number=N, threat_entry=..., damage_scale=...)
           (targets re-derived from the pending row's target / re-selected pool)
@@ -1915,7 +1917,12 @@ same side within one hop of either end of the wall, memoized per wall per round.
 
 ```
 _resolve_npc_slot
-  run_move_plan(opponent, move, attack_rows, on_hop=arrival trigger) → SlotMoveResult
+  _rows_its_side_allows(opponent, attack_rows)   # the side read now, one query, and only for
+    an opponent holding a row with no opponent target (one that could land on a player)
+    ENEMY → every row; NEUTRAL (calmed) → the slot ends here: no move, no attack, no line
+    ALLY_OF_CASTER / TURNED → only the rows aimed at other opponents; a dropped row is not
+      aimed again this round and says nothing (ADR-4091: never a player character)
+  run_move_plan(opponent, move, the rows kept, on_hop=arrival trigger) → SlotMoveResult
     ADVANCE → advance_opponent (unchanged; with no attack row it heads for any position one of
               its entries' deliveries would strike from)
     SHELTER → walk for the planned cover (or the nearest covered position)
@@ -1930,6 +1937,7 @@ _resolve_npc_slot
     apply_unanswered_hit_morale(attacker, outcome)
   nothing at all happened (no move, bash, wait, flight or attack) → narrate_strain:
     "{name} strains against {barrier}." naming the closed edge nearest it
+    (not said when a row was dropped for the opponent's side: no wall is holding it)
 ```
 
 A PC slot also calls `apply_unanswered_hit_morale` after the PC's action: each damage result
