@@ -8,7 +8,7 @@ everything past the Circle as characters arrive.
 
 | Model | What it holds | Indexed lookups |
 |---|---|---|
-| `ApartmentSite` | the Circle, and either a `Beginnings` or a `MissionTemplate` (check constraint) | one per Beginning, one per mission |
+| `ApartmentSite` | the Circle, any number of `Beginnings`, and a `MissionTemplate` if finishing one grants a room | sites by Beginning, one per mission |
 | `ApartmentTemplate` | name, description and room size for `building`, `hallway` or `bedroom` | unique site + piece |
 | `ApartmentHall` | building number, building `Area`, floor, `Wing`, the hall room, bedroom count | unique site + building + floor + wing |
 | `ApartmentRoom` | hall, slot 1-20, resident sheet, bedroom, hall-side door (`ExitProfile`), `has_own_text`, `allows_forcing` | unique hall + slot, unique site + resident |
@@ -35,7 +35,9 @@ the next, and returns the room already held when called again. The resident gets
 tenancy, and the room becomes their primary home only when they have no current residence
 and no primary home. Two callers:
 
-- `finalize_character` through `grant_for_beginnings`. A Beginning with no site grants
+- `finalize_character` through `grant_for_beginnings`. The Beginnings listed on a site share
+  its building and take the next free bedroom in turn. A Beginning on several sites uses the
+  first, and so does the waiting sheet. A Beginning with no site grants
   nothing. The character still arrives in the starting room and nobody is made a tenant of
   it. The waiting sheet shows the template names (`sheet_preview._residence`).
 - `missions.services.resolution._finish_terminal` through `grant_for_mission`, once a run

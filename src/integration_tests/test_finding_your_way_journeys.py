@@ -146,7 +146,8 @@ class TheMapAPlayerSees(_TownWithATavern):
         self.join(self.gate, "circle", "out", circle)
         house = self.area("Tall House", AreaLevel.BUILDING, self.west)
         hall = create_room(area=house, name="Second Floor")
-        site = ApartmentSite.objects.create(circle_id=circle.pk, beginnings=BeginningsFactory())
+        site = ApartmentSite.objects.create(circle_id=circle.pk)
+        site.beginnings.add(BeginningsFactory())
         ApartmentHall.objects.create(
             site=site, building_number=1, area=house, floor=2, wing=1, room_profile=hall
         )
@@ -320,7 +321,8 @@ class FollowingDirections(_TownWithATavern):
         """The halls are on no map and in no search, but ``where`` names who is in them."""
         house = self.area("Tall House", AreaLevel.BUILDING, self.west)
         hall = create_room(area=house, name="Second Floor")
-        site = ApartmentSite.objects.create(circle_id=self.lane.pk, beginnings=BeginningsFactory())
+        site = ApartmentSite.objects.create(circle_id=self.lane.pk)
+        site.beginnings.add(BeginningsFactory())
         ApartmentHall.objects.create(
             site=site, building_number=1, area=house, floor=2, wing=1, room_profile=hall
         )
