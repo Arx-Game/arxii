@@ -81,8 +81,9 @@ class WeaponPierce:
     ``bypasses_wards`` skips the target's barrier pool.
 
     ``execute_missing_health_multiplier`` scales the weapon part up as the target's health
-    runs low (#2643). It is the multiplier of an untyped weapon profile, whose damage joins
-    the weapon's part and is applied with it.
+    runs low (#2643). An untyped weapon profile's damage joins the weapon's part and is
+    applied with it; a typed one's multiplier reaches the weapon part as well as the typed
+    part it adds.
     """
 
     ignores_toughness: bool = False
@@ -134,8 +135,8 @@ class StrikeEnchantment:
         the weapon's part. The Strike has one weapon part, so any profile that ignores
         toughness or bypasses wards does, and the largest resistance shift counts.
 
-        An untyped weapon profile's damage joins the weapon's part, so its execute multiplier
-        scales that part. The largest counts.
+        The execute multiplier of either kind scales the weapon's part, and the largest
+        counts. A typed profile's own part keeps its own multiplier (``_apply_typed_parts``).
         """
         weapon_profiles = [
             profile
@@ -151,11 +152,7 @@ class StrikeEnchantment:
             ),
             bypasses_wards=any(profile.bypasses_wards for profile in weapon_profiles),
             execute_missing_health_multiplier=max(
-                (
-                    profile.execute_missing_health_multiplier
-                    for profile in weapon_profiles
-                    if profile.damage_type is None
-                ),
+                (profile.execute_missing_health_multiplier for profile in weapon_profiles),
                 default=Decimal(0),
             ),
         )

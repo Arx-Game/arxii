@@ -16,6 +16,7 @@ from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.classes.factories import CharacterClassLevelFactory
@@ -185,6 +186,7 @@ class EnchantedStrikeExecuteTests(FightSetup, TestCase):
         config = get_vitals_consequence_config()
         config.physical_damage_type = DamageTypeFactory(name="Physical")
         config.save(update_fields=["physical_damage_type"])
+        cls.fire = DamageTypeFactory(name="Fire")
         strength = StatTraitFactory(name="strength")
         CheckTypeTraitFactory(
             check_type=CheckTypeFactory(name=MELEE_STRIKE_CHECK_TYPE_NAME), trait=strength
@@ -268,3 +270,19 @@ class EnchantedStrikeExecuteTests(FightSetup, TestCase):
 
         self.assertGreater(plain, 0)
         self.assertEqual(executing, 2 * plain, f"the Strike without the multiplier took {plain}")
+
+    @tag("regression")
+    def test_typed_weapon_profile_execute_scales_the_strike_weapon_part(self) -> None:
+        """Regression for #ISSUE_TBD. A typed weapon profile's execute multiplier scales the
+        weapon's part of the Strike as well as the fire part the profile adds, as a cast's
+        weapon part takes its profile's: at a multiplier of 4 against an opponent a quarter of
+        its health down every part of the hit is at least doubled (the fire part lands second,
+        on an opponent the weapon's part has wounded further), so the whole hit is."""
+        typed = {"damage_type": self.fire, "damage_size": ModifierSize.LARGE}
+        plain = self.strike(**typed)
+        executing = self.strike(execute_missing_health_multiplier=DOUBLING_MULTIPLIER, **typed)
+
+        self.assertGreater(plain, 0)
+        self.assertGreaterEqual(
+            executing, 2 * plain, f"the Strike without the multiplier took {plain}"
+        )
