@@ -104,7 +104,7 @@ class OutfitModelTests(TestCase):
 
         self.assertEqual(Outfit.objects.filter(name="Court Attire").count(), 2)
 
-    def test_deleting_wardrobe_cascades_outfit(self) -> None:
+    def test_an_outfit_outlives_its_wardrobe(self) -> None:
         outfit = OutfitFactory(
             character_sheet=self.sheet,
             wardrobe=self.wardrobe,
@@ -114,7 +114,7 @@ class OutfitModelTests(TestCase):
 
         self.wardrobe.delete()
 
-        self.assertFalse(Outfit.objects.filter(pk=outfit_pk).exists())
+        self.assertIsNone(Outfit.objects.get(pk=outfit_pk).wardrobe)
 
     def test_clean_rejects_non_wardrobe_template(self) -> None:
         """An ItemInstance whose template is_wardrobe=False can't be a wardrobe."""

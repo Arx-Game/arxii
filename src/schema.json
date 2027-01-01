@@ -20802,9 +20802,9 @@ paths:
     post:
       operationId: items_fashion_presentations_create
       description: |-
-        Record the requesting account's acting character presenting an outfit at an event.
+        Record the requesting account's acting character presenting what they wear.
 
-        Body: ``event`` (required) + optional ``outfit`` PKs. Returns the created
+        Body: ``event`` (required). Returns the created
         presentation (201), or 400 when the event has no host society / other rule failure.
       tags:
       - items
@@ -65009,8 +65009,8 @@ components:
       description: |-
         Serializer for FashionPresentation create + read (#514).
 
-        Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-        body. The orchestration runs through ``PresentOutfitAction`` in
+        Write: validates ``event`` (required) from the request body; the outfit is the one
+        worn. The orchestration runs through ``PresentOutfitAction`` in
         ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
         Action seam, #1508); this serializer only validates input and serializes the result.
         The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -65037,6 +65037,7 @@ components:
           readOnly: true
         outfit:
           type: integer
+          readOnly: true
           nullable: true
           description: The outfit presented (record-keeping; the check reads equipped
             items).
@@ -65061,6 +65062,7 @@ components:
       - created_at
       - event
       - id
+      - outfit
       - perceiving_society
       - presenter
       - presenter_name
@@ -65069,8 +65071,8 @@ components:
       description: |-
         Serializer for FashionPresentation create + read (#514).
 
-        Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-        body. The orchestration runs through ``PresentOutfitAction`` in
+        Write: validates ``event`` (required) from the request body; the outfit is the one
+        worn. The orchestration runs through ``PresentOutfitAction`` in
         ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
         Action seam, #1508); this serializer only validates input and serializes the result.
         The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -65082,11 +65084,6 @@ components:
       properties:
         event:
           type: integer
-        outfit:
-          type: integer
-          nullable: true
-          description: The outfit presented (record-keeping; the check reads equipped
-            items).
       required:
       - event
     FatiguePoolStatus:
@@ -79712,7 +79709,53 @@ components:
         wardrobe:
           type: integer
           readOnly: true
-          description: The wardrobe ItemInstance this outfit is stored in.
+          nullable: true
+          description: The wardrobe this outfit is stored in. Empty when that wardrobe
+            is gone.
+        acclaim:
+          type: integer
+          readOnly: true
+          description: Renown the outfit has gathered from being shown off. It is
+            never taken away.
+        accent_bonus:
+          type: integer
+          description: What its acclaim adds to each accent on it while it is worn
+            (#6160).
+          readOnly: true
+        is_worn:
+          type: boolean
+          description: Whether its owner has it on now, with enough of it in sight
+            for its acclaim to count.
+          readOnly: true
+        shown_pieces:
+          type: array
+          items:
+            type: integer
+          description: The pieces it was last shown with that still exist. Half of
+            them must stay (#6160).
+          readOnly: true
+        shown_count:
+          type: integer
+          description: How many pieces it was last shown with; 0 when it was never
+            shown.
+          readOnly: true
+        last_showcased:
+          type: string
+          nullable: true
+          description: The in-game date of its last showing, or None when it was never
+            shown.
+          readOnly: true
+        symbols:
+          type: array
+          items:
+            type: string
+          description: The symbols worked into its pieces, each once.
+          readOnly: true
+        threads:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutfitThread'
+          readOnly: true
         slots:
           type: array
           items:
@@ -79727,12 +79770,20 @@ components:
           format: date-time
           readOnly: true
       required:
+      - accent_bonus
+      - acclaim
       - character_sheet
       - created_at
       - description
       - id
+      - is_worn
+      - last_showcased
       - name
+      - shown_count
+      - shown_pieces
       - slots
+      - symbols
+      - threads
       - updated_at
       - wardrobe
     OutfitRenameRequest:
@@ -79806,6 +79857,23 @@ components:
       - equipment_layer
       - item_instance
       - outfit
+    OutfitThread:
+      type: object
+      description: A thread its owner wove into a symbol on the outfit (#6160).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        level:
+          type: integer
+          readOnly: true
+      required:
+      - id
+      - level
+      - name
     OutfitWriteRequest:
       type: object
       description: |-
@@ -79827,7 +79895,8 @@ components:
           description: The character this sheet belongs to
         wardrobe:
           type: integer
-          description: The wardrobe ItemInstance this outfit is stored in.
+          description: The wardrobe this outfit is stored in. Empty when that wardrobe
+            is gone.
       required:
       - character_sheet
       - name

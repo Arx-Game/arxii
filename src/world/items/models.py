@@ -1729,6 +1729,26 @@ def materials_and_gems_prefetch(prefix: str = "") -> tuple[models.Prefetch, mode
     )
 
 
+def accents_prefetch(prefix: str = "") -> models.Prefetch:
+    """The accents on items, into ``cached_item_accents``. ``prefix`` leads to the item."""
+    from world.items.crafting.models import ItemAccent  # noqa: PLC0415
+
+    return models.Prefetch(
+        f"{prefix}accents",
+        queryset=ItemAccent.objects.select_related("target", "level"),
+        to_attr="cached_item_accents",
+    )
+
+
+def facets_prefetch(prefix: str = "") -> models.Prefetch:
+    """The facets on items, into ``cached_item_facets``. ``prefix`` leads to the item."""
+    return models.Prefetch(
+        f"{prefix}item_facets",
+        queryset=ItemFacet.attached().select_related("facet", "attachment_quality_tier"),
+        to_attr="cached_item_facets",
+    )
+
+
 def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
     """Loads ``ItemTemplate.cached_disguise_kit_effects`` with a list of rows.
 
@@ -1754,8 +1774,19 @@ def outfit_slots_prefetch() -> models.Prefetch:
             # What each piece carries (#5125).
             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
             *materials_and_gems_prefetch("item_instance__"),
+            accents_prefetch("item_instance__"),
+            facets_prefetch("item_instance__"),
         ),
         to_attr="cached_outfit_slots",
+    )
+
+
+def shown_pieces_prefetch() -> models.Prefetch:
+    """Loads ``Outfit.cached_shown_pieces`` for a list of outfits (#6160)."""
+    return models.Prefetch(
+        "shown_pieces",
+        queryset=OutfitShownPiece.objects.select_related("item_instance"),
+        to_attr="cached_shown_pieces",
     )
 
 
@@ -2512,8 +2543,9 @@ class Outfit(SharedMemoryModel):
 
     Owned by a CharacterSheet (the source-of-truth above personas). Stored
     in a wardrobe (an ItemInstance whose template is_wardrobe=True).
-    Applying an outfit equips its pieces atomically. Deleting an outfit
-    removes the definition only — items are not affected.
+    Deleting an outfit removes the definition only — items are not affected.
+    Acclaim, and what makes it the same outfit while its pieces change, are in
+    ``services/outfit_acclaim.py`` (#6160).
 
     The model permits any wardrobe item regardless of who owns it; the
     service and REST layers enforce that the wardrobe is reachable by the
@@ -2525,11 +2557,17 @@ class Outfit(SharedMemoryModel):
     description = models.TextField(blank=True)
     acclaim = models.PositiveIntegerField(
         default=0,
-        help_text=(
-            "Ensemble fashion renown from settled ENSEMBLE showings (#2907). "
-            "Composition-snapshot semantics (fame binds to the exact pieces) "
-            "are a flagged open item — v1 loads acclaim on the outfit row."
-        ),
+        help_text="Renown the outfit has gathered from being shown off. It is never taken away.",
+    )
+    is_worn = models.BooleanField(
+        default=False,
+        help_text="The outfit its owner last changed into. Its acclaim counts while enough of "
+        "it is on and in sight.",
+    )
+    last_shown_ic_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="The in-game time it was last shown off. Empty when it never was.",
     )
     character_sheet = models.ForeignKey(
         _CHARACTER_SHEET_FK,
@@ -2538,9 +2576,11 @@ class Outfit(SharedMemoryModel):
     )
     wardrobe = models.ForeignKey(
         ItemInstance,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="stored_outfits",
-        help_text="The wardrobe ItemInstance this outfit is stored in.",
+        help_text="The wardrobe this outfit is stored in. Empty when that wardrobe is gone.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2551,6 +2591,11 @@ class Outfit(SharedMemoryModel):
                 fields=["character_sheet", "name"],
                 name="items_outfit_unique_name_per_character",
             ),
+            models.UniqueConstraint(
+                fields=["character_sheet"],
+                condition=models.Q(is_worn=True),
+                name="items_outfit_one_worn_per_character",
+            ),
         ]
         ordering = ["name"]
 
@@ -2559,7 +2604,7 @@ class Outfit(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        if not self.wardrobe.template.is_wardrobe:
+        if self.wardrobe is not None and not self.wardrobe.template.is_wardrobe:
             raise ValidationError(
                 {"wardrobe": "Outfits can only be stored in items flagged as wardrobes."}
             )
@@ -2578,6 +2623,11 @@ class Outfit(SharedMemoryModel):
                 "item_instance__quality_tier",
             ).all()
         )
+
+    @PrunedCachedProperty
+    def cached_shown_pieces(self) -> list[OutfitShownPiece]:
+        """The pieces it had when it was last shown off, each with its item (#6160)."""
+        return list(self.shown_pieces.select_related("item_instance"))
 
 
 class OutfitSlot(SharedMemoryModel):
@@ -2610,6 +2660,36 @@ class OutfitSlot(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.outfit.name}: {self.item_instance.display_name}"
+
+
+class OutfitShownPiece(PopsParentRowsMixin, SharedMemoryModel):
+    """One piece an outfit had when it was last shown off (#6160).
+
+    An outfit is the same outfit while at least half of these are kept. The row outlives a
+    destroyed item, so that a lost piece still counts as lost.
+    """
+
+    outfit = models.ForeignKey(Outfit, on_delete=models.CASCADE, related_name="shown_pieces")
+    item_instance = models.ForeignKey(
+        ItemInstance,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="shown_in_outfits",
+    )
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("outfit", "cached_shown_pieces")]
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["outfit", "item_instance"],
+                name="items_outfitshownpiece_unique_per_outfit",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        item = self.item_instance
+        return f"{self.outfit.name}: {item.display_name if item is not None else 'a lost piece'}"
 
 
 class FashionPresentation(SharedMemoryModel):
@@ -2809,9 +2889,10 @@ class CachetWallet(SharedMemoryModel):
     """A character's fashion-attention currency (#2907).
 
     Cachet is REQUIRED to gain prestige from showcasing: it auto-spends when
-    the character makes an entrance while their showcase toggle is active
+    the character makes an entrance in an outfit
     (stake by venue), and the weekly settlement pays it back on the
-    roll/engagement ladder. Working name — Apostate may rename.
+    roll/engagement ladder and restores 1 a week up to the starting balance.
+    Working name — Apostate may rename.
     """
 
     character_sheet = models.OneToOneField(
@@ -2827,11 +2908,10 @@ class CachetWallet(SharedMemoryModel):
 
 
 class ShowcaseState(SharedMemoryModel):
-    """The persistent showcase toggle (#2907): what this character is presenting.
+    """The one piece a character shows off at entrances instead of their outfit (#2907).
 
-    ENSEMBLE highlights a saved Outfit (acclaim to the outfit, pushes its
-    Style); PIECE highlights one item (heavy acclaim, pushes its Style AND
-    Silhouette). Entrances read this; mere movement never spends.
+    No row, or a piece that is gone, means the outfit being worn (#6160). A piece takes
+    heavy acclaim and pushes its Style AND Silhouette.
     """
 
     character_sheet = models.OneToOneField(
@@ -2839,15 +2919,6 @@ class ShowcaseState(SharedMemoryModel):
         on_delete=models.CASCADE,
         primary_key=True,
         related_name="showcase_state",
-    )
-    is_active = models.BooleanField(default=False)
-    mode = models.CharField(max_length=20, choices=ShowcaseMode.choices)
-    outfit = models.ForeignKey(
-        OUTFIT_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="showcases",
     )
     item = models.ForeignKey(
         _ITEM_INSTANCE_FK,
@@ -2858,7 +2929,7 @@ class ShowcaseState(SharedMemoryModel):
     )
 
     def __str__(self) -> str:
-        return f"ShowcaseState({self.character_sheet_id}, {self.mode}, active={self.is_active})"
+        return f"ShowcaseState({self.character_sheet_id}, item={self.item_id})"
 
 
 class FashionShowing(SharedMemoryModel):

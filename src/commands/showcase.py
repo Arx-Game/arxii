@@ -1,8 +1,8 @@
-"""Showcase command (#2907) - the persistent fashion-modeling toggle, and show/conceal (#2985).
+"""Showcase command (#2907) - what an entrance shows off, and show/conceal (#2985).
 
 Thin telnet shells over ``ShowcaseAction``, ``RevealAction`` and ``CoverUpAction`` (the same
-seam the web uses). While showcasing, every entrance the character makes auto-stakes cachet on
-the statement; payouts settle at the weekly cron. No business logic here.
+seam the web uses). Every entrance stakes cachet on what it shows; payouts settle at the
+weekly cron. No business logic here.
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ LOCK_ALL = "cmd:all()"
 
 
 class CmdShowcase(ArxCommand):
-    """Choose what you are showcasing to the fashionable world.
+    """See what you are showcasing to the fashionable world, or choose one piece.
 
-    While you showcase something, making an entrance stakes cachet on it. The week's showings
-    are settled once a week. A good roll gives the stake back, and real attention from other
-    players pays more. With nothing after it, ``showcase`` says what you are showcasing now.
+    Making an entrance showcases the outfit you are wearing and stakes cachet on it. Name an
+    item to showcase that instead. The week's showings are settled once a week. A good roll
+    gives the stake back, and real attention from other players pays more.
     """
 
     key = "showcase"
@@ -28,7 +28,6 @@ class CmdShowcase(ArxCommand):
     action = ShowcaseAction()
     forms = (
         Form("", ShowcaseAction),
-        Form("<outfit>", ShowcaseAction, sub_verb="outfit"),
         Form("<item>", ShowcaseAction),
     )
 

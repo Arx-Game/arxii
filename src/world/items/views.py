@@ -57,6 +57,7 @@ from world.items.models import (
     Style,
     TemplateInteraction,
     TemplateSlot,
+    facets_prefetch,
     outfit_slots_prefetch,
 )
 from world.items.serializers import (
@@ -577,14 +578,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                 )
                 .prefetch_related(
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                    Prefetch(
-                        "item_facets",
-                        queryset=ItemFacet.attached().select_related(
-                            "facet",
-                            "attachment_quality_tier",
-                        ),
-                        to_attr="cached_item_facets",
-                    ),
+                    facets_prefetch(),
                 )
                 .get(pk=item_pk)
             )
@@ -1488,14 +1482,7 @@ class VisibleItemDetailViewSet(ActingPersonaMixin, viewsets.ViewSet):
                 )
                 .prefetch_related(
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                    Prefetch(
-                        "item_facets",
-                        queryset=ItemFacet.attached().select_related(
-                            "facet",
-                            "attachment_quality_tier",
-                        ),
-                        to_attr="cached_item_facets",
-                    ),
+                    facets_prefetch(),
                 )
                 .get(pk=item_pk)
             )
@@ -1590,9 +1577,9 @@ class FashionPresentationViewSet(
     filterset_class = FashionPresentationFilter
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Record the requesting account's acting character presenting an outfit at an event.
+        """Record the requesting account's acting character presenting what they wear.
 
-        Body: ``event`` (required) + optional ``outfit`` PKs. Returns the created
+        Body: ``event`` (required). Returns the created
         presentation (201), or 400 when the event has no host society / other rule failure.
         """
         # Converged onto the registered PresentOutfitAction so telnet and web share one
@@ -1605,13 +1592,11 @@ class FashionPresentationViewSet(
         in_serializer = self.get_serializer(data=request.data)
         in_serializer.is_valid(raise_exception=True)
         event = in_serializer.validated_data["event"]
-        outfit = in_serializer.validated_data.get("outfit")
 
         presenter = acting_sheet(self)
         result = PresentOutfitAction().run(
             actor=presenter.character,
             event_id=event.pk,
-            outfit_id=outfit.pk if outfit is not None else None,
         )
         if not result.success:
             raise serializers.ValidationError({"detail": result.message})

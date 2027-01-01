@@ -493,6 +493,21 @@ class ServantFetchOutfitTests(TestCase):
             ).exists()
         )
 
+    @tag("regression")
+    def test_outfit_fetch_leaves_a_piece_given_away_with_its_new_owner(self):
+        """Regression for #6160. A servant took a piece back from its new owner."""
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.npc_services.servant_fetch import _complete_outfit_fetch
+
+        self.piece.holder_character_sheet = CharacterSheetFactory()
+        self.piece.save()
+        token = uuid.uuid4()
+        self.char.ndb.active_fetch_token = token
+        _complete_outfit_fetch(self.char, self.outfit, token, "A servant")
+        self.assertEqual(self.piece.game_object.location, self.other_room)
+        self.assertFalse(self.outfit.is_worn)
+        self.assertIsNone(self.char.ndb.active_fetch_token)
+
     def test_outfit_fetch_stale_callback_no_ops(self):
         """Stale token → no equip, pieces stay in other room."""
         from world.items.models import EquippedItem

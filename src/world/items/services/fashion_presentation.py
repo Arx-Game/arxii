@@ -30,10 +30,13 @@ from world.items.constants import (
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
     FASHION_PRESENTATION_ENDORSEMENT_WEIGHT,
     FASHION_PRESENTATION_TENTHS_PER_FACET,
+    SETTLEMENT_ENGAGEMENT_BONUS,
+    SETTLEMENT_OVERWHELMING_THRESHOLD,
     get_fashion_modifier_target,
 )
 from world.items.exceptions import FashionPresentationError
 from world.items.models import FashionPresentation
+from world.items.services.outfit_acclaim import grant_outfit_acclaim, record_outfit_shown
 from world.items.services.trendsetter import bump_vogue_momentum
 from world.items.services.worn_conditions import quality_level
 from world.magic.models.endorsement import PresentationEndorsement
@@ -48,7 +51,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
     from world.events.models import Event
-    from world.items.models import Outfit
     from world.scenes.models import Persona
     from world.societies.models import Society
 
@@ -69,16 +71,27 @@ def _worn_accent_bonus(presenter: CharacterSheet, scene_level: int) -> int:
     Each accent rung is a tenth of a rank at the level of its piece's quality, never the
     presenter's. A piece whose quality has no level counts at ``scene_level``.
 
+    The worn outfit's acclaim adds its bonus once for each accent on it, to the piece with the
+    strongest one (#6160).
+
     Reads the cached equipment handler (whose prefetch covers
     ``cached_item_accents``), so this is query-free in the presentation path.
     """
     total = 0
-    for equipped in presenter.character.equipped_items:
+    # Accent target pk: its strongest rung on the outfit, what acclaim adds, and that piece's level.
+    lifted: dict[int, tuple[int, int, int]] = {}
+    worn = presenter.character.equipped_items
+    for equipped in worn:
         item = equipped.item_instance
-        rungs = sum(accent.level.level for accent in item.cached_item_accents)
-        if rungs:
-            total += own_level_points(rungs, quality_level(item) or scene_level)
-    return total
+        level = quality_level(item) or scene_level
+        accents = item.cached_item_accents
+        total += own_level_points(sum(accent.level.level for accent in accents), level)
+        if bonus := worn.outfit_accent_bonus_on(item):
+            for accent in accents:
+                rung = accent.level.level
+                if rung > lifted.get(accent.target_id, (0, 0, 0))[0]:
+                    lifted[accent.target_id] = (rung, bonus, level)
+    return total + sum(own_level_points(bonus, level) for _rung, bonus, level in lifted.values())
 
 
 def _difficulty_from_taste(society: Society, level: int) -> int:
@@ -97,9 +110,8 @@ def _difficulty_from_taste(society: Society, level: int) -> int:
 def present_outfit(
     presenter: CharacterSheet,
     event: Event,
-    outfit: Outfit | None = None,
 ) -> FashionPresentation:
-    """Record ``presenter`` modelling an outfit at ``event``, judged by its host.
+    """Record ``presenter`` modelling what they wear at ``event``, judged by its host.
 
     The host society's taste shapes the difficulty; the presenter's worn items
     feed a perception-relative fashion bonus into the graded presentation check.
@@ -108,8 +120,8 @@ def present_outfit(
     Args:
         presenter: The CharacterSheet presenting.
         event: The Event being presented at; its ``host_society`` judges.
-        outfit: Optional record-keeping FK; the check reads equipped items, not
-            this FK.
+
+    The outfit worn, if any, is remembered as shown with its pieces of now (#6160).
 
     Returns:
         The created FashionPresentation row.
@@ -121,6 +133,7 @@ def present_outfit(
     if society is None:
         msg = "This event has no host society to judge fashion."
         raise FashionPresentationError(msg)
+    worn = presenter.character.equipped_items.outfit_in_effect()
 
     target = get_fashion_modifier_target()
     scene_level = level_for_character_scene(presenter.character)
@@ -163,12 +176,14 @@ def present_outfit(
         extra_contributions=extra_contributions or None,
     )
     base = _score_from_outcome(result)
+    if worn is not None:
+        record_outfit_shown(worn)
 
     return FashionPresentation.objects.create(
         event=event,
         presenter=presenter,
         presenter_persona=worn_persona_of_sheet(presenter),
-        outfit=outfit,
+        outfit=worn,
         perceiving_society=society,
         base_score=base,
         acclaim=base,
@@ -196,6 +211,8 @@ def judge_presentation(
     Raises:
         FashionPresentationError: Self-judging, alt-judging, or a duplicate.
     """
+    # One judge at a time, so that each step of the outfit's acclaim is counted once.
+    FashionPresentation.objects.select_for_update().get(pk=presentation.pk)
     presenter = presentation.presenter
     if judge == presenter:
         msg = "You cannot judge your own presentation."
@@ -223,8 +240,24 @@ def judge_presentation(
 
     recompute_acclaim(presentation)
     recompute_persona_prestige_from_fashion(persona)
+    _give_outfit_acclaim(presentation)
     bump_vogue_momentum(presentation)
     return endorsement
+
+
+def _give_outfit_acclaim(presentation: FashionPresentation) -> None:
+    """Acclaim for the outfit at its first judge and at its third (#6160).
+
+    The same two steps as a showcase's settlement. Only the outfit's first presentation at an
+    event counts, so presenting it again there earns nothing more.
+    """
+    outfit = presentation.outfit
+    if outfit is None:
+        return
+    first = outfit.presentations.filter(event_id=presentation.event_id).order_by("pk").first()
+    steps = (1, SETTLEMENT_OVERWHELMING_THRESHOLD)
+    if first == presentation and presentation.endorsements.count() in steps:
+        grant_outfit_acclaim(outfit, SETTLEMENT_ENGAGEMENT_BONUS)
 
 
 def recompute_acclaim(presentation: FashionPresentation) -> int:

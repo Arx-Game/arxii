@@ -1292,12 +1292,9 @@ class KeepingAWardrobe(JourneyCase):
         self.assertFalse(worn_by(self.ysmay, self.shirt))
 
         # Presenting needs an event that exists; deleting leaves the clothes alone.
-        self.assertIn(
-            "outfit present <outfit> at <event>", self.telnet(self.ysmay, "outfit present Gala")
-        )
         self.assertEqual(
             NOT_FOUND.format("Nowhere"),
-            self.telnet(self.ysmay, "outfit present Gala Dress at Nowhere").strip(),
+            self.telnet(self.ysmay, "outfit present Nowhere").strip(),
         )
         self.assertIn("Outfit deleted.", self.telnet(self.ysmay, "outfit delete Gala Dress"))
         self.assertFalse(Outfit.objects.filter(pk=outfit.pk).exists())
