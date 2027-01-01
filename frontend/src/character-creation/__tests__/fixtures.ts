@@ -173,6 +173,8 @@ export const mockNobleFamily: Family = {
   taken_in_particle: 'dau',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
+  available_characters: 1,
+  house_description: '',
 };
 
 export const mockNobleFamily2: Family = {
@@ -186,6 +188,8 @@ export const mockNobleFamily2: Family = {
   taken_in_particle: 'zas',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
+  available_characters: 1,
+  house_description: '',
 };
 
 export const mockCommonerFamily: Family = {
@@ -199,6 +203,8 @@ export const mockCommonerFamily: Family = {
   taken_in_particle: '',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
+  available_characters: 1,
+  house_description: '',
 };
 
 export const mockFamilies: Family[] = [mockNobleFamily, mockNobleFamily2, mockCommonerFamily];

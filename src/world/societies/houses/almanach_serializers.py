@@ -58,6 +58,17 @@ class LadderRowSerializer(serializers.Serializer):
     comes_with = serializers.CharField(allow_blank=True)
     chain_top_id = serializers.IntegerField()
     claimant_name = serializers.CharField(allow_blank=True)
+    family_id = serializers.IntegerField(
+        allow_null=True, help_text="The holding house's family, null for none (#6163)."
+    )
+    land_line = serializers.CharField(
+        allow_blank=True,
+        help_text="The land's short line (its area's description); '' for none (#6163).",
+    )
+    land_text = serializers.CharField(
+        allow_blank=True,
+        help_text="The land's long text (its domain's description); '' for none (#6163).",
+    )
 
     def get_name(self, obj) -> str:
         """The dataclass keeps the raw (possibly empty) name; the API

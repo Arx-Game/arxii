@@ -24,8 +24,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
-import { ChevronDown, ChevronRight, ExternalLink, Shuffle } from 'lucide-react';
-import { urls } from '@/utils/urls';
+import { ChevronDown, ChevronRight, Shuffle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CodexTerm } from '@/codex/components/CodexTerm';
 import {
@@ -881,71 +880,6 @@ export function TarotCardItem({ card, isSelected, isReversed, onSelect }: TarotC
           <CardDescription className="line-clamp-2 text-xs">{description}</CardDescription>
         </CardContent>
       )}
-    </Card>
-  );
-}
-
-// =============================================================================
-// FamilyCard Component
-// =============================================================================
-
-interface FamilyCardProps {
-  family: Family;
-  isSelected: boolean;
-  onSelect: () => void;
-}
-
-/** How a family is doing, as a bar (#4060): no label, no number; the length is the read. */
-function StandingBar({ standing }: { standing: number }) {
-  const width = Math.max(0, Math.min(100, standing));
-  return (
-    <div
-      role="meter"
-      aria-label="standing"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={width}
-      className="mt-2 h-1 w-full rounded bg-muted"
-    >
-      <div className="h-1 rounded bg-primary" style={{ width: `${width}%` }} />
-    </div>
-  );
-}
-
-export function FamilyCard({ family, isSelected, onSelect }: FamilyCardProps) {
-  return (
-    <Card
-      className={cn(
-        'cursor-pointer transition-all',
-        isSelected && 'ring-2 ring-primary',
-        !isSelected && 'hover:ring-1 hover:ring-primary/50'
-      )}
-      onClick={onSelect}
-    >
-      <CardHeader className="p-3">
-        <CardTitle className="text-sm">{family.name}</CardTitle>
-        {family.standing !== null && family.standing !== undefined && (
-          <StandingBar standing={family.standing} />
-        )}
-      </CardHeader>
-      <CardContent className="space-y-2 px-3 pb-3 pt-0">
-        {family.description && (
-          <CardDescription className="text-xs">{family.description}</CardDescription>
-        )}
-        {/* The card carries a line of introduction; the family's own page holds the
-            rest (#5106). It opens beside character creation so the draft stays put,
-            and the click is the link's, not the card's pick. */}
-        <a
-          className="inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
-          href={urls.family(family.id)}
-          target="_blank"
-          rel="noreferrer"
-          onClick={(event) => event.stopPropagation()}
-        >
-          {family.kind.styles_as_house ? 'House page' : 'Family page'}
-          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-        </a>
-      </CardContent>
     </Card>
   );
 }

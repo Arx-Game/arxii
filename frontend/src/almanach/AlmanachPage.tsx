@@ -50,15 +50,7 @@ import './almanach.css';
 import { urls } from '@/utils/urls';
 import { titleUrl } from './shared/tier';
 
-/**
- * Exported for the Definer Almanach's own Seat picker (#3983 Plan B Task 4),
- * which mirrors this exact `.switcher`/`.switcher-list` markup for its
- * "Change realm" control but drives a local draft field instead of this
- * component's own `navigate()` (that would route a definer out of character
- * creation into `/staff/almanach/...`, a route CG players can't reach) — see
- * Task 4's report for the full rationale.
- */
-export function RealmSwitcher({
+function RealmSwitcher({
   realm,
   realms,
   realmId,
@@ -154,10 +146,8 @@ function RealmLadderPage({ realmId, realms }: { realmId: number; realms: Almanac
   // own formal name plus whoever holds its crown, read off any row's own
   // " (crown)"-suffixed `sworn_to` (`almanach_reads`'s only place that
   // suffix appears) rather than a field the realm read doesn't carry.
-  // `crownSwornTo` (`./ladder/tree`), never the fuller definer-facing
-  // `crownOrRootSwornTo` fallback — a staff realm ladder with no crowned
-  // row genuinely has no crown to report, not a guessed root row's own
-  // sworn_to (#3983 final review M12).
+  // A staff realm ladder with no crowned row has no crown to report, so no
+  // root row's own sworn_to stands in for it (#3983 final review M12).
   const crownHolder = crownSwornTo(rows);
 
   if (!payload) {

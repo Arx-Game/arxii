@@ -67,6 +67,19 @@ vi.mock('../../api', () => ({
   getDraftOffers: vi.fn().mockResolvedValue({ offers: [] }),
 }));
 
+// Pick a Family (#6163) reads the realm's lands. One realm with no land: every house with a
+// character to take is then listed under the overview's cards.
+vi.mock('@/almanach/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/almanach/api')>()),
+  fetchRealms: vi.fn().mockResolvedValue({
+    count: 1,
+    next: null,
+    previous: null,
+    results: [{ id: 1, name: 'Arx', formal_name: '', unclaimed_by_tier: {} }],
+  }),
+  fetchLadder: vi.fn().mockResolvedValue({ rows: [], unclaimed_by_tier: {} }),
+}));
+
 describe('LineageStage', () => {
   const mockOnStageSelect = vi.fn();
 
@@ -235,7 +248,7 @@ describe('LineageStage', () => {
       expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     });
 
-    it('claim path shows family cards filtered by kind and the kin-slot picker', async () => {
+    it('a joined house shows its places, with the way back to Pick a Family (#6163)', async () => {
       vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily, mockNobleFamily2]);
       vi.mocked(api.getFamilySlots).mockResolvedValue({
         head_name: '',
@@ -266,10 +279,12 @@ describe('LineageStage', () => {
       await waitFor(() => {
         expect(api.getFamilies).toHaveBeenCalledWith(mockStartingArea.id, [2]);
       });
-      expect(await screen.findByText('Valardin')).toBeInTheDocument();
-      expect(screen.getByText('Velenosa')).toBeInTheDocument();
+      expect(await screen.findByTestId('family-name-preview')).toHaveTextContent('Valardin');
       expect(await screen.findByText('Place in the family')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Heir/ })).toBeInTheDocument();
+      // The other houses wait on the overview, one click back.
+      expect(screen.getByRole('button', { name: 'Pick a Family' })).toBeInTheDocument();
+      expect(screen.queryByText(/Velenosa/)).not.toBeInTheDocument();
     });
 
     it('offers the way back to a house the player defined (#5773)', async () => {
@@ -289,18 +304,18 @@ describe('LineageStage', () => {
 
     // Regression for #6142. A click on a house card hid "Define a house", and nothing
     // on the page cleared the pick for a player who had filed no house of their own.
-    it('keeps a way to define a house once a house card is picked (#6142)', async () => {
+    it('keeps a way back to the houses once a house is joined (#6142)', async () => {
       vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily]);
       vi.mocked(api.updateDraft).mockClear();
       const draft = createMockDraft({ ...mockDraftWithUpbringing, family: mockNobleFamily });
       renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
         queryClient: createTestQueryClient(),
       });
-      await userEvent.click(await screen.findByRole('button', { name: 'Define a house' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Pick a Family' }));
       expect(api.updateDraft).toHaveBeenCalledWith(expect.anything(), { family_id: null });
     });
 
-    it('offers no way back to defining after staff refused the house (#6142)', async () => {
+    it('keeps the way back to the overview after staff refused the house', async () => {
       vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily]);
       vi.mocked(api.getHouseClaim).mockResolvedValueOnce({
         house_name: 'Thornwood',
@@ -310,11 +325,11 @@ describe('LineageStage', () => {
       renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
         queryClient: createTestQueryClient(),
       });
-      expect(await screen.findByText('Valardin')).toBeInTheDocument();
+      expect(await screen.findByTestId('family-name-preview')).toHaveTextContent('Valardin');
       await waitFor(() => expect(api.getHouseClaim).toHaveBeenCalled());
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Define a house' })).not.toBeInTheDocument()
-      );
+      // The refused house's name is not offered: the button goes to the overview.
+      expect(await screen.findByRole('button', { name: 'Pick a Family' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'House Thornwood' })).not.toBeInTheDocument();
     });
 
     describe('the open seats of an established family (#5130)', () => {
@@ -443,32 +458,31 @@ describe('LineageStage', () => {
     });
 
     it('a family with no seat to take is not offered, unless the draft already holds it', async () => {
-      vi.mocked(api.getFamilies).mockResolvedValue([
-        mockNobleFamily,
-        { ...mockNobleFamily2, has_open_seat: false },
-      ]);
+      const full = { ...mockNobleFamily2, has_open_seat: false, available_characters: 0 };
+      vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily, full]);
       const draft = createMockDraft({ ...mockDraftWithUpbringing, family_path: 'claimed' });
       const view = renderWithCharacterCreationProviders(
         <LineageStage draft={draft} onStageSelect={vi.fn()} />,
         { queryClient: createTestQueryClient() }
       );
-      expect(await screen.findByText('Valardin')).toBeInTheDocument();
-      expect(screen.queryByText('Velenosa')).not.toBeInTheDocument();
+      // The realm has no land here, so the houses are listed under the overview's cards.
+      expect(await screen.findByRole('button', { name: 'Join House Valardin' })).toBeVisible();
+      expect(screen.queryByText(/Velenosa/)).not.toBeInTheDocument();
       view.unmount();
 
       const holding = createMockDraft({
         ...mockDraftWithUpbringing,
         family_path: 'claimed',
-        family: { ...mockNobleFamily2, has_open_seat: false },
+        family: full,
       });
       renderWithCharacterCreationProviders(
         <LineageStage draft={holding} onStageSelect={vi.fn()} />,
         { queryClient: createTestQueryClient() }
       );
-      expect(await screen.findByText('Velenosa')).toBeInTheDocument();
+      expect(await screen.findByTestId('family-name-preview')).toHaveTextContent('Velenosa');
     });
 
-    it("a house's card carries its line of introduction and opens the house's page (#5106)", async () => {
+    it("a house's name carries its line of introduction and opens the house's page (#5106)", async () => {
       vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily, mockNobleFamily2]);
       vi.mocked(api.getFamilySlots).mockResolvedValue({ head_name: '', slots: [], pools: [] });
       const onUpdate = vi.mocked(api.updateDraft);
@@ -478,7 +492,9 @@ describe('LineageStage', () => {
         queryClient: createTestQueryClient(),
       });
 
-      expect(await screen.findByText(mockNobleFamily.description)).toBeInTheDocument();
+      // Its name is a link to its words, as on the overview's cards (#6163).
+      await userEvent.click(await screen.findByRole('button', { name: 'House Valardin' }));
+      expect(screen.getByText(mockNobleFamily.description)).toBeInTheDocument();
       const links = screen.getAllByRole('link', { name: 'House page' });
       expect(links[0]).toHaveAttribute('href', `/families/${mockNobleFamily.id}`);
       expect(links[0]).toHaveAttribute('target', '_blank');

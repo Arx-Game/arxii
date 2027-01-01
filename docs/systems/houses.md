@@ -390,10 +390,11 @@ describes.
   path has no staff review.
 - **The seat the page offers is one the server takes (#5773).** The Definer Almanach lists the
   realm of the starting area only. An area with no realm keeps the "Change realm" list, because
-  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) puts a
-  Claim button on a vacant chain top within the route's rank, of a kind of family the route offers.
-  When the seat on the browser's draft is no longer one of those, the page opens at the seat.
-  "The Seat" in the contents goes back to it at any time. What was written stays through a
+  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) marks a
+  vacant chain top "Available" on the Pick a Family overview (#6163) when it is within the route's
+  rank and of a kind of family the route offers, and "Customize" takes it.
+  When the seat on the browser's draft is no longer one of those, the page opens at the overview.
+  "Pick a Family" in the contents goes back to it at any time. What was written stays through a
   change of seat; lands, picks and principles that the new charter does not take are not filed.
 - **`build_family_org` is the shared builder (#3648).** `materialize_house_claim`
   no longer assembles Family + org + rank ladder + facets + features + fealty
@@ -900,6 +901,11 @@ kingdom | potential
 
 - **`ladder_for_realm(realm, *, for_definer=False, held=None) -> LadderPayload`**: one `LadderRow` per
   `Title` in the realm (state, seat, demesne, vassals, sworn-to, per-tier unclaimed counts).
+  Since #6163 a row also carries `family_id` (the family of the house that holds it, null for
+  none), `land_line` (the description of the land's own `Area`) and `land_text` (the
+  description of the `Domain` on that area; a duchy and above have no domain, so no long
+  text). Both texts are "" when empty or a "PLACEHOLDER" text. Character creation's Pick a
+  Family screen reads all three.
   `chain_top_id` is the title_id of the chain top a row belongs to (itself, for a top; a title
   with no `seat_domain` is always its own top, #4237): that is what a client keys chain
   membership on, because `comes_with` carries the top's NAME and is
@@ -1100,8 +1106,9 @@ carries the plain, model-free draft shapes a serializer builds):
 
 ### Definer mode (#3983 Plan B Task 7)
 
-The CG-facing surface built on top of "Definer claims" above: a definer picks a seat off the
-realm's own feudal ladder, writes the house's charter/kin/lands/estate in the browser, and submits
+The CG-facing surface built on top of "Definer claims" above: a definer picks a land on the
+Pick a Family screen (#6163; see [character_creation.md](character_creation.md), "Pick a
+Family"), writes the house's charter/kin/lands/estate in the browser, and submits
 once. No `HouseClaim` exists before that submit; see ADR-0314 (the browser-draft rule): the
 house itself (charter, kin, lands, estate) lives in `localStorage`
 (`frontend/src/almanach/definer/definerDraft.ts`), and a definer who abandons the Lineage stage

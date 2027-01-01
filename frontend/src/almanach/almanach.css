@@ -251,13 +251,6 @@
   font-size: 0.6em;
   color: hsl(var(--muted-foreground));
 }
-/* The Definer Almanach's tier-switch control (#3983 Plan B Task 4, plate
-   F-I's "Duchies" button) shares `.lnk`'s underline/font but drops the
-   dropdown arrow the realm switcher keeps — matches the plate's own
-   `.chapter h3 button.lnk.plain::after{content:none}` rule. */
-.almanach .chapter h3 button.lnk.plain::after {
-  content: none;
-}
 .almanach .switcher {
   position: relative;
   display: inline-block;
@@ -578,17 +571,6 @@
 .almanach .record .sofar li.todo {
   color: hsl(var(--muted-foreground));
   font-style: italic;
-}
-
-/* Screen-reader-only text (#3983 Plan B Task 4) — the ladder table's "claim"
-   column header when `LadderTable` carries a `trailingCell`. */
-.almanach .sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* --- dialog interiors (Plant a rung / Batch unclaimed) --- */

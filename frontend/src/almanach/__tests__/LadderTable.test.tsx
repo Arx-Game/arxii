@@ -30,6 +30,9 @@ const rows = [
     comes_with: '',
     chain_top_id: 1,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 2,
@@ -53,6 +56,9 @@ const rows = [
     comes_with: 'Fervor',
     chain_top_id: 1,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 3,
@@ -76,6 +82,9 @@ const rows = [
     comes_with: '',
     chain_top_id: 3,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 
@@ -101,6 +110,9 @@ const contestedRow = {
   comes_with: '',
   chain_top_id: 4,
   claimant_name: 'Piropa',
+  family_id: null,
+  land_line: '',
+  land_text: '',
 } satisfies LadderRow;
 
 test('a titular or potential rung shows its state where the holder would be', () => {
