@@ -43,6 +43,8 @@ import {
   usePatchGiver,
 } from '../queries';
 import type { MissionGiver } from '../types';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 const KINDS = [
   { value: 'room_trigger', label: 'Room trigger (on enter)' },
@@ -84,9 +86,7 @@ export function TriggerGiversPage() {
 
   return (
     <div className="container mx-auto max-w-3xl space-y-6 py-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Trigger Givers</h1>
-      </div>
+      <StaffPageHeader parents={[STAFF_HOME]} title="Trigger Givers" className="" />
 
       <CreateGiverCard />
 

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PaginatedResponse } from '@/shared/types';
 import type { DraftApplication } from '@/character-creation/types';
 import {
@@ -187,6 +187,9 @@ export function useStaffInbox(
   return useQuery<InboxResponse>({
     queryKey: staffKeys.inbox(categories, page, includeIgnored),
     queryFn: () => getStaffInbox(categories, page, undefined, includeIgnored),
+    // Switching category keeps the last reply on screen (and its counts) until the
+    // new one arrives, so the filter row does not blank out.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -467,6 +470,14 @@ export function usePendingRosterApplicationCount(enabled = true) {
     refetchInterval: 60_000,
     enabled,
   });
+}
+
+/** Every character application no staff member has picked up yet: new characters
+ *  waiting for a claim, and roster characters waiting for a decision. */
+export function useWaitingApplicationCount(enabled = true): number {
+  const { data: fresh } = usePendingApplicationCount(enabled);
+  const { data: roster } = usePendingRosterApplicationCount(enabled);
+  return (fresh ?? 0) + (roster ?? 0);
 }
 
 // =============================================================================

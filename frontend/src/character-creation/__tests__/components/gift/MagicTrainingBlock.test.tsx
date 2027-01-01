@@ -33,6 +33,8 @@ const training: MagicTraining = {
   ],
   gift_bonus: 10,
   affinity_bonus: 10,
+  gift_match_points: 10,
+  affinity_match_points: 10,
   favored_gift_name: 'Shadowcraft',
   favored_affinity_name: 'Abyssal',
   total: 50,

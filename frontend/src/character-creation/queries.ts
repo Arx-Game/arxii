@@ -120,13 +120,19 @@ export const characterCreationKeys = {
   // Keyed by tradition too: the styles are the chosen Tradition's (#4921).
   cgCombatStyles: (draftId: number, traditionId: number | null) =>
     [...characterCreationKeys.all, 'cg-combat-styles', draftId, traditionId] as const,
-  cgTechniqueOptions: (draftId: number, giftId: number, speciesId?: number | null) =>
+  // Every pick of the draft the server builds the list from: a list kept from an earlier
+  // pick offers techniques the server then refuses.
+  cgTechniqueOptions: (draft: CharacterDraft, giftId: number | null) =>
     [
       ...characterCreationKeys.all,
       'cg-technique-options',
-      draftId,
+      draft.id,
       giftId,
-      speciesId ?? null,
+      draft.selected_path?.id ?? null,
+      draft.selected_tradition?.id ?? null,
+      draft.selected_species?.id ?? null,
+      draft.selected_base_species?.id ?? null,
+      draft.claimed_kin_slot ?? null,
     ] as const,
   // "Make it yours" options for the draft's chosen techniques (#4099). Keyed
   // by resonance + technique ids too, so a resonance change or a technique
@@ -647,15 +653,11 @@ export function useCGCombatStyles(draftId: number | undefined, traditionId: numb
  * Technique options (pool ∪ tradition grant ∪ species gift) for a draft pick
  * (GiftStage funnel, #2426).
  */
-export function useCGTechniqueOptions(
-  draftId: number | undefined,
-  giftId: number | undefined,
-  speciesId?: number | null
-) {
+export function useCGTechniqueOptions(draft: CharacterDraft, giftId: number | null) {
   return useQuery({
-    queryKey: characterCreationKeys.cgTechniqueOptions(draftId!, giftId!, speciesId),
-    queryFn: () => getCGTechniqueOptions(draftId!, giftId!),
-    enabled: !!draftId && !!giftId,
+    queryKey: characterCreationKeys.cgTechniqueOptions(draft, giftId),
+    queryFn: () => getCGTechniqueOptions(draft.id, giftId!),
+    enabled: giftId != null,
   });
 }
 
@@ -910,15 +912,9 @@ export function useSelectTradition() {
       // of the last one's.
       queryClient.invalidateQueries({ queryKey: heldCardsKey(draftId) });
       queryClient.invalidateQueries({ queryKey: draftOffersPrefix(draftId) });
-      // The gift (and downstream technique) catalog is scoped per-tradition — refetch
-      // immediately so GiftSelector's stale-pick reset (and the funnel UI generally)
-      // sees the new tradition's options right away instead of on the next unrelated
-      // refetch. Invalidate the technique-options key by its draftId-scoped prefix
-      // (no giftId yet known here) so every cached (draftId, giftId) entry is covered.
+      // The Gift list is scoped per Tradition: refetch now, so GiftSelector's stale-pick
+      // reset sees the new Tradition's Gifts. The technique list has the Tradition in its key.
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.cgGifts(draftId) });
-      queryClient.invalidateQueries({
-        queryKey: [...characterCreationKeys.all, 'cg-technique-options', draftId],
-      });
     },
   });
 }

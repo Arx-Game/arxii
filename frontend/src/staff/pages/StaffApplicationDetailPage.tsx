@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,8 @@ import {
   useDenyApplication,
   useRequestRevisions,
 } from '@/staff/queries';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -62,16 +64,31 @@ export function StaffApplicationDetailPage() {
     claim
   );
   const isTerminal = ['approved', 'denied', 'withdrawn'].includes(application.status);
+  const characterName = summary.first_name || 'Unnamed Character';
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Application Review</h1>
+      <StaffPageHeader
+        className=""
+        parents={[STAFF_HOME, { label: 'Character Applications', to: '/staff/applications' }]}
+        title="Application Review"
+      />
 
       {/* Draft Summary */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
-            <span>{summary.first_name || 'Unnamed Character'}</span>
+            {/* The sheet is served only while the application is open (#5206). */}
+            {isTerminal ? (
+              <span>{characterName}</span>
+            ) : (
+              <Link
+                to={`/characters/create/sheet?draft=${application.draft}`}
+                className="hover:underline"
+              >
+                {characterName}
+              </Link>
+            )}
             <Badge>{statusLabel(application.status)}</Badge>
           </CardTitle>
         </CardHeader>

@@ -341,6 +341,9 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "gift_strength_aura_all_feeling": "All your strength comes from what you feel.",
     "gift_strength_aura_mostly_feeling": "Most of your strength comes from what you feel.",
     "gift_strength_aura_mostly_others": "Most of your strength comes from what you do to others.",
+    # What a Gift or affinity the Tradition favors adds to magical training (#6195). Mirrors
+    # trainingBonusLabel in magicTraining.ts.
+    "gift_training_bonus": "+{points} training",
     # The CG-only axis layout's own copy. Only an axis that takes several answers
     # is marked (#5191); none does since #5292, so the key waits for the day one
     # does again. "choose one" is not printed and its key is retired, and so is

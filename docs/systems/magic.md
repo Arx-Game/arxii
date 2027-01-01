@@ -1185,8 +1185,11 @@ resonance): `MagicTrainingBlock` lists the pool lines (each source, with its ran
 the Gift and affinity bonuses; the total), the remaining count, and a row per Magic skill stepping
 by the payload's `step`; an overspend or an
 underspend is flagged and the step stays open until `allocated` equals `required_spend`. Tradition
-and Gift cards carry "Teaches well" tags from `favored_gift_names`, `favored_affinity_names` and
-`favored`. `SchoolingStances` shows each stance's training points. `SkillsSection` hides Magic skills
+cards name the Gifts and affinities the Tradition favors (`favored_gift_names`,
+`favored_affinity_names`) with what a match adds ("+10 training"), and a favored Gift's card carries
+the same words as a tag once the draft has training. The numbers are `gift_match_points` and
+`affinity_match_points` of `magic_training`, read from `TraditionTeachingConfig`; the words are the
+`gift_training_bonus` copy row, with `{points}` in it. `SchoolingStances` shows each stance's training points. `SkillsSection` hides Magic skills
 from the point groups and shows the allocation as a read-only Magic group; Path suggestions naming
 a Magic skill and Magic ids loaded from an older draft are dropped.
 

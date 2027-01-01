@@ -139,7 +139,6 @@ const StoryRoomsPage = lazy(() =>
 );
 import { StaffInboxPage } from './staff/pages/StaffInboxPage';
 import { StaffApplicationsPage } from './staff/pages/StaffApplicationsPage';
-import { StaffRosterApplicationsPage } from './staff/pages/StaffRosterApplicationsPage';
 import { StaffRosterApplicationDetailPage } from './staff/pages/StaffRosterApplicationDetailPage';
 import { StaffInvitesPage } from './staff/pages/StaffInvitesPage';
 import { GameClockPage } from './staff/clock/GameClockPage';
@@ -911,14 +910,6 @@ function App() {
             element={
               <StaffRoute>
                 <StaffApplicationDetailPage />
-              </StaffRoute>
-            }
-          />
-          <Route
-            path="/staff/roster-applications"
-            element={
-              <StaffRoute>
-                <StaffRosterApplicationsPage />
               </StaffRoute>
             }
           />

@@ -6,7 +6,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listControls';
 import { useSystemErrorList } from '@/staff/queries';
 import type { SubmissionStatus } from '@/staff/types';
-import { STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 
 export function StaffSystemErrorsPage() {
   // Default to OPEN — the triage queue, not the full archive.
@@ -62,7 +63,7 @@ export function StaffSystemErrorsPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <h1 className="mb-2 text-2xl font-bold">System Errors</h1>
+      <StaffPageHeader className="mb-2" parents={[STAFF_HOME]} title="System Errors" />
 
       <StatusFilterBar
         options={STATUS_OPTIONS}

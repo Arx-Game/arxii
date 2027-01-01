@@ -427,7 +427,10 @@ class APlayersPetition(StaffContactCase):
         ignored = self._act(petition_id, "ignore-sender", ignored=True).json()["sender_context"]
         self.assertTrue(ignored["is_ignored"])
         self.assertEqual(self._open("petition"), [])
-        shown = self._inbox(categories="petition", include_ignored=True)["results"]
+        self.assertEqual(self._inbox()["category_counts"]["petition"], 0)
+        revealed = self._inbox(categories="petition", include_ignored=True)
+        self.assertEqual(revealed["category_counts"]["petition"], 1)
+        shown = revealed["results"]
         self.assertEqual([row["source_pk"] for row in shown], [petition_id])
         self.assertTrue(shown[0]["sender_context"]["is_ignored"])
         # She still reads her petition, and nothing on it says so.
@@ -560,9 +563,14 @@ class StaffWorkThroughTheInbox(StaffContactCase):
 
     def test_one_kind_is_read_on_its_own(self) -> None:
         self._fill()
+        # Each category's filter shows how many of its kind wait, whichever is chosen.
+        waiting = {**dict.fromkeys(self.SENT, 1), "character_application": 0}
+        self.assertEqual(self._inbox()["category_counts"], waiting)
         for category in self.SENT:
             with self.subTest(category=category):
-                self.assertEqual([r["source_type"] for r in self._open(category)], [category])
+                chosen = self._inbox(categories=category)
+                self.assertEqual([r["source_type"] for r in chosen["results"]], [category])
+                self.assertEqual((chosen["count"], chosen["category_counts"]), (1, waiting))
         unknown = self.api(self.wren).get(INBOX, {"categories": "not_a_real_category"})
         self.assertEqual(unknown.status_code, 400)
 

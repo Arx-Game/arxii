@@ -888,6 +888,9 @@ export interface MagicTraining {
   base_sources: MagicTrainingSource[];
   gift_bonus: number;
   affinity_bonus: number;
+  /** What a Gift or affinity the Tradition favors is worth, as staff set it (#6195). */
+  gift_match_points: number;
+  affinity_match_points: number;
   favored_gift_name: string | null;
   favored_affinity_name: string | null;
   total: number;
