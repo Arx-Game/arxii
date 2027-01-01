@@ -1,5 +1,6 @@
 """URL configuration for items API endpoints."""
 
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from world.items.makeover_views import MakeoverConsentRequestViewSet
@@ -8,6 +9,7 @@ from world.items.market.views import (
     MarketSquareViewSet,
     ServiceOfferViewSet,
 )
+from world.items.review_views import FashionReviewView
 from world.items.trade.views import TradeSessionViewSet
 from world.items.views import (
     EquippedItemViewSet,
@@ -69,4 +71,7 @@ router.register(
 router.register("lab-stations", LabStationViewSet, basename="lab-station")
 router.register("trade-sessions", TradeSessionViewSet, basename="trade-session")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("fashion-review/", FashionReviewView.as_view(), name="fashion-review"),
+    *router.urls,
+]

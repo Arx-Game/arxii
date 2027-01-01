@@ -29,7 +29,7 @@ def copy_back(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0258_apartment_sites_hold_many_beginnings"),
+        ("arxii", "0259_apartment_sites_hold_many_beginnings"),
     ]
 
     operations = [

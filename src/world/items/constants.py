@@ -461,3 +461,26 @@ class MakeoverRemember(models.TextChoices):
 
     ALWAYS = "always", "Always let them"
     NEVER = "never", "Never from them"
+
+
+# ---------------------------------------------------------------------------
+# The yearly Fashion Review (#6166)
+# ---------------------------------------------------------------------------
+
+#: The check a vote rolls: Persuasion, with Propaganda for those who have it.
+FASHION_REVIEW_CHECK_TYPE_NAME = "Fashion Review"
+#: What a nomination costs, and what a vote costs. It leaves the game.
+FASHION_REVIEW_FEE_GOLD = 100
+FASHION_REVIEW_NOMINATION_MONTH = 11
+FASHION_REVIEW_VOTING_MONTH = 12
+#: A donation adds 1 to the roll for each full step, up to the limit.
+FASHION_REVIEW_DONATION_STEP_GOLD = 500
+FASHION_REVIEW_MAX_DONATION_BONUS = 100
+#: The level a vote rolls against, by the voter's standing (0 to 3).
+FASHION_REVIEW_TARGET_LEVEL_BY_STANDING = (7, 4, 3, 2)
+#: Acclaim for a success, a critical, a spectacular and an inhuman one.
+FASHION_REVIEW_ACCLAIM_BY_TIER = (1, 2, 4, 10)
+#: At the count, first place gains this much more and the other places gain less.
+FASHION_REVIEW_FIRST_PLACE_AWARD = 2
+FASHION_REVIEW_PLACE_AWARD = 1
+FASHION_REVIEW_PLACES = 10

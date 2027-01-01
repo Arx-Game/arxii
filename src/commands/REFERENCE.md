@@ -689,6 +689,8 @@ read it when working on a specific command. The traps that apply to every comman
   Also typed: `endorse decline`.
 - **`fashion.py`**: `CmdJudgePresentation` (`showcase judge`) — telnet face of
   `JudgePresentationAction`; parses `showcase judge <presentation_id>` (#1340).
+- **`fashion.py`**: `CmdFashionReview` (`fashion`, #6166): `fashion`, `fashion nominate <outfit>`,
+  `fashion vote <nominated outfit> [donation=<coin>]`
 - **`missions.py`**: `CmdMission` (`mission`, #1349, #5350) — the mission play namespace. Every
   sub-verb reads its line through a form and reaches an action in
   `actions/definitions/mission_commands.py`, which calls the mission play services in

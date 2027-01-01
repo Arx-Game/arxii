@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0257_outfits_gather_acclaim"),
+        ("arxii", "0258_fashion_review"),
     ]
 
     operations = [

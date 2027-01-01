@@ -13,7 +13,7 @@ from flows.models.triggers import TriggerDefinition
 from world.areas.positioning.constants import AERIAL_PROPERTY_NAME
 from world.battles.constants import BattleOutcome
 from world.battles.models import BattleOutcomeMapping
-from world.checks.models import CheckCategory, CheckType
+from world.checks.models import CheckCategory, CheckType, CheckTypeSpecialization
 from world.combat.constants import (
     UNARMED_STRIKE_CHECK_TYPE_NAME,
     EncounterOutcome,
@@ -34,6 +34,7 @@ from world.items.constants import (
     ARMOR_SOAK_TARGET_NAME,
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
     FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
+    FASHION_REVIEW_CHECK_TYPE_NAME,
     GearArchetype,
 )
 from world.items.models import WeaponClass
@@ -65,7 +66,7 @@ from world.seeds.default_rows.building import (
 )
 from world.seeds.default_rows.condition_building import category, condition, named_by, trigger_link
 from world.seeds.default_rows.specs import DefaultSpec, Relation, RowSpec
-from world.skills.models import Skill
+from world.skills.models import Skill, Specialization
 from world.traits.models import TraitCategory
 from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME
 from world.vitals.models import VitalsConsequenceConfig
@@ -132,6 +133,30 @@ def _named_checks() -> list[DefaultSpec]:
     binding = "Companion Binding"
     return [
         *check_type(group, FASHION_PRESENTATION_CHECK_TYPE_NAME, "Social", {"presence": "1.00"}),
+        *check_type(
+            group, FASHION_REVIEW_CHECK_TYPE_NAME, "Social", {"charm": "1.00"}, skill="Persuasion"
+        ),
+        RowSpec(
+            group=group,
+            label=f"{FASHION_REVIEW_CHECK_TYPE_NAME}: Propaganda",
+            model=CheckTypeSpecialization,
+            lookup={
+                "check_type__name": FASHION_REVIEW_CHECK_TYPE_NAME,
+                "specialization__name": "Propaganda",
+            },
+            relations=(
+                Relation(
+                    "check_type",
+                    CheckType,
+                    {"name": FASHION_REVIEW_CHECK_TYPE_NAME, "category__name": "Social"},
+                ),
+                Relation(
+                    "specialization",
+                    Specialization,
+                    {"name": "Propaganda", "parent_skill__name": "Persuasion"},
+                ),
+            ),
+        ),
         modifier_target(
             group,
             FASHION_PRESENTATION_MODIFIER_TARGET_NAME,

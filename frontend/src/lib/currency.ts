@@ -9,7 +9,7 @@
  */
 
 const COPPERS_PER_SILVER = 10;
-const COPPERS_PER_GOLD = 100;
+export const COPPERS_PER_GOLD = 100;
 
 const UNIT_COPPERS: Record<string, number> = { g: COPPERS_PER_GOLD, s: COPPERS_PER_SILVER, c: 1 };
 const COIN_TOKEN = /^(\d+)\s*([gsc])$/i;

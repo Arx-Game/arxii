@@ -51,6 +51,7 @@ import { EventEditPage } from '@/events/pages/EventEditPage';
 import { CodexPage } from './codex/pages/CodexPage';
 import { WardrobePage } from './inventory/pages/WardrobePage';
 import { ReclamationPage } from './reclamation/pages/ReclamationPage';
+import { FashionReviewPage } from './fashion/FashionReviewPage';
 import { MarketPage } from './market/MarketPage';
 import { FeedbackPage } from './submissions/pages/FeedbackPage';
 import { BugReportPage } from './submissions/pages/BugReportPage';
@@ -624,6 +625,16 @@ function App() {
             element={
               <ProtectedRoute>
                 <MarketPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/fashion-review"
+            element={
+              <ProtectedRoute>
+                <RequireCharacter>
+                  <FashionReviewPage />
+                </RequireCharacter>
               </ProtectedRoute>
             }
           />

@@ -10,4 +10,6 @@ import type { components } from '@/generated/api';
  */
 export type FashionPresentation = components['schemas']['FashionPresentation'];
 export type PresentationPayload = components['schemas']['FashionPresentationRequest'];
+export type FashionReview = components['schemas']['FashionReview'];
+export type FashionNomination = components['schemas']['FashionNomination'];
 export type JudgementPayload = components['schemas']['FashionJudgementRequest'];

@@ -1,8 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
+import { dispatchCanvasAction } from '@/map-canvas/dispatch';
 import type { PaginatedResponse } from '@/shared/types';
-import type { FashionPresentation, JudgementPayload, PresentationPayload } from './types';
+import type {
+  FashionPresentation,
+  FashionReview,
+  JudgementPayload,
+  PresentationPayload,
+} from './types';
 
 const PRESENTATIONS_KEY = 'fashion-presentations';
 
@@ -67,6 +74,50 @@ export function useJudgePresentationMutation(eventId: number) {
     mutationFn: (payload: JudgementPayload) => judgePresentation(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: eventPresentationsKey(eventId) });
+    },
+  });
+}
+
+const REVIEW_KEY = 'fashion-review';
+
+async function fetchFashionReview(): Promise<FashionReview> {
+  const res = await apiFetch('/api/items/fashion-review/');
+  if (!res.ok) {
+    throw new Error('The Fashion Review could not be loaded.');
+  }
+  return res.json();
+}
+
+/** The yearly Fashion Review as this tab's character sees it (#6166). */
+export function useFashionReviewQuery(characterId: number | undefined) {
+  return useQuery({
+    queryKey: [REVIEW_KEY, characterId],
+    queryFn: fetchFashionReview,
+    enabled: characterId !== undefined,
+    // It says whether the character is at the Whisper House, and they may have walked since.
+    staleTime: 0,
+  });
+}
+
+/** Nominate or vote, then say what the game answered and read the Review and the purse again. */
+export function useFashionReviewAction(
+  characterId: number,
+  key: 'nominate_outfit' | 'vote_fashion_review'
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (kwargs: Record<string, number>) => {
+      const { message, success } = await dispatchCanvasAction(characterId, key, kwargs);
+      if (success === false) throw new Error(message);
+      return message;
+    },
+    onSuccess: (message) => {
+      toast.success(message);
+      void queryClient.invalidateQueries({ queryKey: [REVIEW_KEY] });
+      void queryClient.invalidateQueries({ queryKey: ['status', 'purse'] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
     },
   });
 }

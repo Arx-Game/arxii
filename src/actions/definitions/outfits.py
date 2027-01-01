@@ -215,7 +215,10 @@ class DeleteOutfitAction(Action):
         outfit = kwargs.get("outfit")
         if outfit is None:
             return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
-        delete_outfit_service(outfit)
+        try:
+            delete_outfit_service(outfit)
+        except InventoryError as exc:
+            return ActionResult(success=False, message=exc.user_message)
         return ActionResult(success=True, message="Outfit deleted.")
 
 

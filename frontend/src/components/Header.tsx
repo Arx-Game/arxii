@@ -140,6 +140,7 @@ const dropdownGroups: NavDropdown[] = [
       { to: '/journals', label: 'Journals' },
       { to: '/realms', label: 'Realms' },
       { to: '/market', label: 'Market', requires: 'auth' },
+      { to: '/fashion-review', label: 'Fashion Review', requires: 'auth' },
     ],
   },
 ];
