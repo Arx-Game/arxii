@@ -1701,7 +1701,6 @@ def settle_vows_after_armor(character_sheet: CharacterSheet, gear_archetype: str
     evaluate_scene_engagement(character_sheet=character_sheet, room=room)
 
 
-@transaction.atomic
 def _starting_style_skill(character_sheet: CharacterSheet) -> int:
     """The rating a character's first fighting style starts at (#6214).
 
@@ -1728,16 +1727,16 @@ def _move_style_skill(
 ) -> None:
     """Start the first style's skill, or trade the two styles' ratings on a change (#6214).
 
-    A trade leaves no starting skill behind in the old style and loses nothing she learned
-    in either.
+    A trade leaves no starting skill behind in the old style, and keeps the rating she
+    learned in the new one. A style with no skill of its own has nothing to start or trade.
     """
     from world.skills.services import set_skill_trait, skill_rating  # noqa: PLC0415
     from world.traits.models import TraitChangeSource  # noqa: PLC0415
 
-    if new.skill is None:
+    if new.skill is None or (old is not None and old.skill is None):
         return
     held = skill_rating(character_sheet, new.skill)
-    if old is None or old.skill is None:
+    if old is None:
         ratings = {new.skill: max(held, _starting_style_skill(character_sheet))}
     else:
         ratings = {new.skill: skill_rating(character_sheet, old.skill), old.skill: held}
