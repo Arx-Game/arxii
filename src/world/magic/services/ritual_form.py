@@ -47,6 +47,10 @@ _INDUCT_INTO_ORGANIZATION = (
     "world.societies.membership_services.induct_organization_member_via_session"
 )
 _BIND_SOUL_TETHER = "world.magic.services.soul_tether.accept_soul_tether_via_session"
+_ADVANCE_IN_THE_DURANCE = "world.progression.services.advancement.advance_class_level_via_session"
+_REGISTER_FOR_THE_DURANCE = (
+    "world.progression.services.durance_registration.register_durance_via_session"
+)
 SOUL_TETHER_RESCUE_SERVICE_PATH = "world.magic.services.soul_tether.perform_soul_tether_rescue"
 
 #: Rites a player begins with a button on the covenant's own page, which already knows the
@@ -71,6 +75,14 @@ _KNOWN_VALUES: dict[str, dict[str, type[TextChoices]]] = {
     _FOUND_COVENANT: {"covenant_type": CovenantType, "battle_binding": BattleBinding}
 }
 
+#: What one who is invited to either Durance rite may say to the room when it is performed.
+_TESTAMENT = {
+    "name": "testament",
+    "type": "textarea",
+    "label": "Testament",
+    "applies_to": "candidate_only",
+}
+
 #: What an invited participant is asked for beside the row's own ``participant_fields``. The one
 #: who begins a Soul Tether picks for their own half; a Sinner who was invited picks theirs here.
 _ASKED_OF_THE_INVITED: dict[str, list[dict[str, Any]]] = {
@@ -83,7 +95,9 @@ _ASKED_OF_THE_INVITED: dict[str, list[dict[str, Any]]] = {
             "applies_to": "candidate_only",
             "show_if": {"soul_tether_role": SoulTetherRole.SINNER.value},
         }
-    ]
+    ],
+    _REGISTER_FOR_THE_DURANCE: [_TESTAMENT],
+    _ADVANCE_IN_THE_DURANCE: [_TESTAMENT],
 }
 
 _HIDDEN = "hidden"

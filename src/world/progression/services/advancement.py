@@ -278,7 +278,7 @@ def _post_testament(
 
     Reuses ``world.magic.audere_majora._post_declaration`` (the shared active-scene
     POSE poster). Appends a citation of the inductee's recorded deeds to the oration.
-    Returns ``(scene, interaction)`` — both None when no active scene exists.
+    Returns ``(scene, interaction)``; the scene is None when none runs in the room.
     """
     from world.magic.audere_majora import _post_declaration
 
@@ -554,7 +554,7 @@ def advance_class_level_via_session(*, session: RitualSession) -> list[ClassLeve
         (class, target_level) — an *additional*, independently-required gate
         stacked alongside step 4's requirements (see the "XP unlocks, never
         grants" ADR); missing it raises ``AdvancementUnlockNotPurchasedError``.
-    5. Post the testament oration (with cited deeds) as a POSE in the active scene.
+    5. Post the testament oration (with cited deeds) as a POSE to the room.
     6. Apply the level write and create the ``ClassLevelAdvancement`` receipt.
 
     Several inductees share the one scene; each gets its own receipt. Returns the

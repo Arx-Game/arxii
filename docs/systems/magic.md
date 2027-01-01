@@ -4972,7 +4972,9 @@ inductee's current Path). PC or academy NPC. Validated by `assert_can_officiate`
 
 **Testament.** The inductee's `participant_kwargs["testament"]` string is their player-composed
 oration. The service appends a citation of their qualifying `LegendEntry` deeds (up to 3,
-by `base_value`) and posts the combined text as a POSE in the active scene via `_post_testament`.
+by `base_value`) and posts the combined text as a POSE in the active scene via `_post_testament`,
+or in the room itself when no scene runs there (#6264). On the web the invitation to either Durance
+rite has an optional Testament box (`ritual_form._ASKED_OF_THE_INVITED`).
 The pose is sent live to whoever may read the stored one, after the session commits, both here
 and at the registration rite (#5827). The registration rite (`register_durance_via_session`) refuses a character who
 is registered already ("Corvin is already registered for the Durance."), and it sends the room

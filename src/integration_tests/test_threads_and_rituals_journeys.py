@@ -62,7 +62,7 @@ from world.progression.models import (
 )
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
-from world.scenes.models import Interaction
+from world.scenes.models import Interaction, Scene
 from world.seeds.character_creation import ensure_durance_registration_ritual
 from world.seeds.default_rows import create_missing_default_rows, default_specs
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
@@ -163,6 +163,12 @@ class ThreadsAndRitualsCase(JourneyCase):
 
     def threads(self) -> int:
         return Thread.objects.filter(owner_id=self.ysmay_pk).count()
+
+    def asked_of(self, character: ObjectDB, session: int) -> list[str]:
+        """The choices the invitation's form asks this character for."""
+        response = self.api_as(character).get(f"{SESSIONS_URL}{session}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return [field["name"] for field in response.json()["participant_fields"]]
 
     def pending(self) -> bool:
         return PendingRitualEffect.objects.filter(character_id=self.ysmay_pk).exists()
@@ -493,6 +499,35 @@ class TheRegistration(_Registration):
         self.assertEqual(posed.content, f"I am {self.corvin.key}.")
         self.assertShownRow(self.wren, posed.content)
 
+    def test_the_invited_is_asked_for_a_testament(self) -> None:
+        """Regression for #6264."""
+        self.assertEqual(self.asked_of(self.corvin, self.invite()), ["testament"])
+
+    def test_a_testament_typed_on_telnet_is_heard(self) -> None:
+        """Regression for #6264."""
+        session = self.invite()
+        self.typed(self.corvin, f"ritual join {session} testament={TESTAMENT}")
+        self.watch(self.wren)
+
+        self.assertEqual(self.fire(session).status_code, 200)
+
+        self.assertShownRow(self.wren, TESTAMENT)
+
+    def test_a_testament_is_heard_where_no_scene_runs(self) -> None:
+        """Regression for #6264."""
+        scene = Scene.objects.get(pk=self.scene_pk)
+        scene.is_active = False
+        scene.save()
+        invalidate_active_scene_cache(self.room)
+        session = self.joined()
+        self.watch(self.wren)
+        self.connect_telnet(self.wren)
+
+        self.assertEqual(self.fire(session).status_code, 200)
+
+        self.assertShownRow(self.wren, TESTAMENT)
+        self.assertTold(self.wren, f"{self.corvin.key}: {TESTAMENT}")
+
 
 class TheDurance(ThreadsAndRitualsCase):
     """Regression for #5827."""
@@ -524,6 +559,7 @@ class TheDurance(ThreadsAndRitualsCase):
         )
         self.assertEqual(drafted.status_code, 201, drafted.content)
         session = drafted.json()["id"]
+        self.assertEqual(self.asked_of(self.corvin, session), ["testament"])
         accepted = self.api_as(self.corvin).post(
             f"{SESSIONS_URL}{session}/accept/",
             {"participant_kwargs": {"testament": TESTAMENT}, "references": []},

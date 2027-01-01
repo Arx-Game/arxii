@@ -95,7 +95,7 @@ def register_durance_via_session(*, session: RitualSession) -> dict:
 
     Dispatched by ``fire_session`` inside the session's transaction. For each
     ACCEPTED inductee (participant who is not the initiator):
-    - Post the player's testament as a POSE in the active scene.
+    - Post the player's testament as a POSE to the room.
     - Enroll the active persona in the current open Academy cohort.
     - Set ``CharacterSheet.durance_entered_at``.
     - Record witnesses from the scene.
