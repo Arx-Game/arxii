@@ -9,10 +9,12 @@ from rest_framework.test import APIClient
 
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import RealmFactory
+from world.character_sheets.factories import GenderFactory
 from world.roster.factories import (
     FamilyFactory,
     KinspersonFactory,
     ParentageEdgeFactory,
+    UnionFactory,
     UnionKindFactory,
 )
 from world.societies.factories import OrganizationFactory
@@ -26,6 +28,7 @@ from world.societies.houses.almanach import (
 from world.societies.houses.almanach_reads import ladder_for_realm
 from world.societies.houses.constants import (
     SuccessionDerivation,
+    SuccessionGenderTiebreak,
     SuccessionOrdering,
     TitleStation,
     TitleTier,
@@ -204,6 +207,53 @@ class ChartersAndClaimsJourney(JourneyCase):
         after = page()
         assert after["seat_open"]
         assert after["holder_id"] == duke.pk
+
+    def test_the_heir_by_family_shape(self) -> None:
+        """Owner rulings on #6197, as the staff title page reads: no child, the spouse; equal
+        levels, the older; only women inherit, no man however strong."""
+        family = FamilyFactory(name="Anjou")
+        law = SuccessionLaw.objects.create(
+            name="Feudal law",
+            derivation=SuccessionDerivation.BLOOD,
+            ordering_rule=SuccessionOrdering.MOST_POWERFUL_GIFTED,
+        )
+        house = OrganizationFactory(name="House Anjou", family=family, default_succession_law=law)
+        assign_holder(self.anjou, house)
+        ruler = KinspersonFactory(name="Ruler", family=family)
+        self.anjou.holder = ruler
+        self.anjou.save()
+        UnionFactory(
+            kind=UnionKindFactory(name="Marriage", confers_wedlock=True),
+            members=[ruler, KinspersonFactory(name="Husband")],
+        )
+        client = self.api(self.account_of(self.staff))
+
+        def heirs() -> list[str]:
+            response = client.get(f"/api/almanach/titles/{self.anjou.pk}/document/")
+            assert response.status_code == 200, response.content
+            return [heir["name"] for heir in response.data["title"]["heirs"]]
+
+        def child(name: str, gender: str, *, age: int, rating: int) -> None:
+            ParentageEdgeFactory(
+                parent=ruler,
+                child=KinspersonFactory(
+                    name=name,
+                    family=family,
+                    gender=GenderFactory(key=gender),
+                    age=age,
+                    gifted_rating=rating,
+                ),
+            )
+
+        assert heirs() == ["Husband"]
+        child("Daughter", "female", age=20, rating=2)
+        child("Older Son", "male", age=30, rating=2)
+        assert heirs() == ["Older Son", "Daughter"]
+        child("Strong Son", "male", age=18, rating=5)
+        assert heirs() == ["Strong Son", "Older Son", "Daughter"]
+        law.gender_tiebreak = SuccessionGenderTiebreak.FEMALE_ONLY
+        law.save()
+        assert heirs() == ["Daughter"]
 
     def test_anyone_reads_who_rules_a_realm_and_who_disputes_it(self) -> None:
         """Scenarios 1, 2 and 4 of #6197, as a visitor with no account."""
