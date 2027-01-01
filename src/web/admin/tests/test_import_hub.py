@@ -35,7 +35,7 @@ class ImportHubTests(TestCase):
         for name in ("admin_distinction_paste", "admin_import_upload"):
             assert reverse(name) in body, name
         assert "_import/place_names/" in body
-        assert "disaster recovery" in body
+        assert "never changed or deleted" in body
         # no CONTENT_REPO_PATH in tests: the content-repo panel says so and offers no link
         assert "CONTENT_REPO_PATH" in body
         assert reverse("admin_content_load") not in body

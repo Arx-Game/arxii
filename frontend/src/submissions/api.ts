@@ -11,8 +11,11 @@ import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
 
 export interface SubmitFeedbackRequest {
-  reporter_persona: number;
+  /** Left out by a player who has no character yet (#6180). */
+  reporter_persona?: number;
   description: string;
+  /** The character creation step the note is about. */
+  creation_stage?: number;
 }
 
 export interface SubmitBugReportRequest {

@@ -2,7 +2,7 @@
  * AppearanceStage Component Tests (folio, #3630; the controls as ruled in #5241)
  */
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { AppearanceStage } from '../../components/AppearanceStage';
@@ -166,6 +166,15 @@ describe('AppearanceStage (folio)', () => {
       expect.objectContaining({ data: { birthday_month: 2, birthday_day: 29 } })
     );
     expect(screen.getByLabelText('Birthday day')).toHaveValue(29);
+  });
+
+  // Regression for #6195. The arrow keys change the number without leaving the field, and the line
+  // kept the day that was saved.
+  it('follows a birthday number that changes while its field is still held', () => {
+    const born = createMockDraft({ ...draft, birthday_month: 3, birthday_day: 14 });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={born} />);
+    fireEvent.change(screen.getByLabelText('Birthday day'), { target: { value: '15' } });
+    expect(screen.getAllByText(/^Day 15 of /)).toHaveLength(2);
   });
 
   it('reads a saved birthday back as the day of the game’s own month', () => {

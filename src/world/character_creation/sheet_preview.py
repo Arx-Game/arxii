@@ -637,6 +637,7 @@ def _identity(plan: _Plan) -> IdentitySection:
     """Mirrors ``_build_identity`` for the owner (``world.character_sheets.serializers``)."""
     from world.character_sheets.serializers import compose_fullname  # noqa: PLC0415
     from world.game_clock.services import format_ic_month_day  # noqa: PLC0415
+    from world.societies.houses.services import name_prefix, resolve_particle  # noqa: PLC0415
 
     draft = plan.draft
     data = draft.draft_data
@@ -651,7 +652,13 @@ def _identity(plan: _Plan) -> IdentitySection:
     return IdentitySection(
         name=_presented_name(plan),
         fullname=compose_fullname(
-            plan.full_name, plan.family_ref["name"] if plan.family_ref else ""
+            plan.full_name,
+            plan.family_ref["name"] if plan.family_ref else "",
+            prefix=name_prefix(
+                gender.key if gender is not None else "",
+                beginnings=beginnings,
+                noble=bool(resolve_particle(plan.family)),
+            ),
         ),
         concept=str(data.get("concept") or ""),
         quote=str(data.get("quote") or ""),
@@ -1728,20 +1735,28 @@ def _purse(plan: _Plan) -> PurseSection:
 
 
 def _carried(plan: _Plan) -> list[CarriedItemEntry]:
-    """What the inventory lists after approval: each held card's keepsakes
-    (``apply_item_grants``). ``id`` is below zero, since no item exists yet."""
-    from world.items.services.narrative_grants import item_grants_for  # noqa: PLC0415
+    """What the inventory lists after approval: the Beginning's starting items
+    (``apply_starting_items``) and each held card's keepsakes (``apply_item_grants``).
+    ``id`` is below zero, since no item exists yet."""
+    from world.items.services.narrative_grants import (  # noqa: PLC0415
+        item_grants_for,
+        starting_items_for,
+    )
 
-    return [
-        CarriedItemEntry(
-            id=plan.next_id(),
-            display_name=grant.item_template.name,
-            quality_tier=None,
-            suggested_value=None,
-        )
+    templates = starting_items_for(plan.draft.selected_beginnings) + [
+        grant.item_template
         for holding in plan.holdings
         if not holding.is_cover and not holding.from_species
         for grant in item_grants_for(holding.distinction)
+    ]
+    return [
+        CarriedItemEntry(
+            id=plan.next_id(),
+            display_name=template.name,
+            quality_tier=None,
+            suggested_value=None,
+        )
+        for template in templates
     ]
 
 

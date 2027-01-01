@@ -282,11 +282,12 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
   const [bdayMonth, setBdayMonth] = useState(String(draft.birthday_month ?? ''));
   const [bdayDay, setBdayDay] = useState(String(draft.birthday_day ?? ''));
 
+  const month = clampedInt(bdayMonth, 1, 12);
+  const day = month === null ? null : clampedInt(bdayDay, 1, DAYS_IN_MONTH[month - 1]);
+
   const commitBirthday = () => {
-    const month = clampedInt(bdayMonth, 1, 12);
     if (month === null) return;
     setBdayMonth(String(month));
-    const day = clampedInt(bdayDay, 1, DAYS_IN_MONTH[month - 1]);
     if (day === null) return;
     setBdayDay(String(day));
     if (month !== draft.birthday_month || day !== draft.birthday_day) {
@@ -297,12 +298,10 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
     }
   };
 
-  // What is saved, in the game's own words. Read from the draft, not the inputs,
-  // so the line confirms the save.
+  // The date leaving the field saves, in the game's own words. Read from the inputs, so the
+  // line follows the arrow keys too.
   const birthdayWords =
-    draft.birthday_month && draft.birthday_day
-      ? `Day ${draft.birthday_day} of ${draft.ic_month_names[draft.birthday_month - 1]}`
-      : undefined;
+    month !== null && day !== null ? `Day ${day} of ${draft.ic_month_names[month - 1]}` : undefined;
 
   const handleHeightBandSelect = (band: HeightBand) => {
     const midpoint = Math.floor((band.min_inches + band.max_inches) / 2);

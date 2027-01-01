@@ -162,6 +162,11 @@ export interface Family {
   /** A new character can still be seated here: an open seat or a counted opening
    * (#5130). A family without one is not offered in character creation. */
   has_open_seat: boolean;
+  /** How many characters can still be seated here: open seats plus the places left in
+   * its pools, less what other applications hold (#6163). */
+  available_characters: number;
+  /** The long text of the house rooted in this family; '' for none or a placeholder. */
+  house_description: string;
 }
 
 /**
@@ -883,6 +888,9 @@ export interface MagicTraining {
   base_sources: MagicTrainingSource[];
   gift_bonus: number;
   affinity_bonus: number;
+  /** What a Gift or affinity the Tradition favors is worth, as staff set it (#6195). */
+  gift_match_points: number;
+  affinity_match_points: number;
   favored_gift_name: string | null;
   favored_affinity_name: string | null;
   total: number;

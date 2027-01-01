@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from world.character_creation.constants import Stage
 from world.player_submissions.constants import (
     PetitionCategory,
     ReportCategory,
@@ -22,8 +23,9 @@ SUBMITTING_ACCOUNT_HELP = "The account that submitted this."
 class PlayerFeedback(SharedMemoryModel):
     """General freeform feedback from a player about the game.
 
-    Stores both the submitter's account (the actionable unit for staff)
-    and the persona they were wearing (for IC context).
+    Stores the submitter's account (the actionable unit for staff) and the
+    persona they were wearing (for IC context). A player who has no character
+    yet has no persona, so feedback alone may come without one (#6180).
     """
 
     reporter_account = models.ForeignKey(
@@ -36,7 +38,18 @@ class PlayerFeedback(SharedMemoryModel):
         PERSONA_MODEL,
         on_delete=models.PROTECT,
         related_name="feedback_submissions",
-        help_text="The persona the submitter was wearing when they submitted.",
+        null=True,
+        blank=True,
+        help_text=(
+            "The persona the submitter was wearing when they submitted. "
+            "Empty when it was sent from character creation or without a character."
+        ),
+    )
+    creation_stage = models.PositiveSmallIntegerField(
+        choices=Stage.choices,
+        null=True,
+        blank=True,
+        help_text="The character creation step it was written on, if any.",
     )
     description = models.TextField(help_text="Freeform feedback text from the player.")
     # noqa: OBJECTDB_FIELD

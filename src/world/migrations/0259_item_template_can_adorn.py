@@ -4,9 +4,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0254_fashion_review"),
-    ]
+    dependencies = [("arxii", "0258_fashion_review")]
 
     operations = [
         migrations.AddField(

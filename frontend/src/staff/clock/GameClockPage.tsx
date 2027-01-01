@@ -10,6 +10,8 @@ import { usePauseClock, useResumeClock, useStaffClock } from './queries';
 import { RecentChanges } from './RecentChanges';
 import { SetDateDialog } from './SetDateDialog';
 import { SpeedDialog } from './SpeedDialog';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 /** Where the one clock row is created when none exists (the Django admin's Add form). */
 const ADD_CLOCK_URL = '/admin/arxii/gameclock/add/';
@@ -51,7 +53,7 @@ export function GameClockPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-8 px-4 py-8">
-      <h1 className="text-2xl font-bold">Game clock</h1>
+      <StaffPageHeader parents={[STAFF_HOME]} title="Game clock" className="" />
 
       {isPending && <p className="text-sm text-muted-foreground">Reading the clock.</p>}
 

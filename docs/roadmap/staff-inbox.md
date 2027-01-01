@@ -38,7 +38,7 @@ This gives us:
 - **Staff derivation** — from any submission, staff can derive "Account X, Player N of Character Y, wearing Persona Z"
 - **Accumulated history queries** — "all reports against Account X" walks persona → character → tenures → account
 
-There is no account-level submission path. All player actions happen through a Persona; the model never has an account-only mode.
+Feedback is the one exception (#6180): a player still making a first character has no Persona, so `PlayerFeedback` may hold the account alone. Every other submission needs a Persona.
 
 ### Identity summary helper
 Staff context often needs "who did this?" as a one-line summary. A helper method (probably on Persona) produces:
@@ -134,7 +134,9 @@ For the first PR, everything is **staff-only**. Delegation tiers come later.
 
 ### Phase 5a — Staff frontend ✅
 - Staff hub cards with inbox count badge and per-type navigation
-- Inbox triage page with toggleable category filters (localStorage-persisted)
+- Inbox triage page: click a category to see only that kind (or All), each with its open count; the choice is kept in the address (`?category=bug_report`), and a chosen kind links its full list
+- A breadcrumb (Staff / section / page) and a Back arrow beside the title on every staff triage page, and Staff Dashboard, Staff Inbox and Invites in the profile menu's staff section
+- A red alert on every staff page, and a red count on the header's Staff link, while any character application waits; new and roster characters' applications share one list at `/staff/applications`
 - Per-type list views with status filters and pagination (feedback, bug reports, player reports)
 - Per-type detail views with status management (mark reviewed, dismiss)
 - Player report detail with reported player info, flags, and account history link

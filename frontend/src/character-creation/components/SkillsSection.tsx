@@ -81,8 +81,8 @@ function increaseTitleFor(
 }
 
 /**
- * Accordion panel listing a skill's specializations, gated by the
- * specialization-unlock threshold. Extracted as its own component so the
+ * Accordion panel listing a skill's specializations. Under the unlock threshold they are
+ * shown and cannot be raised. Extracted as its own component so the
  * `onChange` callback passed to each spec's StatRow lives at the top
  * nesting level rather than 5 functions deep (SonarCloud S2004).
  */
@@ -103,38 +103,34 @@ function SkillSpecializations({
   canIncrease: boolean;
   onSpecChange: (specId: number, newValue: number) => void;
 }) {
+  const locked = skillValue < threshold;
+  const lockedLine = `Requires ${threshold}+ points in ${skill.name}`;
   return (
     <AccordionItem value={`skill-${skill.id}`} className="border-b-0">
       <AccordionTrigger className="quiet-link">
         Specializations ({skill.specializations.length})
       </AccordionTrigger>
       <AccordionContent>
-        {skillValue >= threshold ? (
-          skill.specializations.map((spec: Specialization) => {
-            const value = specValues[spec.id] || 0;
-            const atCap = value >= maxValue;
-            const canIncreaseValue = canIncrease && !atCap;
-            return (
-              <StatRow
-                key={spec.id}
-                id={`lbl-skill-spec-${spec.id}`}
-                name={spec.name}
-                sub={spec.tooltip}
-                value={value}
-                step={10}
-                onChange={(newValue) => onSpecChange(spec.id, newValue)}
-                canDecrease={value > 0}
-                canIncrease={canIncreaseValue}
-                increaseTitle={increaseTitleFor(atCap, !canIncrease, maxValue)}
-                spec
-              />
-            );
-          })
-        ) : (
-          <p className="ledger-line">
-            Requires {threshold}+ points in {skill.name}
-          </p>
-        )}
+        {locked && <p className="ledger-line">{lockedLine}</p>}
+        {skill.specializations.map((spec: Specialization) => {
+          const value = specValues[spec.id] || 0;
+          const atCap = value >= maxValue;
+          return (
+            <StatRow
+              key={spec.id}
+              id={`lbl-skill-spec-${spec.id}`}
+              name={spec.name}
+              sub={spec.tooltip}
+              value={value}
+              step={10}
+              onChange={(newValue) => onSpecChange(spec.id, newValue)}
+              canDecrease={value > 0}
+              canIncrease={!locked && canIncrease && !atCap}
+              increaseTitle={locked ? lockedLine : increaseTitleFor(atCap, !canIncrease, maxValue)}
+              spec
+            />
+          );
+        })}
       </AccordionContent>
     </AccordionItem>
   );

@@ -23,6 +23,7 @@ import { threadMixInWords } from '../burn';
 import { TARGET_KIND_LABELS } from '../targetKinds';
 import { ImbuePanel } from '../components/threads/ImbuePanel';
 import { XPLockBoundaryPanel } from '../components/threads/XPLockBoundaryPanel';
+import { MoveThreadDialog } from '../components/threads/MoveThreadDialog';
 import { PullEffectPreview } from '../components/threads/PullEffectPreview';
 import { ThreadPerksPanel } from '../components/ThreadPerksPanel';
 import { ThreadRenameDialog } from '../components/threads/ThreadRenameDialog';
@@ -48,6 +49,7 @@ export function ThreadDetailPage() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
   const [resonanceOpen, setResonanceOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   // The thread an imbue has just answered for; its result stays up when the imbue hit the cap.
   const [imbuedThreadId, setImbuedThreadId] = useState<number | null>(null);
 
@@ -160,6 +162,11 @@ export function ThreadDetailPage() {
             data-testid="thread-change-resonance-button"
           >
             Change resonance
+          </Button>
+        )}
+        {!isRetired && thread.target_kind === 'FACET' && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setMoveOpen(true)}>
+            Move to another facet
           </Button>
         )}
       </div>
@@ -277,6 +284,7 @@ export function ThreadDetailPage() {
           onOpenChange={setResonanceOpen}
         />
       )}
+      {moveOpen && <MoveThreadDialog thread={thread} open={moveOpen} onOpenChange={setMoveOpen} />}
       {retireOpen && (
         <ThreadRetireDialog thread={thread} open={retireOpen} onOpenChange={setRetireOpen} />
       )}

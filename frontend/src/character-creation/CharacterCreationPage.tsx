@@ -27,6 +27,7 @@ import {
 } from './components';
 import { MessageEntry, sentBackNotes } from './components/ApplicationThread';
 import { RestartDialog } from './components/RestartDialog';
+import { StepFeedback } from './components/StepFeedback';
 import { LineagePageTurn } from './components/lineage/LineagePageTurn';
 import {
   CHAPTERS,
@@ -59,6 +60,10 @@ const READ_ONLY_REASON = {
   submitted: 'Submitted for review. To edit, un-submit on Review.',
   in_review: 'Staff are reviewing this character. You can edit it if they send it back.',
 };
+
+const ARRIVAL_INTRO_FALLBACK =
+  'You will be creating one of the Gifted, those who carry magic in their blood and have ' +
+  'caught their first Glimpse of who one day they might become.';
 
 export function CharacterCreationPage() {
   const account = useAccount();
@@ -267,15 +272,22 @@ export function CharacterCreationPage() {
           }}
           quiet={{ label: copy?.arrival_quiet ?? 'Return to the Hall', to: '/' }}
         >
-          {copy?.arrival_intro ? (
-            <p className="plate-sub">{copy.arrival_intro}</p>
-          ) : (
-            <p className="plate-sub">
-              You will be creating one of the <CodexWord name="Gifted">Gifted</CodexWord>, those who
-              carry magic in their blood and have caught their first{' '}
-              <CodexWord name="Glimpse">Glimpse</CodexWord> of who one day they might become.
-            </p>
-          )}
+          <p className="plate-sub">
+            {(copy?.arrival_intro || ARRIVAL_INTRO_FALLBACK)
+              .split(/\b(Gifted|Glimpse)\b/)
+              .map((part, index) =>
+                part === 'Gifted' || part === 'Glimpse' ? (
+                  <CodexWord
+                    key={index} // NOSONAR the parts of a fixed text never move
+                    name={part}
+                  >
+                    {part}
+                  </CodexWord>
+                ) : (
+                  part
+                )
+              )}
+          </p>
         </NightPlate>
       </div>
     );
@@ -399,6 +411,7 @@ export function CharacterCreationPage() {
               )}
             </StageErrorBoundary>
             {pageTurn}
+            <StepFeedback stage={draft.current_stage} copy={copy} />
           </div>
         </div>
       </PointsHint.Provider>

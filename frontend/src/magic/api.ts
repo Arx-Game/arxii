@@ -445,6 +445,19 @@ export async function crossXPLock(
   return res.json() as Promise<CrossXPLockResponse>;
 }
 
+/** Move a facet thread to another facet for its ``move_cost`` (#6164). */
+export async function moveThread(threadId: number, facetId: number): Promise<Thread> {
+  const res = await apiFetch(`${THREADS_URL}/${threadId}/move/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({ facet: facetId }),
+  });
+  if (!res.ok) {
+    await readErrorDetail(res, 'Failed to move the thread');
+  }
+  return res.json() as Promise<Thread>;
+}
+
 // ---------------------------------------------------------------------------
 // Imbue Thread
 //

@@ -191,6 +191,7 @@ from world.magic.serializers import (
     LibraryEntrySerializer,
     MageScarLookSerializer,
     MageScarSerializer,
+    MoveThreadSerializer,
     PendingAlterationSerializer,
     PerkPreviewSerializer,
     PoseEndorsementSerializer,
@@ -1319,6 +1320,26 @@ class ThreadViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             },
             status=status.HTTP_200_OK,
         )
+
+    @extend_schema(request=MoveThreadSerializer, responses={200: ThreadSerializer})
+    @action(detail=True, methods=["post"])
+    def move(self, request: Request, pk: int | None = None) -> Response:
+        """Move a facet thread to another facet for gold (#6164).
+
+        POST /api/magic/threads/{id}/move/ with ``{facet}``. The thread's ``move_cost`` says
+        the price in coppers.
+        """
+        from actions.definitions.threads import MoveThreadAction  # noqa: PLC0415
+
+        thread = self.get_object()
+        serializer = MoveThreadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = MoveThreadAction().run(
+            actor=thread.owner.character, thread=thread, facet=serializer.validated_data["facet"]
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(self.get_serializer(thread).data)
 
     @extend_schema(responses={200: ThreadResonanceOptionsSerializer})
     @action(detail=True, methods=["get"], url_path="resonance-options")

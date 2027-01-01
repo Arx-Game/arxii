@@ -1,13 +1,8 @@
+import type { Stage } from '@/character-creation/types';
+
 // Inbox item from /api/staff_inbox/
 export interface InboxItem {
-  source_type:
-    | 'player_feedback'
-    | 'bug_report'
-    | 'player_report'
-    | 'character_application'
-    | 'gm_application'
-    | 'system_error'
-    | 'petition';
+  source_type: SubmissionCategory;
   source_pk: number;
   title: string;
   reporter_summary: string;
@@ -34,6 +29,8 @@ export interface InboxResponse {
   page_size: number;
   num_pages: number;
   current_page: number;
+  /** Open items per category across the whole inbox, whichever categories were asked for. */
+  category_counts: Record<SubmissionCategory, number>;
   results: InboxItem[];
 }
 
@@ -42,9 +39,10 @@ export interface PlayerFeedback {
   id: number;
   reporter_account: number;
   reporter_account_username: string;
-  reporter_persona: number;
-  reporter_persona_name: string;
+  reporter_persona: number | null;
+  reporter_persona_name: string | null;
   description: string;
+  creation_stage: Stage | null;
   location: number | null;
   created_at: string;
   status: string;
@@ -211,4 +209,6 @@ export type SubmissionCategory =
   | 'character_application'
   | 'gm_application'
   | 'system_error'
-  | 'petition';
+  | 'petition'
+  | 'catalog_suggestion'
+  | 'check_proposal';

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
 
+    from world.character_creation.models import Beginnings
     from world.character_sheets.models import CharacterSheet
     from world.distinctions.models import CharacterDistinction, Distinction
     from world.items.models import DistinctionItemGrant, ItemInstance, ItemTemplate
@@ -74,3 +75,20 @@ def apply_item_grants(char_dist: CharacterDistinction) -> list[ItemInstance]:
         )
         for grant in item_grants_for(char_dist.distinction)
     ]
+
+
+def starting_items_for(beginnings: Beginnings | None) -> list[ItemTemplate]:
+    """The items a new character of ``beginnings`` starts with, retired templates left out."""
+    if beginnings is None:
+        return []
+    return list(beginnings.starting_items.filter(is_active=True).order_by("name"))
+
+
+def apply_starting_items(sheet: CharacterSheet, beginnings: Beginnings | None) -> None:
+    """Mint a Beginning's starting items into a new character's inventory.
+
+    Called once, by character creation's finalize; like ``apply_item_grants`` it must never
+    run from a path that can repeat.
+    """
+    for template in starting_items_for(beginnings):
+        grant_touchstone_item_to_character(character_sheet=sheet, template=template)

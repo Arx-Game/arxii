@@ -4,9 +4,7 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0255_item_template_can_adorn"),
-    ]
+    dependencies = [("arxii", "0259_item_template_can_adorn")]
 
     operations = [
         migrations.CreateModel(

@@ -119,6 +119,32 @@ class APlayerWritesToStaff(StaffContactCase):
         )
         self.assertEqual(feedback.location_id, self.room.pk)
 
+    def test_a_player_making_a_first_character_says_which_step_is_unclear(self) -> None:
+        """No face yet (#6180): staff read the account and the step, and can pick a step."""
+        newcomer = AccountFactory(username="newcomer")
+        sent = self._send(
+            "feedback",
+            {"description": "What is a resonance?", "creation_stage": 6},
+            account=newcomer,
+        )
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self._send("feedback", {"description": "Love it."}, account=newcomer)
+        no_such_step = {"description": "Hm.", "creation_stage": 4}
+        self.assertEqual(self._send("feedback", no_such_step, account=newcomer).status_code, 400)
+
+        general, on_gift = self._open("player_feedback")
+        self.assertEqual(
+            (on_gift["title"], on_gift["reporter_summary"]),
+            ("Feedback on Gift: What is a resonance?", "Account newcomer"),
+        )
+        self.assertEqual(general["title"], "Feedback: Love it.")
+        picked = self.api(self.wren).get(f"{SUBMIT}feedback/", {"creation_stage": 6}).json()
+        (row,) = picked["results"]
+        self.assertEqual(
+            (row["id"], row["creation_stage"], row["reporter_persona_name"]),
+            (on_gift["source_pk"], 6, None),
+        )
+
     def test_feedback_reaches_the_inbox_and_leaves_it_when_read(self) -> None:
         self._send(
             "feedback", {"reporter_persona": self.face.pk, "description": "Love the new combat!"}
@@ -401,7 +427,10 @@ class APlayersPetition(StaffContactCase):
         ignored = self._act(petition_id, "ignore-sender", ignored=True).json()["sender_context"]
         self.assertTrue(ignored["is_ignored"])
         self.assertEqual(self._open("petition"), [])
-        shown = self._inbox(categories="petition", include_ignored=True)["results"]
+        self.assertEqual(self._inbox()["category_counts"]["petition"], 0)
+        revealed = self._inbox(categories="petition", include_ignored=True)
+        self.assertEqual(revealed["category_counts"]["petition"], 1)
+        shown = revealed["results"]
         self.assertEqual([row["source_pk"] for row in shown], [petition_id])
         self.assertTrue(shown[0]["sender_context"]["is_ignored"])
         # She still reads her petition, and nothing on it says so.
@@ -534,9 +563,14 @@ class StaffWorkThroughTheInbox(StaffContactCase):
 
     def test_one_kind_is_read_on_its_own(self) -> None:
         self._fill()
+        # Each category's filter shows how many of its kind wait, whichever is chosen.
+        waiting = {**dict.fromkeys(self.SENT, 1), "character_application": 0}
+        self.assertEqual(self._inbox()["category_counts"], waiting)
         for category in self.SENT:
             with self.subTest(category=category):
-                self.assertEqual([r["source_type"] for r in self._open(category)], [category])
+                chosen = self._inbox(categories=category)
+                self.assertEqual([r["source_type"] for r in chosen["results"]], [category])
+                self.assertEqual((chosen["count"], chosen["category_counts"]), (1, waiting))
         unknown = self.api(self.wren).get(INBOX, {"categories": "not_a_real_category"})
         self.assertEqual(unknown.status_code, 400)
 

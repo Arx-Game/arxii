@@ -3,7 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { STAGE_LABELS } from '@/character-creation/types';
 import { useFeedbackDetail, useUpdateFeedbackStatus } from '@/staff/queries';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { feedbackSender, STAFF_HOME } from '@/staff/utils';
 
 export function StaffFeedbackDetailPage() {
   const navigate = useNavigate();
@@ -25,7 +28,11 @@ export function StaffFeedbackDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Feedback Detail</h1>
+      <StaffPageHeader
+        className=""
+        parents={[STAFF_HOME, { label: 'Player Feedback', to: '/staff/feedback' }]}
+        title="Feedback Detail"
+      />
 
       <Card>
         <CardHeader>
@@ -42,10 +49,14 @@ export function StaffFeedbackDetailPage() {
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <p className="font-medium text-muted-foreground">Reporter</p>
-              <p>
-                {feedback.reporter_persona_name} ({feedback.reporter_account_username})
-              </p>
+              <p>{feedbackSender(feedback)}</p>
             </div>
+            {feedback.creation_stage && (
+              <div>
+                <p className="font-medium text-muted-foreground">Creation step</p>
+                <p>{STAGE_LABELS[feedback.creation_stage]}</p>
+              </div>
+            )}
             <div>
               <p className="font-medium text-muted-foreground">Submitted</p>
               <p>{new Date(feedback.created_at).toLocaleString()}</p>

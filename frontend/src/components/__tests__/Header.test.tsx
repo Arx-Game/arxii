@@ -26,6 +26,7 @@ vi.mock('@/staff/queries', () => ({
   useOpenSubmissionCount: () => ({
     data: undefined,
   }),
+  useWaitingApplicationCount: () => 0,
 }));
 
 // The account menu (`ProfileDropdown`'s `useLogout`) wants a QueryClient and the

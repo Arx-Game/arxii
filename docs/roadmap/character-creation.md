@@ -1,5 +1,25 @@
 # Character Creation & Identity
 
+## Built (2026-12-31, #6163: Pick a Family, the houses of a realm on one screen)
+
+Before this, a player choosing a noble family saw a grid of house cards and, under it, the
+house builder's own list of lands. Nothing showed where a house stood in its realm or which
+houses had a character to take. Now the claim
+path opens on Pick a Family: the realm drawn from its top land down, each card saying how many
+characters its house can still seat and how many lands under it are free for a new house. A
+name with text shows a short line on the mouse and its long text on a click. "Join House X"
+shows the house's family tree above its places. "Customize" on a free land holds it (#6162)
+and opens the house builder at naming the house; a county's unnamed baronies are one card.
+The functions are in the Lineage step section of
+[character_creation.md](../systems/character_creation.md), "Pick a Family".
+
+**Owed on production:** the paragraph above the cards is the `family_overview_intro` text,
+written by staff with the Edit switch on the Lineage stage. Until then the screen has no
+paragraph, and the Required content page lists it.
+
+**Left out:** the standing bar the old house card drew, a count on the barony card, and any
+group-application rule for a duchy (the Upbringing's claim tier still decides what is free).
+
 ## Built (2026-12-31, #6162: a pick in the Lineage stage is held for its application)
 
 Before this, two players could each write a whole application for the same named slot or the

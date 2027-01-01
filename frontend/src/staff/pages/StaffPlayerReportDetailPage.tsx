@@ -4,6 +4,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePlayerReportDetail, useUpdatePlayerReportStatus } from '@/staff/queries';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 export function StaffPlayerReportDetailPage() {
   const navigate = useNavigate();
@@ -25,7 +27,11 @@ export function StaffPlayerReportDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Player Report Detail</h1>
+      <StaffPageHeader
+        className=""
+        parents={[STAFF_HOME, { label: 'Player Reports', to: '/staff/player-reports' }]}
+        title="Player Report Detail"
+      />
 
       <Card>
         <CardHeader>

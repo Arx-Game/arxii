@@ -227,6 +227,40 @@ describe('EditOutfitDialog', () => {
     });
   });
 
+  it('closes after an edit saved as a new outfit, and stays open after any other (#6165)', async () => {
+    // Regression for #6165: it stayed on the first outfit, so the next edit went to that one.
+    const user = userEvent.setup();
+    const { deleteSlot } = makeMutationMocks();
+    deleteSlot.mockImplementation((_vars, callbacks) => {
+      callbacks?.onSuccess?.(undefined, _vars, undefined);
+    });
+    const onOpenChange = vi.fn();
+    const shown = makeItemInstance({ id: 7, display_name: 'Silk Tunic' });
+    const added = makeItemInstance({ id: 8, display_name: 'Jade Ring' });
+
+    renderWithProviders(
+      <EditOutfitDialog
+        open={true}
+        onOpenChange={onOpenChange}
+        outfit={makeOutfit({
+          slots: [makeSlot(10, shown), makeSlot(11, added)],
+          shown_pieces: [7],
+          shown_count: 1,
+        })}
+        carriedItems={[]}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /remove jade ring/i }));
+    expect(deleteSlot).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /remove silk tunic/i }));
+    await user.click(screen.getByRole('button', { name: 'Save as new outfit' }));
+    expect(deleteSlot).toHaveBeenCalledTimes(2);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it('fires createSlot when a carried item is added', async () => {
     // Radix Popover sets `pointer-events: none` on the body when closed —
     // user-event guards against that, so we relax the check here so we can

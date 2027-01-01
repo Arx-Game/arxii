@@ -635,7 +635,7 @@ can carry coin and items): see [missives.md](missives.md).
 - `POST /api/roster/applications/{id}/review/` - `{"action": "approve"|"deny",
   "review_notes"}` drives `RosterApplication.approve()`/`.deny()`
 - `GET /api/roster/applications/pending-count/` - Count of pending applications, for
-  the staff hub badge
+  the staff alert and badges (`useWaitingApplicationCount`)
 - `POST /api/roster/applications/{id}/withdraw/` - The player who applied takes back a
   pending application (`RosterApplication.withdraw()`), which frees its slot (#5751). 204;
   400 with a `detail` once staff have answered it. Gated by `IsApplicant`: nobody else
@@ -894,7 +894,7 @@ the tab's own.
 - `RosterAdmin` - List/filter by active status and application permission
 - `RosterEntryAdmin` - Autocomplete for characters; fieldsets for status, history, notes, timestamps
 - `RosterTenureAdmin` - Autocomplete for entry/player_data; date hierarchy on start_date; displays `is_current` boolean
-- `RosterApplicationAdmin` - Bulk approve/deny actions; autocomplete for character/player_data; date hierarchy on applied_date. No longer the only review surface: staff also review from `/staff/roster-applications` via `RosterApplicationViewSet` (#3265)
+- `RosterApplicationAdmin` - Bulk approve/deny actions; autocomplete for character/player_data; date hierarchy on applied_date. No longer the only review surface: staff also review from `/staff/applications` (beside new characters' applications) via `RosterApplicationViewSet` (#3265)
 - `TenureDisplaySettingsAdmin` - Grouped fieldsets for display, communication, and roleplay preferences
 - `TenureMediaAdmin` - Autocomplete for tenure, roster entry (character art), media and mood; a Look fieldset for the crop
 - `HiddenCharacterArtAdmin` - Autocomplete for tenure and picture

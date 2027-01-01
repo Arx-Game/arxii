@@ -8,6 +8,8 @@ import {
   useFileBugReportIssue,
   useUpdateBugReportStatus,
 } from '@/staff/queries';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 export function StaffBugReportDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,7 +23,11 @@ export function StaffBugReportDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Bug Report Detail</h1>
+      <StaffPageHeader
+        className=""
+        parents={[STAFF_HOME, { label: 'Bug Reports', to: '/staff/bug-reports' }]}
+        title="Bug Report Detail"
+      />
 
       <Card>
         <CardHeader>

@@ -59,6 +59,8 @@ from world.societies.models import Organization
 
 if TYPE_CHECKING:
     from world.areas.models import Area
+    from world.character_creation.models import Beginnings
+    from world.character_sheets.models import CharacterSheet
     from world.currency.models import OrgObligation
     from world.military.models import MilitaryUnit
     from world.realms.models import Realm
@@ -275,7 +277,7 @@ class _NameFacts:
     memberships: tuple[FamilyMembership, ...]
     particles: FamilyParticles
     titles: tuple[Title, ...]
-    housed: bool
+    beginnings: Beginnings | None
 
 
 _NO_PARTICLES = FamilyParticles(born="", taken_in="")
@@ -283,6 +285,8 @@ _NO_PARTICLES = FamilyParticles(born="", taken_in="")
 
 def _name_facts_for(person: Kinsperson) -> _NameFacts:
     """One person's facts: the bounded handful of queries a single name costs."""
+    from world.character_creation.sheet_writers import creation_beginnings  # noqa: PLC0415
+
     family = person.family
     return _NameFacts(
         memberships=tuple(
@@ -297,7 +301,7 @@ def _name_facts_for(person: Kinsperson) -> _NameFacts:
             else _NO_PARTICLES
         ),
         titles=tuple(person.titles_held.all()),
-        housed=house_for_family(family) is not None,
+        beginnings=creation_beginnings(person.sheet) if person.sheet is not None else None,
     )
 
 
@@ -305,9 +309,13 @@ def _name_facts_for_many(people: Sequence[Kinsperson]) -> dict[int, _NameFacts]:
     """Every person's facts in a fixed number of queries, however many people.
 
     Active memberships, the particle pair per family (``particles_for_families``),
-    the house refs and the held titles: six flat queries for a whole tree, where
+    the creation Beginnings and the held titles: flat queries for a whole tree, where
     the per-person path costs about eight per node.
     """
+    from world.character_creation.sheet_writers import (  # noqa: PLC0415
+        creation_beginnings_by_sheet,
+    )
+
     ids = [person.pk for person in people]
     memberships_by_person: dict[int, list[FamilyMembership]] = {}
     for membership in FamilyMembership.objects.filter(
@@ -318,7 +326,9 @@ def _name_facts_for_many(people: Sequence[Kinsperson]) -> dict[int, _NameFacts]:
         family_id for family_id in {person.family_id for person in people} if family_id is not None
     ]
     particles = particles_for_families(list(Family.objects.filter(pk__in=family_ids)))
-    refs = _house_refs_by_family(family_ids)
+    beginnings_by_sheet = creation_beginnings_by_sheet(
+        [person.sheet_id for person in people if person.sheet_id is not None]
+    )
     titles_by_holder: dict[int, list[Title]] = {}
     for title in Title.objects.filter(holder_id__in=ids):
         titles_by_holder.setdefault(title.holder_id, []).append(title)
@@ -327,36 +337,56 @@ def _name_facts_for_many(people: Sequence[Kinsperson]) -> dict[int, _NameFacts]:
             memberships=tuple(memberships_by_person.get(person.pk, [])),
             particles=particles.get(person.family_id, _NO_PARTICLES),
             titles=tuple(titles_by_holder.get(person.pk, [])),
-            housed=person.family_id in refs,
+            beginnings=beginnings_by_sheet.get(person.sheet_id),
         )
         for person in people
     }
 
 
-def _personal_style(person: Kinsperson, facts: _NameFacts) -> str:
-    """The styled-degree prefix ("Queen", "Lord") from the highest held title.
+def name_prefix(
+    gender_key: str,
+    *,
+    titles: Sequence[Title] = (),
+    beginnings: Beginnings | None = None,
+    noble: bool = False,
+) -> str:
+    """The word before a name ("Queen", "Sinner", "Lady"), or "".
 
-    Authorable per Title row (holder_style_*); blank falls back to the tier's
-    PLACEHOLDER default. Untitled members of a housed family get the plain
-    courtesy style; the familyless get none.
+    The one order, for every surface: the highest title held (its row's holder_style_*,
+    blank falling back to the tier's PLACEHOLDER default), then the title the creation
+    Beginning gives, then Lord or Lady for the nobility. ``noble`` is a family that wears a
+    nobiliary particle, so a commoner family, and Arx, which has no nobility (ADR-0218),
+    get no courtesy.
     """
-    title = max(facts.titles, key=lambda t: TITLE_TIER_RANK.get(t.tier, 0), default=None)
-    key = _gender_key(person)
-    if title is None:
-        if not facts.housed:
-            return ""
-        # PLACEHOLDER courtesy pair; other/unset genders omit the style until
-        # a neutral courtesy is authored (flagged for content pass).
-        courtesy = {"male": "Lord", "female": "Lady"}
-        return courtesy.get(key, "")
-    styled = {
-        "male": title.holder_style_male,
-        "female": title.holder_style_female,
-    }.get(key, title.holder_style_neutral)
-    if styled:
-        return styled
-    defaults = DEFAULT_TIER_STYLES.get(title.tier, ("", "", ""))
-    return {"male": defaults[0], "female": defaults[1]}.get(key, defaults[2])
+    title = max(titles, key=lambda t: TITLE_TIER_RANK.get(t.tier, 0), default=None)
+    if title is not None:
+        styled = {
+            _MALE_GENDER_KEY: title.holder_style_male,
+            _FEMALE_GENDER_KEY: title.holder_style_female,
+        }.get(gender_key, title.holder_style_neutral)
+        defaults = DEFAULT_TIER_STYLES.get(title.tier, ("", "", ""))
+        return styled or {
+            _MALE_GENDER_KEY: defaults[0],
+            _FEMALE_GENDER_KEY: defaults[1],
+        }.get(gender_key, defaults[2])
+    given = beginnings.title_for(gender_key) if beginnings is not None else ""
+    if given or not noble:
+        return given
+    # PLACEHOLDER courtesy pair; other/unset genders omit the style until
+    # a neutral courtesy is authored (flagged for content pass).
+    return {_MALE_GENDER_KEY: "Lord", _FEMALE_GENDER_KEY: "Lady"}.get(gender_key, "")
+
+
+def name_prefix_for_sheet(sheet: CharacterSheet) -> str:
+    """``name_prefix`` for a character, with or without a node in a family tree."""
+    from world.character_creation.sheet_writers import creation_beginnings  # noqa: PLC0415
+
+    return name_prefix(
+        sheet.gender.key if sheet.gender is not None else "",
+        titles=list(Title.objects.filter(holder__sheet=sheet)),
+        beginnings=creation_beginnings(sheet),
+        noble=bool(resolve_particle(sheet.family)),
+    )
 
 
 def _title_suffix_text(facts: _NameFacts, mode: str) -> str:
@@ -375,7 +405,12 @@ def _compose_name(person: Kinsperson, *, degree: str, title_suffix: str, facts: 
     """``full_display_name`` over facts already fetched: the one grammar."""
     name = _name_body(person, degree, facts)
     if degree in (NameDegree.STYLED, NameDegree.FULL_FORMAL):
-        style = _personal_style(person, facts)
+        style = name_prefix(
+            _gender_key(person),
+            titles=facts.titles,
+            beginnings=facts.beginnings,
+            noble=bool(facts.particles.born),
+        )
         if style:
             name = f"{style} {name}"
     return name + _title_suffix_text(facts, title_suffix)

@@ -129,7 +129,7 @@ character-creation/
     │                        #   family selection, the life grids (no spouse, child or
     │                        #   twin: those come after creation, ADR-5102-A); keeps
     │                        #   InventedParentsCard, FamilyNamePreview, KinSlotPicker,
-    │                        #   TarotNamingRitual, TarotCardItem, FamilyCard (exported
+    │                        #   TarotNamingRitual, TarotCardItem (exported
     │                        #   for lineage/). TarotNamingRitual keeps its 78 cards
     │                        #   folded behind "Choose a card" (#5201): the surname, the
     │                        #   draw and the orientation switch are all that show until
@@ -365,6 +365,7 @@ character-creation/
     │                            #   stores (`VisibilityChoice.as_draft_keys`), so the
     │                            #   stage's change check compares like with like
     ├── ReviewStage.tsx      # Stage 11: Review and submit. The whole character grouped
+    ├── StepFeedback.tsx     # The Feedback button at the foot of every step and its box (#6180)
     │                        #   by stage (#5203, `reviewGroups.ts`, from `useReviewSheet`:
     │                        #   `GET .../drafts/{id}/review/`, the waiting sheet's payload
     │                        #   at any point in creation, keyed under the waiting sheet's
@@ -423,7 +424,7 @@ character-creation/
     │   │                        #   `useAffinities`) sits above the question for its
     │   │                        #   cards, nothing while it is blank (#5293)
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
-    │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a
+    │   │                        #   Tradition favors is tagged "+10 training" (#4659); a
     │   │                        #   list of one arrives open (#5204)
     │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "Training from <Tradition>"
     │   │                        #   funnel step (#4659), after the Resonance step, gated on
@@ -596,7 +597,17 @@ character-creation/
         │                         #   Since #5130 the claim path lists only families with
         │                         #   `has_open_seat` (plus the one the draft holds), shows
         │                         #   the seat picker under the Vacancy heading, and never
-        │                         #   the parents card (a seat's parents are staff's)
+        │                         #   the parents card (a seat's parents are staff's).
+        │                         #   Since #6163 a house-allowing claim path opens on
+        │                         #   Pick a Family (the definer's first step); a joined
+        │                         #   family shows its tree (`KinTreeGraph`) and places
+        ├── HousesOverview.tsx    # Pick a Family (#6163): the realm's lands as cards
+        │                         #   under the land each is sworn to (one card for a
+        │                         #   county's unnamed baronies), a house's characters and
+        │                         #   the free lands counted, a panel to "Join House X"
+        │                         #   or "Customize" a free land, and a row for houses
+        │                         #   with characters and no land. Its paragraph is the
+        │                         #   `family_overview_intro` copy row, drawn only when set
         ├── FamilyTemplateForm.tsx # Aspect-pick + features form for a Family Template,
         │                         #   used by the name path (#3648); the claim path's
         │                         #   own charter form is
@@ -711,8 +722,9 @@ lines are gone.
 ## The spread follows the window (#5144)
 
 `.interview-grid` runs the width of the window up to 150rem. The contents rail is its left
-column on every stage, and the chapter's own rail is the last column of `.chapter`, so the
-two rails stand at the same two edges whatever the stage holds.
+column on every stage, and the chapter's own rail is the last column of `.chapter`. A stage
+that is a reading column stops at 96rem, so its rails stay beside the column on a large
+monitor (#6195).
 
 - A stage's rail is its `aside`: the "Selections" record (`RecordRail`) and the
   stage's notes. Every stage shows the same record (owner ruling 2026-11-16, #5148:
@@ -739,9 +751,8 @@ two rails stand at the same two edges whatever the stage holds.
   `minmax(0, 1fr)` and its name wraps anywhere, so a long name cannot push a card past
   its cell at any width.
 - Under 74rem of window every stage's panel drops under the leaf, the life page's too.
-  From 74rem the panel is sticky; a reading stage lets it scroll away in a short window
-  (under 52rem tall), a `railSlot` stage keeps it in view at any height, because the
-  life page is long and its points line has to stay beside the cards being clicked.
+  From 74rem the panel is sticky at any window height, and scrolls inside itself when it is
+  taller than the window (#6195): an attribute's description shows in it.
 
 ## An element drawn through a portal is outside `.interview` (#5148)
 

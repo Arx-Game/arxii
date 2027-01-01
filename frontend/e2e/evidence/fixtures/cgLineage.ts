@@ -20,6 +20,10 @@ export interface Family {
   inherited: { facets: unknown[]; features: unknown[]; liege_name: string };
   /** A family with no seat to take is not offered on the claim path (#5130). */
   has_open_seat: boolean;
+  /** Characters still seatable here, holds taken off (#6163). */
+  available_characters: number;
+  /** The house's long text; '' for none or a placeholder (#6163). */
+  house_description: string;
 }
 
 /** `GET /api/roster/families/<id>/slots/`: the head's name and the open seats. */

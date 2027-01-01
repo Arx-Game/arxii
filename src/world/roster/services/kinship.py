@@ -1584,25 +1584,43 @@ def open_slots_for(
     return nodes, pools
 
 
+def available_characters_by_family(
+    family_ids: Iterable[int], *, held: HeldPicks | None = None
+) -> dict[int, int]:
+    """How many new characters each of these families can still seat (#6163).
+
+    The count is the unclaimed appable nodes plus the places left in the
+    family's pools, with what other live applications hold (``held``, #6162)
+    taken off: the same two tests ``open_slots_for`` applies to one family.
+    Two flat queries for a whole family list. A family with nothing open is
+    absent from the mapping, which a caller reads as 0.
+    """
+    ids = list(family_ids)
+    if not ids:
+        return {}
+    counts: dict[int, int] = defaultdict(int)
+    for family_id in (
+        Kinsperson.objects.filter(family_id__in=ids, is_appable=True, sheet__isnull=True)
+        .exclude(pk__in=held.slot_ids if held is not None else ())
+        .values_list("family_id", flat=True)
+    ):
+        counts[family_id] += 1
+    for pool in KinSlotPool.objects.filter(family_id__in=ids, count_remaining__gt=0):
+        room = pool.count_remaining if held is None else held.pool_room(pool)
+        if room > 0:
+            counts[pool.family_id] += room
+    return dict(counts)
+
+
 def open_seat_family_ids(family_ids: Iterable[int], *, held: HeldPicks | None = None) -> set[int]:
     """Which of these families a new character can still be seated in (#5130).
 
     A family is joined through a seat staff opened: an unclaimed appable node,
-    or a pool with openings left. Two flat queries for a whole family list;
-    the same two tests ``open_slots_for`` applies to one family, ``held``
-    (#6162) included.
+    or a pool with openings left. Read off ``available_characters_by_family``
+    (the families whose count is above zero), so the yes or no and the count a
+    family list shows never disagree; ``held`` (#6162) included.
     """
-    ids = list(family_ids)
-    if not ids:
-        return set()
-    seated = (
-        Kinsperson.objects.filter(family_id__in=ids, is_appable=True, sheet__isnull=True)
-        .exclude(pk__in=held.slot_ids if held is not None else ())
-        .values_list("family_id", flat=True)
-    )
-    pools = KinSlotPool.objects.filter(family_id__in=ids, count_remaining__gt=0)
-    pooled = {pool.family_id for pool in pools if held is None or held.pool_room(pool) > 0}
-    return set(seated) | pooled
+    return set(available_characters_by_family(family_ids, held=held))
 
 
 def relations_to(head: Kinsperson | None, people: Iterable[Kinsperson]) -> dict[int, str | None]:

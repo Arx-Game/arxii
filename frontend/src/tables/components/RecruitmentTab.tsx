@@ -377,7 +377,7 @@ function QueueSection({ isGM }: { isGM: boolean }) {
         {!isGM && (
           <p className="mb-3 text-sm text-muted-foreground">
             You can view but not act on applications here.{' '}
-            <Link to="/staff/roster-applications" className="underline">
+            <Link to="/staff/applications" className="underline">
               Review roster applications
             </Link>
             .
