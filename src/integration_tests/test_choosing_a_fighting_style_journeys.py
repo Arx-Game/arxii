@@ -35,6 +35,8 @@ from world.missions.factories import (
 )
 from world.missions.services.run import staff_assign_mission
 from world.scenes.constants import RoundStatus
+from world.skills.factories import MagicSkillFactory
+from world.traits.models import CharacterTraitValue
 
 STYLES_URL = "/api/covenants/combat-styles/"
 CHOOSE = "choose_fighting_style"
@@ -105,6 +107,23 @@ class ChoosingAFightingStyle(_TheYard):
         self.pick(self.dance)
         self.assertEqual(self.style(), self.dance)
 
+        self.assertIn("not found", self.telnet(self.wren, "fightingstyle The Glass Waltz"))
+        self.assertEqual(self.style(), self.dance)
+
+    def test_a_pick_gives_no_skill(self) -> None:
+        """The owner: "they just have 0 in it"."""
+        self.dance.skill = MagicSkillFactory(name="The Daring Dance")
+        self.dance.save()
+
+        self.pick(self.dance)
+
+        sheet = self.wren.sheet_data
+        shown = self.api(self.account_of(self.wren)).get(f"/api/character-sheets/{sheet.pk}/")
+        self.assertEqual(shown.json()["combat_style"]["skill_value"], 0)
+        self.assertFalse(
+            CharacterTraitValue.objects.filter(character=sheet, trait=self.dance.skill).exists()
+        )
+
     def test_the_choice_settles_at_level_two_but_a_first_pick_stays_open(self) -> None:
         self.reach_level(2)
 
@@ -122,6 +141,12 @@ class ChoosingAFightingStyle(_TheYard):
 
         self.assertIn(IN_A_FIGHT, self.telnet(self.wren, "fightingstyle The Daring Dance"))
         self.assertIsNone(self.style())
+
+        sheet = self.wren.sheet_data
+        sheet.combat_style = self.dance
+        sheet.save(update_fields=["combat_style"])
+        self.assertEqual(self.pick(self.mask), IN_A_FIGHT)
+        self.assertEqual(self.style(), self.dance)
 
     def test_a_lit_vow_goes_out_when_the_new_style_does_not_work_with_it(self) -> None:
         self.pick(self.dance)
