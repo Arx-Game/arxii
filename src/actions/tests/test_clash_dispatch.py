@@ -3,12 +3,14 @@
 The happy-path clash declaration (writes ``ClashContributionDeclaration``) is
 covered by the E2E journey test ``test_combat_clash_telnet_e2e.py``. These
 tests retain only the error-path edge cases the journey does NOT cover:
-forged clash/technique IDs and missing technique_id kwarg.
+forged clash/technique IDs, a technique the character does not know and a
+missing technique_id kwarg.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.errors import ActionDispatchError
+from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionBackend, ActionRef
 from world.character_sheets.factories import CharacterSheetFactory
@@ -20,7 +22,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.combat.models import ClashContributionDeclaration
-from world.magic.factories import TechniqueFactory
+from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
 
 
@@ -101,6 +103,39 @@ class ClashContributionDispatchTests(TestCase):
                 character=participant.character_sheet.character,
                 ref=ref,
                 kwargs={"technique_id": 999_999_999},  # pk that doesn't exist
+            )
+        self.assertEqual(ctx.exception.code, ActionDispatchError.UNKNOWN_ACTION_REF)
+        self.assertFalse(
+            ClashContributionDeclaration.objects.filter(participant=participant).exists()
+        )
+
+    @tag("regression")
+    def test_technique_the_character_does_not_know_raises_unknown_action_ref(self) -> None:
+        """Regression for #ISSUE_TBD. A technique someone else knows cannot be put into a clash.
+
+        The fight panel offers a character only their own combat techniques, and the telnet
+        ``clash`` command refuses any other, so a hand-made request naming another
+        character's technique is refused as a forged id is.
+        """
+        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        sheet = CharacterSheetFactory()
+        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
+        clash = ClashFactory(encounter=encounter, status=ClashStatus.ACTIVE)
+        # A real combat technique, known by another character and not by this one.
+        technique = TechniqueFactory(action_template=ActionTemplateFactory())
+        CharacterTechniqueFactory(character=CharacterSheetFactory(), technique=technique)
+
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT,
+            clash_id=clash.pk,
+            clash_action_slot=ClashActionSlot.FOCUSED,
+        )
+
+        with self.assertRaises(ActionDispatchError) as ctx:
+            dispatch_player_action(
+                character=participant.character_sheet.character,
+                ref=ref,
+                kwargs={"technique_id": technique.pk},
             )
         self.assertEqual(ctx.exception.code, ActionDispatchError.UNKNOWN_ACTION_REF)
         self.assertFalse(

@@ -51,6 +51,7 @@ from world.magic.constants import EffectKind, RegardPolarity, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterResonanceFactory,
+    CharacterTechniqueFactory,
     ResonanceFactory,
     TechniqueFactory,
     ThreadFactory,
@@ -251,6 +252,7 @@ class DispatchClashContributionTargetWiringTests(TestCase):
         clash.npc_opponent.save(update_fields=["objectdb"])
 
         technique = TechniqueFactory(action_template=ActionTemplateFactory(), skill=SkillFactory())
+        CharacterTechniqueFactory(character=sheet, technique=technique)
         cast_pull = CastPullDeclaration(tier=1, threads=())
         ref = ActionRef(
             backend=ActionBackend.COMBAT,

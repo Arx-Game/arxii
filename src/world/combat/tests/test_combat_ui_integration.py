@@ -14,6 +14,7 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
+from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionBackend, ActionRef
 from world.combat.constants import ClashActionSlot, ClashStatus
@@ -27,7 +28,7 @@ from world.combat.models import (
     CombatPull,
 )
 from world.combat.test_helpers import FightSetup
-from world.magic.factories import TechniqueFactory, ThreadFactory
+from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory, ThreadFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.interaction_link_services import auto_link_pose_to_actions
@@ -62,8 +63,9 @@ class CombatUIRoundTripIntegrationTests(FightSetup, TestCase):
         # An ACTIVE clash in the same encounter.
         self.clash = ClashFactory(encounter=self.encounter, status=ClashStatus.ACTIVE)
 
-        # A technique the participant will use for the clash contribution.
-        self.technique = TechniqueFactory()
+        # A combat technique the participant knows, used for the clash contribution.
+        self.technique = TechniqueFactory(action_template=ActionTemplateFactory())
+        CharacterTechniqueFactory(character=self.sheet, technique=self.technique)
 
         # --- Scene / persona setup ---
         self.scene = SceneFactory()

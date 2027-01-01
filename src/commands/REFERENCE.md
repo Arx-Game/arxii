@@ -565,7 +565,8 @@ read it when working on a specific command. The traps that apply to every comman
     and emits a COMBAT `ActionRef` with `clash_id=clash.pk` +
     `clash_action_slot=FOCUSED`. The dispatcher routes to `_dispatch_clash_contribution`
     which calls `declare_clash_contribution` (writes a `ClashContributionDeclaration`
-    consumed by `_resolve_clashes` in the round post-pass). `effort=<n>` adds
+    consumed by `_resolve_clashes` in the round post-pass). The dispatch refuses a
+    technique the fight does not offer the character (`_combat_techniques`). `effort=<n>` adds
     steps of effort to the roll and to the anima cost. Pull params are the ones `cast` takes.
 - **`combat_maneuvers.py`**: `CmdCombat` (`combat`, #1453/#1452, Succor #1744, USE_ITEM #2120)
   — the shared-verb namespace. One command routes a leading subverb (`combat flee` /

@@ -1540,8 +1540,9 @@ def _dispatch_clash_contribution(
 
     Raises:
         ActionDispatchError: With ``UNKNOWN_ACTION_REF`` if ``technique_id`` is
-            missing from ``kwargs``, ``ctx`` is not a ``CombatRoundContext``, or
-            either the ``Clash`` or ``Technique`` pk does not exist.
+            missing from ``kwargs``, ``ctx`` is not a ``CombatRoundContext``,
+            either the ``Clash`` or ``Technique`` pk does not exist, or the technique
+            is not one ``_combat_techniques`` offers this character.
         ActionDispatchError: With ``PULL_ALREADY_COMMITTED`` when the player has
             already committed a pull this round.
         ActionDispatchError: With ``PULL_INVALID`` when the pull declaration is
@@ -1572,6 +1573,12 @@ def _dispatch_clash_contribution(
     except Technique.DoesNotExist as exc:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF) from exc
 
+    # Only a technique the fight panel offers this character goes into a clash: one they
+    # know that is built for combat, or this Audere's readied ultimate.
+    sheet = ctx.participant.character_sheet
+    if technique not in _combat_techniques(sheet)[1]:
+        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+
     # Commit an optional thread pull at declaration time.  The pull bonus is
     # sourced from the CombatPull read-path during resolution; do not forward
     # cast_pull into declare_clash_contribution (avoids double-charge).
@@ -1587,7 +1594,6 @@ def _dispatch_clash_contribution(
 
     # Refused before a pull is committed, so no currency is charged for a declaration refused.
     effort_level = _clash_effort(kwargs.get("effort_level"))
-    sheet = ctx.participant.character_sheet
     cast_pull = resolve_pull_from_kwargs(sheet, kwargs)
     if cast_pull is not None:
         # The clash's target is always its NPC opponent (#1831) — Clash is a
