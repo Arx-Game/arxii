@@ -15,6 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import type { SenderContext } from '@/staff/types';
 import { staffKeys } from '@/staff/queries';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME, STAFF_INBOX } from '@/staff/utils';
 
 interface PetitionDetail {
   id: number;
@@ -86,7 +88,7 @@ export function StaffPetitionDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Petition Detail</h1>
+      <StaffPageHeader className="" parents={[STAFF_HOME, STAFF_INBOX]} title="Petition Detail" />
 
       <Card>
         <CardHeader>

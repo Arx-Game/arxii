@@ -173,7 +173,7 @@ describe('GiftStage (folio)', () => {
     ).toBeInTheDocument();
   });
 
-  it('names the Gifts and affinities a tradition teaches well on its entry (#4659)', () => {
+  it('names the Gifts and affinities a tradition favors on its entry, with the training each adds (#4659)', () => {
     const draft = createMockDraft({
       selected_path: mockPath,
       selected_tradition: null,
@@ -183,9 +183,11 @@ describe('GiftStage (folio)', () => {
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
     const line = screen.getByText(
-      (_, el) => el?.tagName === 'P' && (el.textContent ?? '').startsWith('Teaches well')
+      (_, el) => el?.tagName === 'P' && (el.textContent ?? '').startsWith('Gifts:')
     );
-    expect(line).toHaveTextContent('Teaches well Gifts: Whispers of Shadow Affinity: Abyssal');
+    expect(line).toHaveTextContent(
+      'Gifts: Whispers of Shadow +10 training Affinity: Abyssal +10 training'
+    );
     expect(screen.getByText('Whispers of Shadow', { selector: '.tag' })).toBeInTheDocument();
   });
 

@@ -242,6 +242,14 @@ describe('SkillsSection', () => {
   });
 
   // #5206, call 14: the opening speaks of the path's suggestions, so it waits for some.
+  it('shows a locked specialization with the points it requires and no way to raise it', () => {
+    renderSkillsSection({ ...mockEmptyDraft, selected_path: mockPath, draft_data: {} });
+    fireEvent.click(screen.getByRole('button', { name: /specializations/i }));
+    expect(screen.getByText('Requires 20+ points in Blades')).toBeInTheDocument();
+    expect(screen.getByText('Fencing')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Raise Fencing' })).toBeDisabled();
+  });
+
   describe('the path suggestions line', () => {
     it('is absent while the path has no suggestions', () => {
       mockCopy = { path_skills_desc: 'Your path suggests these.' };

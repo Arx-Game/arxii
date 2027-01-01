@@ -64,11 +64,7 @@ function nextSelection(
 export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
   const updateDraft = useUpdateDraft();
   const queryClient = useQueryClient();
-  const { data: options, isLoading } = useCGTechniqueOptions(
-    draft.id,
-    giftId,
-    draft.selected_species?.id
-  );
+  const { data: options, isLoading } = useCGTechniqueOptions(draft, giftId);
   const { data: personalizationOptions } = usePersonalizationOptions(draft);
   const { data: copy } = useCGExplanations();
   const selectedIds = draft.draft_data.selected_technique_ids ?? [];

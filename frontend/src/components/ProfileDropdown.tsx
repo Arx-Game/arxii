@@ -16,12 +16,15 @@ import {
   BookOpen,
   Bug,
   DoorOpen,
+  Inbox,
+  LayoutDashboard,
   Map,
   MessageSquare,
   PlusCircle,
   Shield,
   Siren,
   Sparkles,
+  UserPlus,
 } from 'lucide-react';
 
 interface ProfileDropdownProps {
@@ -126,6 +129,25 @@ export function AccountMenuContent({ account }: ProfileDropdownProps) {
       {account.is_staff && (
         <>
           <DropdownMenuSeparator />
+          <DropdownMenuLabel>Staff</DropdownMenuLabel>
+          <DropdownMenuItem asChild>
+            <Link to="/staff" className="flex items-center gap-2">
+              <LayoutDashboard className="h-4 w-4" />
+              Staff Dashboard
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/staff/inbox" className="flex items-center gap-2">
+              <Inbox className="h-4 w-4" />
+              Staff Inbox
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/staff/invites" className="flex items-center gap-2">
+              <UserPlus className="h-4 w-4" />
+              Invites
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to="/staff/world-builder" className="flex items-center gap-2">
               <Map className="h-4 w-4" />

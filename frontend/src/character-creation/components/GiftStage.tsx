@@ -269,11 +269,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const resonanceGate = 'Choose a resonance first';
   // The Techniques step and the rail name the chosen techniques (#5204), from the same
   // list TechniqueSelector fetches, asked for only once a gift is chosen.
-  const { data: techniqueOptions } = useCGTechniqueOptions(
-    completion.gift ? draft.id : undefined,
-    giftId ?? undefined,
-    draft.selected_species?.id
-  );
+  const { data: techniqueOptions } = useCGTechniqueOptions(draft, giftId);
   const techniqueNames =
     selectedTechniqueIds
       .map((id) => techniqueOptions?.find((technique) => technique.id === id)?.name)

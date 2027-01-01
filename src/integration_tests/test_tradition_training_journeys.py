@@ -514,6 +514,16 @@ class TraditionsTeachCGJourney(_StanceDrafts, FinalizationTestMixin, JourneyCase
         )
         self.assertEqual(response.status_code, 200, response.content)
 
+    def test_the_draft_says_what_a_match_is_worth_as_staff_set_it(self) -> None:
+        config = get_teaching_config()
+        config.gift_fit_training_bonus = 20
+        config.affinity_fit_training_bonus = 30
+        config.save()
+        draft = self._create_base_draft()
+        training = self._payload(draft)["magic_training"]
+        self.assertEqual(training["gift_match_points"], 20)
+        self.assertEqual(training["affinity_match_points"], 30)
+
     def test_the_tradition_list_names_the_skills_each_one_teaches(self) -> None:
         """The server sends the names; the web card composes "Teaches Reflection and Heroism".
 

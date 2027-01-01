@@ -44,7 +44,7 @@ from world.character_creation.types import (
 |-------|---------|------------|
 | `CGPointBudget` | Global CG point budget config | `name`, `starting_points`, `is_active`, `xp_conversion_rate` |
 | `StartingArea` | Selectable origin locations | `name`, `realm` (FK), `description`, `crest_art` (FK `evennia_extensions.Media`, blank shows a gradient placeholder), `default_starting_room`, `is_active`, `sort_order`, `access_level` (ALL or STAFF_ONLY) |
-| `Beginnings` | Worldbuilding paths per area; since #4395 a frame, a station and a strike-list | `name`, `starting_area` (FK), `description`, `frame` (the prose every character who starts here shares, shown at the pick; carried from the route's `frame_narrative` by migration 0244), `station` (one line of standing), `strikes_childhood`/`strikes_youth`/`strikes_adulthood` (a struck stage is absent from the life grids, `struck_stages()`), `struck_stages_text` (#4830: what the life page shows in place of the stage rows when every stage is struck; the Sleeper's), `allowed_species` (M2M), `starting_languages` (M2M), `societies` (M2M), `traditions` (M2M via `BeginningTradition`), `cg_point_cost`, `social_rank`, `beat_mode`, `art` (FK `evennia_extensions.Media`), `starting_room_override`, `prelude_mission` (FK `missions.MissionTemplate`, #2470) |
+| `Beginnings` | Worldbuilding paths per area; since #4395 a frame, a station and a strike-list | `name`, `starting_area` (FK), `description`, `frame` (the prose every character who starts here shares, shown at the pick; carried from the route's `frame_narrative` by migration 0244), `station` (one line of standing), `title`/`title_male`/`title_female` (the word before the name, derived on read by `houses.services.name_prefix`, never stored on the character), `starting_items` (M2M to `ItemTemplate`, minted once at finalize by `apply_starting_items`), `strikes_childhood`/`strikes_youth`/`strikes_adulthood` (a struck stage is absent from the life grids, `struck_stages()`), `struck_stages_text` (#4830: what the life page shows in place of the stage rows when every stage is struck; the Sleeper's), `allowed_species` (M2M), `starting_languages` (M2M), `societies` (M2M), `traditions` (M2M via `BeginningTradition`), `cg_point_cost`, `social_rank`, `beat_mode`, `art` (FK `evennia_extensions.Media`), `starting_room_override`, `prelude_mission` (FK `missions.MissionTemplate`, #2470) |
 | `OriginTemplate` | The beginning's family route (#3617; since #4395 assigned with the beginning, `services.route_for_beginning`/`assign_route`, never a player pick: "Upbringing" is retired as a player term) | `beginning` (FK), `name`, `frame_narrative`, `is_active`, `sort_order`, `cg_point_cost`, `allows_claim_family`, `allows_name_family`, `allows_no_family`, `parentage` (`Parentage`: known/unknown/adoptive, #4024; `clean()` ties it to the family flags: unknown offers only no family, adoptive needs claim or name and no no-family path; finalize writes no parents for unknown, and for adoptive turns the PC's BORN membership into ADOPTED and every parent edge into ADOPTIVE, so the #3261 name display wears the taken-in particle), `parentage_note` (prose the player reads about their parents; blank shows nothing), `claimable_kinds` (M2M `FamilyKind`; empty = every kind), `max_claim_tier` (`TitleTier`, blank = any: the highest seat a definer raised here may define, #3983; editable in the Upbringing Builder's Family paths since #4202), `family_templates` (M2M `HouseTemplate`; the name path's offered templates, #3648), `closed_distinctions` (M2M `Distinction`; this route never offers these, in any chapter, #3675; a closed one is absent for the player and named nowhere, #4979) |
 | `OriginTemplateSlot` | An authored prompt within an Upbringing (#2478, #3617, #3660) | `template` (FK), `name`, `prompt`, `example`, `sort_order`, `is_required`, `applies_to` (`FamilyPath`: claimed/named/none/any), `allows_text`, `kind` (`QuestionKind`: text/pick/group/person), `connection_kind` (`ConnectionKind`, GROUP tag), `life_stage` (`LifeStage`, GROUP tag), `anchor_source` (`AnchorSource`: pool/listed/same_as/served_house/own_family), `anchor_org_type` (FK `OrganizationType`, POOL), `anchor_society` (FK `Society`, POOL), `anchor_orgs` (M2M `Organization`, LISTED), `exclude_covert`, `same_anchor_as` (FK self; SAME_AS's source question, or a PERSON's group), `follow_up_to` (FK self), `shown_for_choices` (M2M `OriginTemplateSlotChoice`; empty = any answer) |
 | `OriginTemplateSlotChoice` | One authored pick-list answer, with its price (#3617, #3660) and, optionally, how a new family starts (`family_standing`, #4060) | `slot` (FK), `name`, `description`, `cg_point_cost`, `cost_per_influence`, `reputation_seed` (int, -1000 to 1000; GROUP only), `is_active`, `sort_order`. A choice bundles a Distinction via a `DistinctionOffer` row pointed at it (#3675), not a field of its own -- see `DistinctionOffer` below. |
@@ -1565,7 +1565,8 @@ for joining without a seat. A family with no open seat and no opening is not off
 `FamilySerializer.has_open_seat` (batched for the list by
 `roster.services.kinship.open_seat_family_ids`) and `FamilyPathSection` lists only
 families that have one, plus the family the draft already holds so its error has
-something to stand beside. The seat cards (`KinSlotPicker`, headed like the Vacancy
+something to stand beside. A house is offered on the Pick a Family screen below, and
+`FamilySerializer.available_characters` says how many characters it can still seat. The seat cards (`KinSlotPicker`, headed like the Vacancy
 picker with copy `vacancy_heading`) read `GET /api/roster/families/<id>/slots/`, whose
 seats each carry `head_relation`, what the seat is to whoever holds the house's top title
 (`houses.services.head_of_family`, `kinship.relations_to`, public record only), beside
@@ -1583,17 +1584,42 @@ the application is written (`holds.lost_pick_errors`, see "Picks are held for th
 application" below), and finalize keeps its own check as the last guard. The Service panel (a retainer
 Vacancy) is available on any resolved path except when a kin Vacancy is already chosen.
 A click on a seat or a Vacancy shows at once: `useUpdateDraft`'s optimistic merge carries
-the `<field>_id` a PATCH writes across to the `<field>` the draft reads. **Define a house** (#3983
-Plan B) is folded into this same path rather than a fourth one: when the Upbringing's
-family template has no `claimable_kind_ids` at all, or at least one open house family
-exists to claim, and the draft has no `family` yet, `FamilyPathSection.tsx` mounts
-`almanach/definer/DefinerAlmanach.tsx` inline alongside the ordinary family-claim list
-(`showHouseDefining`) — no separate "define a house" toggle, the panel is simply there
-whenever defining is eligible. A click on a house card sets `family` and so hides the panel.
-While defining is eligible, the page then draws a "Define a house" button under the chosen
-house; it clears `family` and the panel returns (#6142). A player who has already filed a
-house sees that house's name on the same button (#5773). `HouseDefiningPanel` (the pre-Plan-B, title-only version)
-is retired; the whole definer journey (pick a seat off the realm ladder, write the
+the `<field>_id` a PATCH writes across to the `<field>` the draft reads.
+
+**Pick a Family (#6163).** On the claim path the houses are one screen,
+`components/lineage/HousesOverview.tsx`, mounted by `almanach/definer/DefinerAlmanach.tsx` as
+the house builder's first step whenever the Upbringing's family template has no
+`claimable_kind_ids` at all or at least one house family exists, and the draft has no `family`.
+It replaced the "Houses" card grid and the builder's own land picker (`SeatPicker`, removed).
+The screen draws the player's realm from its top land down, read from the ladder the builder
+already loads (`GET /api/almanach/realms/<id>/ladder/?for=founder`): a realm with one top land
+draws it on top and its vassals in columns, and a click on a card opens the lands under it. A
+card names its land and its house, then "Characters: N available" when the house can seat a
+character (`FamilySerializer.available_characters`, joined to the card by the ladder row's
+`family_id`) and "Vassal Houses: N available" for the lands under it the player may take. A land
+with no house reads "Available" when the player may take it (`canClaim` in
+`almanach/definer/steps.ts`: an unclaimed, claimable land that is the top of its own chain,
+within the Upbringing's `max_claim_tier`, with a house template that fits) and "No house yet"
+when not. A
+land's unnamed baronies with no house are one card. A house that has a character and no land on
+the ladder is a plain row under the cards. A name is a link when it has text: resting on it
+shows the short line, a click shows the long text in a box under the cards, with a link to the
+house's page (`/families/<id>`) for a house. The short line is the land's `land_line` or the
+family's `description`, and the long text is `land_text` or the family's `house_description`. A
+text that is empty or starts with "PLACEHOLDER" is treated as absent (`core.text.authored_text_or_blank`
+on the server, and the page does the same for the family's `description`), so its name is plain.
+The picked card's lands up to the top are listed in the panel under the cards, with one button.
+"Join House X" saves `family_id` and the page shows the house's family tree
+(`kinship/components/KinTreeGraph`, from `GET /api/roster/families/<id>/tree/`) above the place
+cards, with a "Pick a Family" button that clears `family` and returns (#6142). "Customize" saves
+`family_id: null` and `claimed_title_id` (the hold, #6162) and opens the builder at naming the
+house; for the barony card it takes the first unnamed barony the player may take. Both open the
+view they lead to at its top. Families that are not houses keep their list, which is hidden
+while a house is joined. The paragraph above the cards is the `family_overview_intro` copy row
+and is drawn only when staff have written it; the Required content page flags it while it is
+missing (`pick-a-family-paragraph`). A player who has already filed a
+house sees that house's name on the way back to it (#5773). `HouseDefiningPanel` (the pre-Plan-B, title-only version)
+is retired; the rest of the definer journey (write the
 house's charter/kin/lands/estate, submit) is documented in
 [houses.md](houses.md)'s "Definer mode" section. The Upbringing's own
 `max_claim_tier` (`OriginTemplate`, `houses.creator.permitted_tier_rank`) caps how

@@ -185,68 +185,52 @@ class AnalyzeFixtureTests(TestCase):
         return None
 
 
-class MergeExecutionTests(TestCase):
-    """Tests for execute_import() with merge action."""
+class AddExecutionTests(TestCase):
+    """Tests for execute_import() with the add action."""
 
-    def test_merge_creates_new_records(self):
-        """Records not in DB are created during merge."""
+    def test_add_creates_new_records(self):
+        """Records not in DB are created by an add."""
         cat = ModifierCategoryFactory(name="MergeNewCat")
         fixture_data = _serialize_objects([cat])
         # Delete so it's new on import
         cat.delete()
         self.assertFalse(ModifierCategory.objects.filter(name="MergeNewCat").exists())
 
-        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.MERGE})
+        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.ADD})
 
         self.assertTrue(result.success)
         self.assertTrue(ModifierCategory.objects.filter(name="MergeNewCat").exists())
         self.assertGreaterEqual(result.total_created, 1)
 
-    def test_merge_updates_existing_records(self):
-        """Merge reports an update when a record matches by natural key.
-
-        Note: SharedMemoryModel's idmapper cache means the deserialized
-        instance shares the same Python object as the existing record.
-        Field-level updates are therefore a no-op for cached models.
-        Use the ``replace`` action for models where field changes must
-        actually be persisted. This test verifies the merge pipeline
-        runs without error and reports the update.
-        """
-        cat = ModifierCategoryFactory(name="MergeUpdateCat", description="Original")
+    def test_add_leaves_an_existing_record_alone(self):
+        """A record whose natural key exists is skipped, whatever its other fields say."""
+        cat = ModifierCategoryFactory(name="AddExistingCat", description="Original")
         fixture_data = _serialize_objects([cat])
-        # Modify the DB record so it differs from fixture
-        ModifierCategory.objects.filter(name="MergeUpdateCat").update_with_reason(
-            reason="test fixture: simulate stale row",
-            description="Modified in DB",
-        )
+        cat.description = "Modified here"
+        cat.save()
 
-        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.MERGE})
+        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.ADD})
 
-        self.assertTrue(result.success, f"Import failed: {result.error_message}")
-        merge_result = next(
-            mr
-            for mr in result.models
-            if mr.app_label == "arxii" and mr.model_name == "modifiercategory"
-        )
-        self.assertEqual(merge_result.errors, [])
-        # The pipeline reports an update even though SharedMemoryModel
-        # caching may prevent the field values from actually changing.
-        self.assertGreaterEqual(merge_result.updated, 1)
+        self.assertTrue(result.success, result.error_message)
+        [model_result] = result.models
+        self.assertEqual((model_result.created, model_result.skipped), (0, 1))
+        stored = ModifierCategory.objects.filter(name="AddExistingCat").values("description").get()
+        self.assertEqual(stored["description"], "Modified here")
 
-    def test_merge_preserves_local_only(self):
-        """Records in DB but not fixture are preserved during merge."""
+    def test_add_preserves_local_only(self):
+        """Records in DB but not fixture are preserved by an add."""
         cat_in_fixture = ModifierCategoryFactory(name="MergeFixtureCat")
         ModifierCategoryFactory(name="MergeLocalOnlyCat")
         fixture_data = _serialize_objects([cat_in_fixture])
 
-        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.MERGE})
+        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.ADD})
 
         self.assertTrue(result.success)
         # Local-only record should still exist
         self.assertTrue(ModifierCategory.objects.filter(name="MergeLocalOnlyCat").exists())
 
-    def test_merge_resolves_fks_by_natural_key(self):
-        """FK references resolve correctly via natural key during merge."""
+    def test_add_resolves_fks_by_natural_key(self):
+        """FK references resolve correctly via natural key by an add."""
         cat = ModifierCategoryFactory(name="FKResCat")
         mod_type = ModifierTargetFactory(name="FKResType", category=cat)
         fixture_data = _serialize_objects([cat, mod_type])
@@ -256,52 +240,14 @@ class MergeExecutionTests(TestCase):
         result = execute_import(
             fixture_data,
             {
-                "arxii.modifiercategory": ImportAction.MERGE,
-                "arxii.modifiertarget": ImportAction.MERGE,
+                "arxii.modifiercategory": ImportAction.ADD,
+                "arxii.modifiertarget": ImportAction.ADD,
             },
         )
 
         self.assertTrue(result.success)
         imported_type = ModifierTarget.objects.get(name="FKResType", category__name="FKResCat")
         self.assertEqual(imported_type.category.name, "FKResCat")
-
-
-class ReplaceExecutionTests(TestCase):
-    """Tests for execute_import() with replace action."""
-
-    def test_replace_deletes_and_recreates(self):
-        """Replace removes existing and inserts fixture records with original values."""
-        cat = ModifierCategoryFactory(name="ReplaceCat", description="Fixture value")
-        fixture_data = _serialize_objects([cat])
-        # Modify description in DB after serialization
-        ModifierCategory.objects.filter(name="ReplaceCat").update_with_reason(
-            reason="test fixture: simulate stale row",
-            description="Will be replaced",
-        )
-
-        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.REPLACE})
-
-        self.assertTrue(result.success)
-        self.assertGreaterEqual(result.total_deleted, 1)
-        self.assertGreaterEqual(result.total_created, 1)
-        # Use values() to bypass SharedMemoryModel cache
-        row = ModifierCategory.objects.filter(name="ReplaceCat").values("description").first()
-        self.assertIsNotNone(row)
-        self.assertEqual(row["description"], "Fixture value")
-
-    def test_replace_removes_local_only(self):
-        """Local-only records are deleted during replace."""
-        cat_fixture = ModifierCategoryFactory(name="ReplaceFixtureCat")
-        ModifierCategoryFactory(name="ReplaceLocalCat")
-        fixture_data = _serialize_objects([cat_fixture])
-
-        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.REPLACE})
-
-        self.assertTrue(result.success)
-        # The fixture record should exist
-        self.assertTrue(ModifierCategory.objects.filter(name="ReplaceFixtureCat").exists())
-        # The local-only record should be deleted
-        self.assertFalse(ModifierCategory.objects.filter(name="ReplaceLocalCat").exists())
 
 
 class ErrorHandlingTests(TestCase):
@@ -346,8 +292,8 @@ class ErrorHandlingTests(TestCase):
         result = execute_import(
             bad_fixture,
             {
-                "arxii.modifiercategory": ImportAction.MERGE,
-                "arxii.modifiertarget": ImportAction.MERGE,
+                "arxii.modifiercategory": ImportAction.ADD,
+                "arxii.modifiertarget": ImportAction.ADD,
             },
         )
 
@@ -373,7 +319,7 @@ class ErrorHandlingTests(TestCase):
 
     def test_invalid_fixture_json(self):
         """Invalid JSON returns error result."""
-        result = execute_import("not valid json {{{", {"some.model": ImportAction.MERGE})
+        result = execute_import("not valid json {{{", {"some.model": ImportAction.ADD})
 
         self.assertFalse(result.success)
         self.assertIn("deserialize", result.error_message.lower())
@@ -419,7 +365,7 @@ class RoundtripTests(TestCase):
         self.assertEqual(ModifierCategory.objects.count(), 0)
 
         # Import the fixture
-        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.MERGE})
+        result = execute_import(fixture_data, {"arxii.modifiercategory": ImportAction.ADD})
 
         self.assertTrue(result.success)
         imported = ModifierCategory.objects.get(name=original_name)
@@ -442,8 +388,8 @@ class RoundtripTests(TestCase):
         result = execute_import(
             fixture_data,
             {
-                "arxii.modifiercategory": ImportAction.MERGE,
-                "arxii.modifiertarget": ImportAction.MERGE,
+                "arxii.modifiercategory": ImportAction.ADD,
+                "arxii.modifiertarget": ImportAction.ADD,
             },
         )
 
@@ -453,40 +399,31 @@ class RoundtripTests(TestCase):
         self.assertEqual(imported_type.description, "FK roundtrip")
 
     def test_export_import_roundtrip_trait_with_rank_descriptions(self):
-        """Roundtrip for Trait with FK-based natural key child (TraitRankDescription).
-
-        Uses the ``replace`` action since Django's deserializer resolves FK
-        references at deserialization time and requires the parent to exist
-        in the DB. Replace deletes + re-creates in dependency order, so the
-        parent Trait is available when TraitRankDescription is processed.
-        """
+        """A new trait and its rank arrive in one file, and the same file again adds nothing."""
         trait = TraitFactory(name="RoundtripTrait")
         rank = TraitRankDescriptionFactory(
             trait=trait, value=30, label="Decent", description="Not bad"
         )
-
         fixture_data = _serialize_objects([trait, rank])
+        rank.delete()
+        trait.delete()
+        actions = {
+            "arxii.trait": ImportAction.ADD,
+            "arxii.traitrankdescription": ImportAction.ADD,
+        }
 
-        result = execute_import(
-            fixture_data,
-            {
-                "arxii.trait": ImportAction.REPLACE,
-                "arxii.traitrankdescription": ImportAction.REPLACE,
-            },
-        )
+        result = execute_import(fixture_data, actions)
 
         self.assertTrue(result.success, f"Import failed: {result.error_message}")
         imported_trait = Trait.objects.get(name="RoundtripTrait")
         imported_rank = TraitRankDescription.objects.get(trait=imported_trait, value=30)
-        self.assertEqual(imported_rank.label, "Decent")
-        # Use values() to bypass SharedMemoryModel cache
-        row = (
-            TraitRankDescription.objects.filter(trait__name="RoundtripTrait", value=30)
-            .values("description")
-            .first()
-        )
-        self.assertIsNotNone(row)
-        self.assertEqual(row["description"], "Not bad")
+        self.assertEqual((imported_rank.label, imported_rank.description), ("Decent", "Not bad"))
+
+        again = execute_import(fixture_data, actions)
+
+        self.assertTrue(again.success, f"Import failed: {again.error_message}")
+        self.assertEqual(again.total_created, 0)
+        self.assertEqual(Trait.objects.filter(name="RoundtripTrait").count(), 1)
 
 
 class AnalyzeFixtureFKNaturalKeyTests(TestCase):
@@ -589,28 +526,22 @@ class SelfReferentialNaturalKeyTests(TestCase):
         )
         self.assertEqual(found.pk, child.pk)
 
-    def test_merge_import_self_ref(self):
-        """Merge import works for self-referential natural keys (existing records)."""
-        category = CodexCategoryFactory(name="MergeLore")
-        root = CodexSubjectFactory(name="MergeCreatures", category=category, parent=None)
-        mid = CodexSubjectFactory(name="MergeMammals", category=category, parent=root)
-        leaf = CodexSubjectFactory(name="MergeWolf", category=category, parent=mid)
-
+    def test_add_self_ref(self):
+        """A file can hold a whole new branch: each parent exists before its child is read."""
+        category = CodexCategoryFactory(name="AddLore")
+        root = CodexSubjectFactory(name="AddCreatures", category=category, parent=None)
+        mid = CodexSubjectFactory(name="AddMammals", category=category, parent=root)
+        leaf = CodexSubjectFactory(name="AddWolf", category=category, parent=mid)
         fixture_data = _serialize_objects([category, root, mid, leaf])
+        for subject in (leaf, mid, root):
+            subject.delete()
 
-        # Modify a field so merge has something to update
-        CodexSubject.objects.filter(name="MergeWolf").update_with_reason(
-            reason="test fixture: simulate stale row",
-            description="Modified",
-        )
-
-        result = execute_import(fixture_data, {"arxii.codexsubject": ImportAction.MERGE})
+        result = execute_import(fixture_data, {"arxii.codexsubject": ImportAction.ADD})
 
         self.assertTrue(result.success, f"Import failed: {result.error_message}")
-        # Verify hierarchy is intact
-        imported_leaf = CodexSubject.objects.get(name="MergeWolf")
-        self.assertEqual(imported_leaf.parent.name, "MergeMammals")
-        self.assertEqual(imported_leaf.parent.parent.name, "MergeCreatures")
+        imported_leaf = CodexSubject.objects.get(name="AddWolf")
+        self.assertEqual(imported_leaf.parent.name, "AddMammals")
+        self.assertEqual(imported_leaf.parent.parent.name, "AddCreatures")
         self.assertIsNone(imported_leaf.parent.parent.parent)
 
     def test_analyze_self_ref_no_recursion(self):
@@ -679,7 +610,7 @@ class StaleLabelImportTests(TestCase):
         facet.delete()
         self.assertFalse(Facet.objects.filter(name="StaleLabelImportFacet").exists())
 
-        result = execute_import(stale_fixture, {"magic.facet": ImportAction.MERGE})
+        result = execute_import(stale_fixture, {"magic.facet": ImportAction.ADD})
 
         self.assertTrue(result.success, f"Import failed: {result.error_message}")
         self.assertTrue(Facet.objects.filter(name="StaleLabelImportFacet").exists())
@@ -715,12 +646,12 @@ class StaleLabelImportTests(TestCase):
 
         result = execute_import(
             fixture_data,
-            {"totally_bogus_domain.nonexistentmodel": ImportAction.MERGE},
+            {"totally_bogus_domain.nonexistentmodel": ImportAction.ADD},
         )
 
         self.assertFalse(result.success)
         all_errors = [err for mr in result.models for err in mr.errors]
         self.assertTrue(
-            any("Model not found" in err for err in all_errors),
+            any("No installed model named" in err for err in all_errors),
             all_errors,
         )

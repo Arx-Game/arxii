@@ -14,3 +14,15 @@ def with_indefinite_article(noun: str) -> str:
         return noun
     article = "an" if noun[0].lower() in _VOWELS else "a"
     return f"{article} {noun}"
+
+
+def authored_text_or_blank(text: str) -> str:
+    """``text`` as a player may read it: "" when it is empty or a placeholder.
+
+    A text staff has not written yet starts with "PLACEHOLDER" (any case); a player
+    sees no text there at all, never the marker (#6163).
+    """
+    stripped = text.strip()
+    if not stripped or stripped.upper().startswith("PLACEHOLDER"):
+        return ""
+    return text

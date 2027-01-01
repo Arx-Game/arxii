@@ -1,9 +1,11 @@
 """
-Import analysis and merge pipeline for fixture data.
+Import analysis and execution for fixture data.
 
 Provides two main entry points:
 - analyze_fixture(): dry-run comparison of fixture data against DB
-- execute_import(): atomic merge/replace/skip pipeline
+- execute_import(): adds the file's new rows, all of them or none
+
+An upload never changes or deletes a row that exists (ADR-6192).
 
 These are designed to be called from views (or tests) with raw JSON strings.
 """
@@ -21,12 +23,15 @@ from django.db import models, transaction
 from django.db.models.fields.related import ForeignKey
 
 from core.app_domains import resolve_model_by_name
-from core.natural_keys import count_natural_key_args
-from core.row_caches import forget_row_lists, forget_rows_after_rollback, pop_parent_lists_of
+from core.natural_keys import (
+    NaturalKeyMixin,
+    count_natural_key_args,
+    flush_natural_key_indexes,
+)
+from core.row_caches import forget_rows_after_rollback, pop_parent_lists_of
 from core.table_cache import forget_table_reads
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from web.admin.constants import ImportAction
-from world.character_sheets.models import CharacterSheet
 from world.checks.models import CheckType
 from world.conditions.models import ConditionStage, ConditionTemplate
 from world.traits.models import ResultChart, ResultChartOutcome
@@ -77,6 +82,21 @@ class ModelAnalysis:
     local_only_records: list[str] = field(default_factory=list)
     # Is this from an instance data app?
     is_instance_data: bool = False
+    # Does a record give a link only as a row number? The import refuses such a record.
+    has_link_by_number: bool = False
+
+    @property
+    def add_by_default(self) -> bool:
+        """Whether the preview preselects adding this model's rows.
+
+        Rows without a natural key cannot be told from the ones already stored, so they are
+        suggested only for an empty table.
+        """
+        if self.is_instance_data or self.has_link_by_number:
+            return False
+        if self.in_db and not self.has_natural_key:
+            return False
+        return self.new_count > 0
 
 
 @dataclass
@@ -99,9 +119,7 @@ class ModelImportResult:
     model_name: str
     action: str  # ImportAction value
     created: int = 0
-    updated: int = 0
     skipped: int = 0
-    deleted: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -113,8 +131,6 @@ class ImportResult:
     models: list[ModelImportResult] = field(default_factory=list)
     error_message: str = ""
     total_created: int = 0
-    total_updated: int = 0
-    total_deleted: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -187,8 +203,35 @@ def _append_nk_part(
 
 
 def _has_natural_key(model_class: type[models.Model]) -> bool:
-    """Return True if *model_class* supports natural keys."""
-    return hasattr(model_class, "NaturalKeyConfig") and hasattr(model_class, "natural_key")
+    """Return True if a file can name a row of *model_class* by its natural key."""
+    return issubclass(model_class, NaturalKeyMixin) and model_class.identity_fields() is not None
+
+
+def _is_settings_table(model_class: type[models.Model]) -> bool:
+    """Whether the model's natural key is its primary key: a table of one settings row."""
+    return hasattr(model_class, "NaturalKeyConfig") and not _has_natural_key(model_class)
+
+
+def _link_given_by_number(model_class: type[models.Model], fields: dict[str, Any]) -> str | None:
+    """Name the first link that *fields* gives only as a row number, or ``None``.
+
+    The number comes from another database, or from a row the file adds under a new number,
+    so here it may belong to an unrelated row.
+    """
+    meta = model_class._meta  # noqa: SLF001
+    for link in (*meta.fields, *meta.many_to_many):
+        if not link.is_relation:
+            continue
+        if link.primary_key and link.name not in fields:
+            return link.name
+        target_key = link.related_model._meta.pk  # noqa: SLF001
+        if not (isinstance(target_key, models.AutoField) or target_key.is_relation):
+            continue
+        given = fields.get(link.name)
+        named = given if link.many_to_many else [given]
+        if any(value is not None and not isinstance(value, list) for value in named or ()):
+            return link.name
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -428,6 +471,16 @@ def _analyze_model(
         ma.is_instance_data = True
         ma.warnings.append(f"App '{app_label}' is in the hardcoded exclusion list.")
 
+    for record in model_records:
+        link = _link_given_by_number(model_class, record.get("fields", {}))
+        if link is not None:
+            ma.has_link_by_number = True
+            ma.warnings.append(
+                f"The file gives {link} only as a row number, which may be another row here. "
+                "These rows cannot be added."
+            )
+            break
+
     try:
         ma.in_db = model_class.objects.count()
     except Exception:
@@ -437,8 +490,8 @@ def _analyze_model(
 
     if not has_nk:
         ma.warnings.append(
-            "Model has no natural key \u2014 records cannot be "
-            "individually matched. Only full replace is safe."
+            "Model has no natural key, so this page cannot tell which rows exist already. "
+            "Adding puts in every row of the file, and stops if one clashes."
         )
         ma.new_count = ma.in_file
         return ma
@@ -597,205 +650,88 @@ def _order_keys_by_deps(keys: Any) -> list[str]:
     return ordered
 
 
-def _process_model_action(
-    model_key: str,
-    objects: list,
-    action: str,
-) -> ModelImportResult:
-    """Dispatch a single model to the correct import strategy."""
-    app_label, model_name = model_key.split(".")
-    model_class = objects[0].object.__class__
+def _row_exists(model_class: type[models.Model], fields: dict[str, Any]) -> bool:
+    """Whether the database is known to hold the row that *fields* describes.
 
-    mr = ModelImportResult(
-        app_label=app_label,
-        model_name=model_name,
-        action=action,
-    )
-
-    if action == ImportAction.SKIP:
-        mr.skipped = len(objects)
-    elif action == ImportAction.REPLACE:
-        _execute_replace(model_class, objects, mr)
-    elif action == ImportAction.MERGE:
-        _execute_merge(model_class, objects, mr)
-    else:
-        mr.errors.append(f"Unknown action '{action}'; skipping.")
-        mr.skipped = len(objects)
-
-    return mr
+    Any row of a settings table is the one it describes. Of any other model without a
+    natural key, nothing is known.
+    """
+    if _is_settings_table(model_class):
+        return model_class.objects.exists()
+    if not _has_natural_key(model_class):
+        return False
+    natural_key = _extract_natural_key_from_fields(model_class, fields)
+    if natural_key is None:
+        msg = "a field of its natural key is missing"
+        raise ValueError(msg)
+    try:
+        model_class.objects.get_by_natural_key(*natural_key)
+    except model_class.DoesNotExist:
+        return False
+    return True
 
 
-def _execute_replace(
-    model_class: type[models.Model],
-    objects: list,
-    mr: ModelImportResult,
-) -> None:
-    """Replace: delete all existing, then save all deserialized objects."""
-    existing_count = model_class.objects.count()
-    model_class.objects.all().delete()
-    mr.deleted = existing_count
+def _deserialize_new_row(model_class: type[models.Model], record: dict[str, Any]) -> Any:
+    """Build the unsaved row that *record* describes.
 
-    for obj in objects:
-        try:
-            save_deserialized(obj)
+    An automatic row number in the file is dropped, and a link given by one is refused. A
+    settings row keeps its number, by which the game looks it up.
+    """
+    key = model_class._meta.pk  # noqa: SLF001
+    fields = dict(record.get("fields", {}))
+    link = _link_given_by_number(model_class, fields)
+    if link is not None:
+        msg = f"{link} is given only as a row number, which may be another row here"
+        raise ValueError(msg)
+    # The resolved label, because a pre-#2906 backup names the model by a stale one.
+    row = {"model": model_class._meta.label_lower, "fields": fields}  # noqa: SLF001
+    if isinstance(key, models.AutoField) and not _is_settings_table(model_class):
+        fields.pop(key.name, None)
+    elif key.name not in fields:
+        row["pk"] = record.get("pk")
+    [built] = serializers.deserialize("json", json.dumps([row]))
+    return built
+
+
+def _add_new_rows(model_key: str, records: list[dict[str, Any]], mr: ModelImportResult) -> None:
+    """Add each record the database does not hold yet; stop at the first that fails.
+
+    The look-up comes before the row is built, because building one under the primary key of
+    a stored row can put the file's values into the identity map as that row.
+    """
+    try:
+        model_class = resolve_model_by_name(model_key)
+        for record in records:
+            if _row_exists(model_class, record.get("fields", {})):
+                mr.skipped += 1
+                continue
+            save_deserialized(_deserialize_new_row(model_class, record))
             mr.created += 1
-        except Exception as exc:  # noqa: BLE001
-            mr.errors.append(f"Error saving record: {exc}")
+    except Exception as exc:
+        number = mr.created + mr.skipped + 1
+        logger.exception("Import stopped at %s record %s", model_key, number)
+        mr.errors.append(f"{model_key}, record {number}: {exc}")
 
 
 def save_deserialized(obj: Any) -> None:
-    """Save a deserialized record, then clear the caches its model's ``save()`` clears.
+    """Insert a deserialized record, then clear the caches its model's ``save()`` clears.
 
     ``DeserializedObject.save()`` writes through ``Model.save_base`` and so runs no model
-    ``save()`` override.
+    ``save()`` override. ``force_insert`` makes the database refuse a row that exists, where
+    a plain save would write over it.
     """
-    obj.save()
+    obj.save(force_insert=True)
     instance = obj.object
+    # So that the next record, and every later reader, finds this row by its natural key. Again
+    # on commit, because another request can fill the index before this row is visible to it.
+    flush_natural_key_indexes()
+    transaction.on_commit(flush_natural_key_indexes)
     forget_table_reads(type(instance))
     pop_parent_lists_of([instance])
     if isinstance(instance, RelatedCacheClearingMixin):
         instance.clear_related_caches()
     if isinstance(instance, ResultChart | ResultChartOutcome):
         ResultChart.clear_cache()
-
-
-def _execute_merge(
-    model_class: type[models.Model],
-    objects: list,
-    mr: ModelImportResult,
-) -> None:
-    """Merge: update existing, create new, preserve local-only."""
-    has_nk = _has_natural_key(model_class)
-
-    for obj in objects:
-        if not has_nk:
-            _merge_without_nk(obj, mr)
-        else:
-            _merge_with_nk(model_class, obj, mr)
-
-
-def _merge_without_nk(obj: Any, mr: ModelImportResult) -> None:
-    """Merge a single record without natural key support (create only)."""
-    try:
-        save_deserialized(obj)
-        mr.created += 1
-    except Exception as exc:  # noqa: BLE001
-        mr.errors.append(f"Error saving record: {exc}")
-
-
-def _merge_with_nk(
-    model_class: type[models.Model],
-    obj: Any,
-    mr: ModelImportResult,
-) -> None:
-    """Merge a single record using natural key lookup."""
-    instance = obj.object
-    nk = instance.natural_key()
-
-    try:
-        existing = model_class.objects.get_by_natural_key(*nk)
-    except model_class.DoesNotExist:
-        _merge_create_new(obj, nk, mr)
-        return
-    except Exception as exc:  # noqa: BLE001
-        mr.errors.append(f"Error looking up {nk}: {exc}")
-        return
-
-    _merge_update_existing(model_class, obj, existing, nk, mr)
-
-
-def _merge_create_new(
-    obj: Any,
-    nk: tuple[Any, ...],
-    mr: ModelImportResult,
-) -> None:
-    """Create a new record during merge (no existing match found)."""
-    try:
-        obj.object.pk = None
-        save_deserialized(obj)
-        mr.created += 1
-    except Exception as exc:  # noqa: BLE001
-        mr.errors.append(f"Error creating {nk}: {exc}")
-
-
-def _merge_update_existing(
-    model_class: type[models.Model],
-    obj: Any,
-    existing: models.Model,
-    nk: tuple[Any, ...],
-    mr: ModelImportResult,
-) -> None:
-    """Update an existing record's fields and M2M relations during merge."""
-    instance = obj.object
-    try:
-        update_fields = []
-        for model_field in model_class._meta.fields:  # noqa: SLF001
-            if model_field.primary_key:
-                continue
-            # Skip auto-managed timestamp fields to preserve local audit data
-            auto_now_fields = ("auto_now", "auto_now_add")
-            if any(getattr(model_field, f, False) for f in auto_now_fields):
-                continue
-            attname = model_field.attname
-            setattr(existing, attname, getattr(instance, attname))
-            update_fields.append(attname)
-        existing.save(update_fields=update_fields)
-        mr.updated += 1
-    except Exception as exc:  # noqa: BLE001
-        mr.errors.append(f"Error updating {nk}: {exc}")
-        return
-
-    _merge_m2m(obj, existing, nk, mr)
-
-
-def _merge_m2m(
-    obj: Any,
-    existing: models.Model,
-    nk: tuple[Any, ...],
-    mr: ModelImportResult,
-) -> None:
-    """Apply M2M data from a deserialized object to an existing record."""
-    if not obj.m2m_data:
-        return
-    for m2m_field_name, m2m_pks in obj.m2m_data.items():
-        try:
-            m2m_manager = getattr(existing, m2m_field_name)
-            m2m_manager.set(m2m_pks)
-            # The row's own lists may be read from what it links to (#5403).
-            forget_row_lists(existing)
-        except Exception as exc:  # noqa: BLE001
-            mr.errors.append(f"Error setting M2M {m2m_field_name} on {nk}: {exc}")
-
-
-def _deserialize_model_records(
-    model_key: str,
-    raw_records: list[dict[str, Any]],
-) -> tuple[list | None, str | None]:
-    """Resolve *model_key* and deserialize its raw records; return ``(objects, error)``.
-
-    Resolves via ``resolve_model_by_name`` (not ``apps.get_model`` / Django's own
-    deserializer resolution) so a pre-#2906 backup's stale domain-style label
-    (e.g. ``"magic.technique"``) still resolves. ``serializers.deserialize()``
-    reads its own ``"model"`` key straight from the JSON and would 404 on that
-    stale label, so each record's ``"model"`` key is rewritten to the resolved
-    model's real current label before being handed off.
-
-    On success returns ``(objects, None)``. On failure returns ``(None, message)``,
-    with *message* naming either an unresolvable model name or a deserialization
-    error -- the caller reports either as this model's import error.
-    """
-    try:
-        model_class = resolve_model_by_name(model_key)
-    except LookupError as exc:
-        return None, f"Model not found: {exc}"
-
-    real_label = model_class._meta.label_lower  # noqa: SLF001
-    relabeled_records = [{**record, "model": real_label} for record in raw_records]
-    model_json = json.dumps(relabeled_records)
-    try:
-        return list(serializers.deserialize("json", model_json)), None
-    except Exception as exc:  # noqa: BLE001
-        return None, f"Deserialization failed: {exc}"
 
 
 # ---------------------------------------------------------------------------
@@ -820,22 +756,21 @@ _OWNER_ROW_LISTS: tuple[tuple[type, tuple[str, ...]], ...] = (
         ("cached_stages", "cached_check_modifiers", "cached_damage_dealt_modifiers"),
     ),
     (ConditionStage, ("cached_check_modifiers", "cached_damage_dealt_modifiers")),
-    (CharacterSheet, ("cached_character_class_levels",)),
 )
 
 
 def _forget_rolled_back_rows() -> None:
-    """Drop every cached row list and table read after an import rolled back.
+    """Drop every cached row, row list and natural key that an import read before it rolled back.
 
-    A replace deletes rows, which leaves their shared instances with no pk, and an owner's
-    list then prunes them although the rollback kept the rows. The lists are popped by hand,
-    as ``core.row_caches.forget_rows_after_rollback`` does and for its reason.
+    The lists are popped by hand, as ``core.row_caches.forget_rows_after_rollback`` does and
+    for its reason.
     """
     for model, names in _OWNER_ROW_LISTS:
         for instance in model.get_all_cached_instances():
             for name in names:
                 instance.__dict__.pop(name, None)
     ResultChart.clear_cache()
+    flush_natural_key_indexes()
     forget_rows_after_rollback()
 
 
@@ -843,16 +778,13 @@ def execute_import(
     fixture_data: str,
     model_actions: dict[str, str],
 ) -> ImportResult:
-    """Execute an atomic import of fixture data.
+    """Add the new rows of a fixture, all of them or none.
 
-    *model_actions* maps ``"app_label.model_name"`` to one of
-    ``"merge"``, ``"replace"``, or ``"skip"``.
+    *model_actions* maps ``"app_label.model_name"`` to an :class:`ImportAction`. A model it
+    does not name is skipped, and any other value stops the import.
 
-    The entire operation runs inside ``transaction.atomic()``; any error
-    causes a full rollback.
-
-    Fixture records are deserialized per-model in dependency order so that
-    parent FK references exist before children are deserialized.
+    Models are handled in dependency order, so that a parent exists before a row that names
+    it is built. The first error rolls everything back.
     """
     result = ImportResult()
 
@@ -864,53 +796,23 @@ def execute_import(
         return result
 
     grouped_raw = _group_fixture_records(records)
-    ordered_keys = _ordered_model_keys_from_raw(grouped_raw)
 
     try:
         with transaction.atomic():
-            for model_key in ordered_keys:
+            for model_key in _ordered_model_keys_from_raw(grouped_raw):
+                app_label, model_name = model_key.split(".")
                 action = model_actions.get(model_key, ImportAction.SKIP)
-                if action == ImportAction.SKIP:
-                    mr = ModelImportResult(
-                        app_label=model_key.split(".")[0],
-                        model_name=model_key.split(".")[1],
-                        action=ImportAction.SKIP,
-                        skipped=len(grouped_raw[model_key]),
-                    )
-                    result.models.append(mr)
-                    continue
-
-                # Resolve + deserialize this model's records now (after deps imported)
-                objects, error = _deserialize_model_records(model_key, grouped_raw[model_key])
-                if error is not None:
-                    parts = model_key.split(".")
-                    mr = ModelImportResult(
-                        app_label=parts[0],
-                        model_name=parts[1],
-                        action=action,
-                    )
-                    mr.errors.append(error)
-                    result.models.append(mr)
-                    continue
-
-                mr = _process_model_action(model_key, objects, action)
+                mr = ModelImportResult(app_label=app_label, model_name=model_name, action=action)
                 result.models.append(mr)
-
-            # Check for errors and raise to trigger rollback
-            for mr in result.models:
-                result.total_created += mr.created
-                result.total_updated += mr.updated
-                result.total_deleted += mr.deleted
+                if action == ImportAction.SKIP:
+                    mr.skipped = len(grouped_raw[model_key])
+                elif action == ImportAction.ADD:
+                    _add_new_rows(model_key, grouped_raw[model_key], mr)
+                else:
+                    mr.errors.append(f"{model_key}: an upload cannot {action} rows")
                 if mr.errors:
-                    result.success = False
-
-            if not result.success:
-                error_details = []
-                for mr in result.models:
-                    error_details.extend(mr.errors)
-                result.error_message = "Import failed (rolled back): " + "; ".join(error_details)
-                msg = "Per-record errors detected; rolling back"
-                raise RuntimeError(msg)
+                    raise RuntimeError(mr.errors[0])
+                result.total_created += mr.created
     except Exception as exc:
         result.success = False
         result.error_message = f"Import failed (rolled back): {exc}"

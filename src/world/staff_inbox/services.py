@@ -41,13 +41,15 @@ def _reporter_summary(persona_name: str, account_username: str) -> str:
 
 
 def _feedback_to_item(obj: PlayerFeedback) -> InboxItem:
+    username = obj.reporter_account.username
+    persona = obj.reporter_persona
+    step = f" on {obj.get_creation_stage_display()}" if obj.creation_stage else ""
     return InboxItem(
         source_type=SubmissionCategory.PLAYER_FEEDBACK,
         source_pk=obj.pk,
-        title=f"Feedback: {obj.description[:60]}",
-        reporter_summary=_reporter_summary(
-            obj.reporter_persona.name,
-            obj.reporter_account.username,
+        title=f"Feedback{step}: {obj.description[:60]}",
+        reporter_summary=(
+            _reporter_summary(persona.name, username) if persona else f"Account {username}"
         ),
         created_at=obj.created_at,
         status=obj.status,
@@ -256,33 +258,28 @@ def _open_catalog_suggestion_items() -> list[InboxItem]:
     return [_catalog_suggestion_to_item(s) for s in suggestion_qs]
 
 
-# Category -> no-arg fetcher, for every source EXCEPT petitions (which need
-# ``include_ignored`` threaded through) — a data table instead of one
-# ``if _include(...)`` branch per category keeps ``get_staff_inbox`` flat as
-# sources are added (#3295 added the eighth).
-_SIMPLE_CATEGORY_FETCHERS: list[tuple[str, Callable[[], list[InboxItem]]]] = [
-    (SubmissionCategory.PLAYER_FEEDBACK, _open_feedback_items),
-    (SubmissionCategory.BUG_REPORT, _open_bug_items),
-    (SubmissionCategory.PLAYER_REPORT, _open_report_items),
-    (SubmissionCategory.SYSTEM_ERROR, _open_system_error_items),
-    (SubmissionCategory.CHARACTER_APPLICATION, _open_character_application_items),
-    (SubmissionCategory.GM_APPLICATION, _open_gm_application_items),
-    (SubmissionCategory.CATALOG_SUGGESTION, _open_catalog_suggestion_items),
-    (SubmissionCategory.CHECK_PROPOSAL, _open_check_proposal_items),
+# The no-arg fetcher of every source EXCEPT petitions (which need
+# ``include_ignored`` threaded through): a list instead of one call per source
+# keeps ``get_staff_inbox`` flat as sources are added (#3295 added the eighth).
+_SIMPLE_FETCHERS: list[Callable[[], list[InboxItem]]] = [
+    _open_feedback_items,
+    _open_bug_items,
+    _open_report_items,
+    _open_system_error_items,
+    _open_character_application_items,
+    _open_gm_application_items,
+    _open_catalog_suggestion_items,
+    _open_check_proposal_items,
 ]
 
 
-def get_staff_inbox(
-    *,
-    categories: list[str] | None = None,
-    include_ignored: bool = False,
-) -> list[InboxItem]:
+def get_staff_inbox(*, include_ignored: bool = False) -> list[InboxItem]:
     """Aggregate open items from all submission sources.
 
+    The view picks categories out of this list itself, because the count beside
+    each category filter needs every category either way.
+
     Args:
-        categories: Optional list of source_type strings (matching
-            SubmissionCategory values) to include. If None, all
-            categories are included.
         include_ignored: When True, petitions from perma-ignored senders
             (SubmitterStanding.is_ignored) are revealed instead of being
             silently excluded (#2288).
@@ -290,19 +287,10 @@ def get_staff_inbox(
     Returns:
         List of InboxItem sorted by created_at descending.
     """
-
-    def _include(cat: str) -> bool:
-        return categories is None or cat in categories
-
     items: list[InboxItem] = []
-
-    for category, fetch in _SIMPLE_CATEGORY_FETCHERS:
-        if _include(category):
-            items.extend(fetch())
-
-    if _include(SubmissionCategory.PETITION):
-        items.extend(_open_petition_items(include_ignored=include_ignored))
-
+    for fetch in _SIMPLE_FETCHERS:
+        items.extend(fetch())
+    items.extend(_open_petition_items(include_ignored=include_ignored))
     items.sort(key=lambda i: i.created_at, reverse=True)
     return items
 

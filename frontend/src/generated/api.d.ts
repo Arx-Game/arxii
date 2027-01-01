@@ -18215,6 +18215,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/magic/threads/{id}/move/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Move a facet thread to another facet for gold (#6164).
+     *
+     *     POST /api/magic/threads/{id}/move/ with ``{facet}``. The thread's ``move_cost`` says
+     *     the price in coppers.
+     */
+    post: operations['magic_threads_move_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/magic/threads/{id}/resonance-options/': {
     parameters: {
       query?: never;
@@ -35107,6 +35129,20 @@ export interface components {
      */
     CreationProvenanceEnum: 'staff' | 'gm_table' | 'player';
     /**
+     * @description * `1` - Origin
+     *     * `2` - Heritage
+     *     * `3` - Lineage
+     *     * `5` - Path
+     *     * `6` - Gift
+     *     * `7` - Attributes & Skills
+     *     * `8` - Appearance
+     *     * `9` - Identity
+     *     * `10` - Final Touches
+     *     * `11` - Review
+     * @enum {integer}
+     */
+    CreationStageEnum: 1 | 2 | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+    /**
      * @description Read-only bestiary catalog listing for the GM spawn-from-template picker (#3424).
      *
      *     Deliberately thin — no phase/break-bar internals (leak table in the #3424
@@ -37357,6 +37393,10 @@ export interface components {
       readonly standing: number | null;
       /** @description Whether a new character can still be seated here: an unclaimed open seat or a pool with openings left (#5130). */
       readonly has_open_seat: boolean;
+      /** @description How many new characters can still be seated here: unclaimed open seats plus the places left in its pools, less what other applications hold (#6163). */
+      readonly available_characters: number;
+      /** @description The long description of the house rooted in this family; '' when there is no house, no text, or a placeholder (#6163). */
+      readonly house_description: string;
     };
     /** @description Mirrors ``almanach_pages.FamilyDocument``. */
     FamilyDocument: {
@@ -40936,6 +40976,12 @@ export interface components {
       comes_with: string;
       chain_top_id: number;
       claimant_name: string;
+      /** @description The holding house's family, null for none (#6163). */
+      family_id: number | null;
+      /** @description The land's short line (its area's description); '' for none (#6163). */
+      land_line: string;
+      /** @description The land's long text (its domain's description); '' for none (#6163). */
+      land_text: string;
     };
     LandShape: {
       readonly id: number;
@@ -42738,6 +42784,10 @@ export interface components {
       readonly id: number;
       /** @description Mood name (e.g., 'Angry', 'Content', 'Flirty') */
       readonly name: string;
+    };
+    /** @description Input for ThreadViewSet.move: the facet to move the thread to (#6164). */
+    MoveThreadRequest: {
+      facet: number;
     };
     /** @description A mute the requesting player owns. */
     Mute: {
@@ -49882,8 +49932,8 @@ export interface components {
     };
     /** @description Read serializer for staff review. */
     PatchedPlayerFeedbackDetailRequest: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona?: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description?: string;
       /** @description Room the submitter was in at the time, if any. */
@@ -51700,30 +51750,62 @@ export interface components {
     /**
      * @description Write serializer - player creates feedback.
      *
-     *     Frontend supplies ``reporter_persona``; the serializer validates
-     *     that the requesting account currently plays that persona.
+     *     A supplied ``reporter_persona`` must be one the requesting account
+     *     currently plays. A player with no character sends none (#6180).
      *     ``location`` is auto-populated server-side and is not accepted as
      *     input.
      */
     PlayerFeedbackCreate: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description: string;
+      /**
+       * @description The character creation step it was written on, if any.
+       *
+       *     * `1` - Origin
+       *     * `2` - Heritage
+       *     * `3` - Lineage
+       *     * `5` - Path
+       *     * `6` - Gift
+       *     * `7` - Attributes & Skills
+       *     * `8` - Appearance
+       *     * `9` - Identity
+       *     * `10` - Final Touches
+       *     * `11` - Review
+       */
+      creation_stage?:
+        (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /**
      * @description Write serializer - player creates feedback.
      *
-     *     Frontend supplies ``reporter_persona``; the serializer validates
-     *     that the requesting account currently plays that persona.
+     *     A supplied ``reporter_persona`` must be one the requesting account
+     *     currently plays. A player with no character sends none (#6180).
      *     ``location`` is auto-populated server-side and is not accepted as
      *     input.
      */
     PlayerFeedbackCreateRequest: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description: string;
+      /**
+       * @description The character creation step it was written on, if any.
+       *
+       *     * `1` - Origin
+       *     * `2` - Heritage
+       *     * `3` - Lineage
+       *     * `5` - Path
+       *     * `6` - Gift
+       *     * `7` - Attributes & Skills
+       *     * `8` - Appearance
+       *     * `9` - Identity
+       *     * `10` - Final Touches
+       *     * `11` - Review
+       */
+      creation_stage?:
+        (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /** @description Read serializer for staff review. */
     PlayerFeedbackDetail: {
@@ -51731,11 +51813,27 @@ export interface components {
       /** @description The account that submitted this. */
       readonly reporter_account: number;
       readonly reporter_account_username: string;
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
-      readonly reporter_persona_name: string;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
+      readonly reporter_persona_name: string | null;
       /** @description Freeform feedback text from the player. */
       description: string;
+      /**
+       * @description The character creation step it was written on, if any.
+       *
+       *     * `1` - Origin
+       *     * `2` - Heritage
+       *     * `3` - Lineage
+       *     * `5` - Path
+       *     * `6` - Gift
+       *     * `7` - Attributes & Skills
+       *     * `8` - Appearance
+       *     * `9` - Identity
+       *     * `10` - Final Touches
+       *     * `11` - Review
+       */
+      readonly creation_stage:
+        (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
       /** @description Room the submitter was in at the time, if any. */
       location?: number | null;
       /** Format: date-time */
@@ -51744,8 +51842,8 @@ export interface components {
     };
     /** @description Read serializer for staff review. */
     PlayerFeedbackDetailRequest: {
-      /** @description The persona the submitter was wearing when they submitted. */
-      reporter_persona: number;
+      /** @description The persona the submitter was wearing when they submitted. Empty when it was sent from character creation or without a character. */
+      reporter_persona?: number | null;
       /** @description Freeform feedback text from the player. */
       description: string;
       /** @description Room the submitter was in at the time, if any. */
@@ -58294,6 +58392,8 @@ export interface components {
       readonly anchor_cap: number;
       /** @description Return min(level_cap, anchor_cap). */
       readonly effective_cap: number;
+      /** @description Coppers to move it to another facet (#6164); null for a thread on anything else. */
+      readonly move_cost: number | null;
       /**
        * Format: date-time
        * @description Set when owner soft-retires this thread; retired threads are excluded from list/detail views and from all pull / passive paths.
@@ -58358,6 +58458,8 @@ export interface components {
       readonly anchor_cap: number;
       /** @description Return min(level_cap, anchor_cap). */
       readonly effective_cap: number;
+      /** @description Coppers to move it to another facet (#6164); null for a thread on anything else. */
+      readonly move_cost: number | null;
       /**
        * Format: date-time
        * @description Set when owner soft-retires this thread; retired threads are excluded from list/detail views and from all pull / passive paths.
@@ -83780,6 +83882,31 @@ export interface operations {
       };
     };
   };
+  magic_threads_move_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveThreadRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Thread'];
+        };
+      };
+    };
+  };
   magic_threads_resonance_options_retrieve: {
     parameters: {
       query?: never;
@@ -89501,6 +89628,21 @@ export interface operations {
       query?: {
         created_after?: string;
         created_before?: string;
+        /**
+         * @description The character creation step it was written on, if any.
+         *
+         *     * `1` - Origin
+         *     * `2` - Heritage
+         *     * `3` - Lineage
+         *     * `5` - Path
+         *     * `6` - Gift
+         *     * `7` - Attributes & Skills
+         *     * `8` - Appearance
+         *     * `9` - Identity
+         *     * `10` - Final Touches
+         *     * `11` - Review
+         */
+        creation_stage?: 1 | 10 | 11 | 2 | 3 | 5 | 6 | 7 | 8 | 9 | null;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */

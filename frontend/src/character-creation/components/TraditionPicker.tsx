@@ -5,7 +5,7 @@
  * Reading is free (Decision 6): a tradition's full description sits in its
  * entry body, and its holder perspectives appear there too, but only once
  * it's chosen — never on hover. The body also names the Gifts and affinities
- * the tradition teaches well (#4659). Wrapped by `TraditionStep`, which guards on
+ * the tradition favors, with the training each adds (#4659). Wrapped by `TraditionStep`, which guards on
  * the draft having a selected Beginning.
  */
 
@@ -19,7 +19,8 @@ import {
   useTraditions,
 } from '../queries';
 import { NOT_YET_IMPLEMENTED } from '../constants';
-import type { CGExplanations, CharacterDraft, Tradition } from '../types';
+import type { CGExplanations, CharacterDraft, MagicTraining, Tradition } from '../types';
+import { trainingBonusLabel } from './gift/magicTraining';
 import { SchoolingStances } from './offers/SchoolingStances';
 import { PerspectivesPanel } from './PerspectivesPanel';
 
@@ -47,17 +48,24 @@ function tagFor(tradition: Tradition) {
 }
 
 /**
- * The Gifts and affinities a Tradition teaches well (#4659): its gift grant rows and
- * favored affinities, as tags. Nothing when it favors neither.
+ * The Gifts and affinities a Tradition favors (#4659): its gift grant rows and favored
+ * affinities, as tags, with the training each match adds. Nothing when it favors neither.
  */
-function TeachesWell({ tradition, copy }: { tradition: Tradition; copy?: CGExplanations }) {
+function FavoredLine({
+  tradition,
+  training,
+  copy,
+}: {
+  tradition: Tradition;
+  training?: MagicTraining;
+  copy?: CGExplanations;
+}) {
   const gifts = tradition.favored_gift_names ?? [];
   const affinities = tradition.favored_affinity_names ?? [];
   if (gifts.length === 0 && affinities.length === 0) return null;
   return (
     <p className="ledger-line">
       <LabelParts>
-        {copy?.gift_teaches_well ?? 'Teaches well'}
         {gifts.length > 0 && (
           <>
             {copy?.gift_teaches_well_gifts ?? 'Gifts:'}{' '}
@@ -67,7 +75,8 @@ function TeachesWell({ tradition, copy }: { tradition: Tradition; copy?: CGExpla
                   {name}
                 </span>
               ))}
-            </span>
+            </span>{' '}
+            {trainingBonusLabel(copy, training?.gift_match_points)}
           </>
         )}
         {affinities.length > 0 && (
@@ -79,7 +88,8 @@ function TeachesWell({ tradition, copy }: { tradition: Tradition; copy?: CGExpla
                   {name}
                 </span>
               ))}
-            </span>
+            </span>{' '}
+            {trainingBonusLabel(copy, training?.affinity_match_points)}
           </>
         )}
       </LabelParts>
@@ -152,7 +162,7 @@ export function TraditionPicker({ draft, beginningId }: TraditionPickerProps) {
           >
             <Paragraphs text={tradition.description} />
             <TeachesSkills tradition={tradition} />
-            <TeachesWell tradition={tradition} copy={copy} />
+            <FavoredLine tradition={tradition} training={draft.magic_training} copy={copy} />
             {isChosen && perspectives && perspectives.length > 0 && (
               // `.note` is scoped to `.note-group` in cg.css, so a bare panel
               // here would render unstyled; this is Marginalia's own markup.

@@ -142,7 +142,7 @@ test('the Tradition and Gift cards', async ({ page }, testInfo) => {
   await expect(page.getByText('Teaches Reflection, Villainy, and Mercy')).toBeVisible();
   await expect(page.getByText('Self-taught Awards 75')).toBeVisible();
   await expect(page.getByText('Flame Ascendant', { exact: true })).toBeVisible();
-  await expect(page.getByText('Teaches well', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('+10 training').first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('tradition-and-gift.png'), fullPage: true });
 });
 

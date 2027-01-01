@@ -18,14 +18,56 @@ interface SubmissionFormProps {
   placeholder?: string;
   successMessage: string;
   submitFn: SubmissionFn;
+  /** Sends for a player who has no character. Without it, such a player is refused. */
+  submitWithoutCharacter?: (description: string) => Promise<unknown>;
+}
+
+interface DescriptionFormProps {
+  label: string;
+  placeholder?: string;
+  submit: (description: string) => Promise<unknown>;
+  onSent: () => void;
+}
+
+/** One text box and its Submit button. */
+export function DescriptionForm({ label, placeholder, submit, onSent }: DescriptionFormProps) {
+  const [description, setDescription] = useState('');
+  const mutation = useMutation({ mutationFn: submit, onSuccess: onSent });
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (description.trim()) mutation.mutate(description.trim());
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <Textarea
+        aria-label={label}
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder={placeholder}
+        rows={8}
+        disabled={mutation.isPending}
+      />
+      {mutation.isError ? (
+        <p className="text-sm text-destructive">That did not send. Try again later.</p>
+      ) : null}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={mutation.isPending || !description.trim()}>
+          {mutation.isPending ? 'Submitting...' : 'Submit'}
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 /**
  * Generic player-submission form used by both Feedback and Bug Report pages.
  *
  * Auto-selects the user's first character's primary persona as the
- * reporter_persona. If the user has no character with a primary persona,
- * shows an error state directing them to create a character first.
+ * reporter_persona. If the user has no character with a primary persona, it
+ * sends through `submitWithoutCharacter`, or without one shows an error state
+ * directing them to create a character first.
  */
 export function SubmissionForm({
   title,
@@ -33,28 +75,19 @@ export function SubmissionForm({
   placeholder,
   successMessage,
   submitFn,
+  submitWithoutCharacter,
 }: SubmissionFormProps) {
   const navigate = useNavigate();
-  const [description, setDescription] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const { data: characters, isLoading } = useMyRosterEntriesQuery(true);
 
   const personaId =
     characters?.find((c) => c.primary_persona_id !== null)?.primary_persona_id ?? null;
 
-  const mutation = useMutation({
-    mutationFn: submitFn,
-    onSuccess: () => setSubmitted(true),
-  });
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!personaId || !description.trim()) return;
-    mutation.mutate({
-      reporter_persona: personaId,
-      description: description.trim(),
-    });
-  }
+  const submit =
+    personaId === null
+      ? submitWithoutCharacter
+      : (description: string) => submitFn({ reporter_persona: personaId, description });
 
   if (isLoading) {
     return (
@@ -64,7 +97,7 @@ export function SubmissionForm({
     );
   }
 
-  if (personaId === null) {
+  if (!submit) {
     return (
       <div className="container mx-auto max-w-2xl px-4 py-8">
         <Card>
@@ -105,23 +138,12 @@ export function SubmissionForm({
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">{intro}</p>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={placeholder}
-              rows={8}
-              disabled={mutation.isPending}
-            />
-            {mutation.isError ? (
-              <p className="text-sm text-destructive">That did not send. Try again later.</p>
-            ) : null}
-            <div className="flex justify-end">
-              <Button type="submit" disabled={mutation.isPending || !description.trim()}>
-                {mutation.isPending ? 'Submitting...' : 'Submit'}
-              </Button>
-            </div>
-          </form>
+          <DescriptionForm
+            label={title}
+            placeholder={placeholder}
+            submit={submit}
+            onSent={() => setSubmitted(true)}
+          />
         </CardContent>
       </Card>
     </div>
