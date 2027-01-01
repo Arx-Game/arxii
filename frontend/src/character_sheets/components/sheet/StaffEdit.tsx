@@ -265,7 +265,8 @@ function ChoicePicker({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const { data: items = [], isLoading } = useStaffChoiceOptions(field, true);
+  const onDraft = useContext(StaffEditContext)?.draft !== undefined;
+  const { data: items = [], isLoading } = useStaffChoiceOptions(field, true, onDraft);
   return (
     <span aria-label={label}>
       <Combobox
@@ -340,10 +341,10 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
   const { stored } = state;
   const { identity, appearance } = sheet;
   const pronouns = `${identity.pronouns.subject}/${identity.pronouns.object}/${identity.pronouns.possessive}`;
-  const rows: { label: string; node: ReactNode }[] = [
+  const all: { field: string; label: string; node: ReactNode }[] = [
     {
+      field: 'real_concept',
       label: 'Real concept',
-
       node: (
         <StaffEditable
           field="real_concept"
@@ -354,8 +355,8 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'obituary',
       label: 'Obituary',
-
       node: (
         <StaffEditable
           field="obituary"
@@ -366,8 +367,8 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'heritage',
       label: 'Heritage',
-
       node: (
         <StaffEditable
           field="heritage"
@@ -378,20 +379,20 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'build',
       label: 'Build',
-
       node: (
         <StaffEditable field="build" kind="choice" label="Build" display={appearance.build?.name} />
       ),
     },
     {
+      field: 'pronouns',
       label: 'Pronouns',
-
       node: <StaffEditable field="pronouns" kind="choice" label="Pronouns" display={pronouns} />,
     },
     {
+      field: 'tarot_reversed',
       label: 'Tarot reversed',
-
       node: (
         <StaffEditable
           field="tarot_reversed"
@@ -402,8 +403,8 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'ic_birth_year',
       label: 'Born (IC year)',
-
       node: (
         <StaffEditable
           field="ic_birth_year"
@@ -414,8 +415,8 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'true_height_inches',
       label: 'Height (inches)',
-
       node: (
         <StaffEditable
           field="true_height_inches"
@@ -428,8 +429,8 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'weight_pounds',
       label: 'Weight (pounds)',
-
       node: (
         <StaffEditable
           field="weight_pounds"
@@ -441,15 +442,15 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
     {
+      field: 'vocation',
       label: 'Vocation',
-
       node: (
         <StaffEditable field="vocation" kind="line" label="Vocation" display={stored.vocation} />
       ),
     },
     {
+      field: 'social_rank',
       label: 'Social rank',
-
       node: (
         <StaffEditable
           field="social_rank"
@@ -462,6 +463,10 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
   ];
+  // A draft holds only some of these (#6198); the rest have no value on it yet, so they
+  // are left out rather than shown with a blank stand-in as if it were the character's.
+  const { draft } = state;
+  const rows = draft ? all.filter((row) => draft.fields.has(row.field)) : all;
   return (
     <Band title="Staff edit">
       <dl className="refsheet-glance" data-testid="staff-edit-band">

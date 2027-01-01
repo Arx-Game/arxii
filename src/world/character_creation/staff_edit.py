@@ -139,7 +139,7 @@ def staff_edit_draft(draft: CharacterDraft, changes: dict[str, Any], *, request:
     """Write ``changes`` (the sheet's keys, validated) to the draft as a player's save would.
 
     Raises ``serializers.ValidationError`` with the draft serializer's own message when a
-    value is refused, keyed by the sheet's field so the page can show it where it stands.
+    value is refused, keyed by the draft's field; the page shows the message in a toast.
     """
     from world.character_creation.serializers import CharacterDraftSerializer  # noqa: PLC0415
 

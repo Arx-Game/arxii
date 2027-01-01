@@ -1003,7 +1003,8 @@ place: name (`draft_data.first_name`), concept, quote, description and backgroun
 save calls `PATCH /api/character-creation/drafts/{id}/staff-edit/`
 (`DraftStaffEditSerializer`), which accepts only those keys and writes through
 `CharacterDraftSerializer(partial=True)` (`staff_edit.staff_edit_draft`), so a staff edit passes
-the rules a player's save passes. Nothing is logged: the player sees the changed sheet when the
+the rules a player's save passes. The Staff edit band shows only the rows a draft holds (build
+and height), and its build picker offers only the builds a draft accepts (no `?all=true`). Nothing is logged: the player sees the changed sheet when the
 application comes back. `can_staff_edit_draft` is the gate; anyone else, and a draft not in
 review, gets 404. The row editors and the spellbook's staff controls stay off on a waiting
 sheet (`useStaffCharacterEditing`), since they write to a character that does not exist yet.

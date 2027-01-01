@@ -77,10 +77,10 @@ export function useRestoreProfileTextVersion(sheetId: number) {
 }
 
 /** One identity choice's options, fetched the first time its picker opens. */
-export function useStaffChoiceOptions(field: StaffChoiceField, enabled: boolean) {
+export function useStaffChoiceOptions(field: StaffChoiceField, enabled: boolean, draft = false) {
   return useQuery({
-    queryKey: ['staff-edit-options', field],
-    queryFn: STAFF_CHOICE_SOURCES[field],
+    queryKey: ['staff-edit-options', field, draft],
+    queryFn: () => STAFF_CHOICE_SOURCES[field](draft),
     enabled,
     staleTime: 5 * 60_000,
   });

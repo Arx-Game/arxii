@@ -85,6 +85,9 @@ test('staff change the concept on a waiting sheet, and the draft takes it', asyn
   // The draft's fields have an edit door; one a draft does not hold reads as it is.
   await expect(page.getByRole('button', { name: 'Edit Height (inches)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit Vocation' })).toHaveCount(0);
+  // The band keeps only the rows a draft holds: no stand-in rank or tarot.
+  await expect(page.getByText('Social rank')).toHaveCount(0);
+  await expect(page.getByText('Tarot reversed')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit Kind' })).toHaveCount(0);
   await expect(page.getByTestId('staff-rows-band')).toHaveCount(0);
   await expect(page.getByText('Staff edit: rows')).toHaveCount(0);

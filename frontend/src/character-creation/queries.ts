@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { distinctionKeys } from '@/hooks/useDistinctions';
 import { ApiError } from '@/lib/errors';
 import type { StaffEditBody } from '@/character_sheets/api';
+import { staffKeys } from '@/staff/queries';
 import {
   DRAFT_NOT_SAVED,
   patchDraftStaffEdit,
@@ -254,6 +255,8 @@ export function useWaitingSheet(draftId: number | undefined) {
     queryKey: characterCreationKeys.waitingSheet(draftId ?? 0),
     queryFn: () => fetchWaitingSheet(draftId!),
     enabled: !!draftId,
+    // Read again on every open: a claim elsewhere decides whether staff may edit (#6198).
+    staleTime: 0,
   });
 }
 
@@ -264,6 +267,8 @@ export function useDraftStaffEditMutation(draftId: number) {
     mutationFn: (body: StaffEditBody) => patchDraftStaffEdit(draftId, body),
     onSuccess: (sheet: WaitingSheetPayload) => {
       queryClient.setQueryData(characterCreationKeys.waitingSheet(draftId), sheet);
+      // The application page's summary reads the same draft.
+      queryClient.invalidateQueries({ queryKey: staffKeys.all });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'The edit was not saved.'),
   });
