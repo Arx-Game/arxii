@@ -192,6 +192,10 @@ class ApplyingForACharacter(RosterCase):
         staff = self.api(self.wren)
         denied = staff.get(QUEUE, {"status": "denied"}).json()["results"]
         self.assertEqual([row["character_name"] for row in denied], ["Marisol"])
+        # The queue opens on pending; the staff list's All asks for every one.
+        self.assertEqual(staff.get(QUEUE).json()["results"], [])
+        every = staff.get(QUEUE, {"all": "true"}).json()["results"]
+        self.assertEqual([row["id"] for row in every], [denied[0]["id"]])
         read = staff.get(f"{QUEUE}{denied[0]['id']}/").json()
         self.assertEqual(read["review_notes"], "Not a fit.")
         answered = RosterApplication.objects.get()

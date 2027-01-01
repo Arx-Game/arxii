@@ -99,10 +99,10 @@ export const staffKeys = {
     [...staffKeys.all, 'roster-application-pending-count'] as const,
 };
 
-export function useApplications(statuses: readonly string[] = []) {
+export function useApplications(statuses: readonly string[] = [], page = 1) {
   return useQuery<PaginatedResponse<DraftApplication>>({
-    queryKey: staffKeys.applications(statuses.join(',')),
-    queryFn: () => getApplications(statuses),
+    queryKey: [...staffKeys.applications(statuses.join(',')), page],
+    queryFn: () => getApplications(statuses, page),
   });
 }
 

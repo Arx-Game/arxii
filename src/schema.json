@@ -37420,6 +37420,10 @@ paths:
         on the Available shelf. ``withdraw`` is the one action that belongs to the player
         who applied, and to nobody else.
       parameters:
+      - in: query
+        name: all
+        schema:
+          type: boolean
       - name: page
         required: false
         in: query

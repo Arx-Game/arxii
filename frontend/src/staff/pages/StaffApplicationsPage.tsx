@@ -87,29 +87,38 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function NewCharacters({ statuses }: { statuses: readonly ApplicationStatus[] }) {
-  const { data, isLoading } = useApplications(statuses);
+  const [page, setPage] = useState(1);
+  const { data, isLoading } = useApplications(statuses, page);
   const applications = data?.results;
   if (isLoading) return <p className="text-muted-foreground">Loading...</p>;
   if (!applications?.length) return <p className="text-muted-foreground">No applications.</p>;
   return (
-    <div className="space-y-3">
-      {applications.map((app) => (
-        <ApplicationRow
-          key={app.id}
-          to={`/staff/applications/${app.id}`}
-          name={app.draft_name}
-          byline={`by ${app.player_name} · ${new Date(app.submitted_at).toLocaleDateString()}`}
-          badge={
-            <div className="flex items-center gap-2">
-              {app.reviewer_name && (
-                <span className="text-xs text-muted-foreground">{app.reviewer_name}</span>
-              )}
-              <Badge variant={statusVariant(app.status)}>{statusLabel(app.status)}</Badge>
-            </div>
-          }
-        />
-      ))}
-    </div>
+    <>
+      <div className="space-y-3">
+        {applications.map((app) => (
+          <ApplicationRow
+            key={app.id}
+            to={`/staff/applications/${app.id}`}
+            name={app.draft_name}
+            byline={`by ${app.player_name} · ${new Date(app.submitted_at).toLocaleDateString()}`}
+            badge={
+              <div className="flex items-center gap-2">
+                {app.reviewer_name && (
+                  <span className="text-xs text-muted-foreground">{app.reviewer_name}</span>
+                )}
+                <Badge variant={statusVariant(app.status)}>{statusLabel(app.status)}</Badge>
+              </div>
+            }
+          />
+        ))}
+      </div>
+      <NextPrevPagination
+        page={page}
+        hasPrevious={!!data?.previous}
+        hasNext={!!data?.next}
+        onPageChange={setPage}
+      />
+    </>
   );
 }
 
@@ -162,7 +171,8 @@ export function StaffApplicationsPage() {
 
       <div className="space-y-8">
         <Section title="New characters">
-          <NewCharacters statuses={selected.fresh} />
+          {/* Keyed by filter so a new one starts on its first page. */}
+          <NewCharacters key={selected.value} statuses={selected.fresh} />
         </Section>
         <Section title="Roster characters">
           {/* Keyed by filter so a new one starts on its first page. */}

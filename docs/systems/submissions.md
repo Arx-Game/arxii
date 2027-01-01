@@ -84,7 +84,8 @@ inbox, so each filter on the page can show its count. `accounts/<id>/history/`
   applications together under one status filter kept as `?status=`. It opens on **In progress**:
   new characters submitted, in review or sent back for revisions (`?status__in=` on the
   applications endpoint) and pending roster applications, each row showing its status and who
-  claimed it. The other filters are Approved, Denied, Withdrawn and All. On a review, the
+  claimed it. The other filters are Approved, Denied, Withdrawn and All (the roster queue's
+  `?all=true`, since a roster list with no status means pending only). Both lists page. On a review, the
   character's name opens the waiting sheet (`/characters/create/sheet?draft=<id>`).
 - Telnet `petition` only points at the web page and shows the status of the player's own
   petition (`commands/account/staff_contact.py`).

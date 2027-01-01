@@ -358,9 +358,9 @@ export async function getRosterApplications(
   page?: number
 ): Promise<PaginatedResponse<RosterApplicationListItem>> {
   const params = new URLSearchParams();
-  if (status) {
-    params.append('status', status);
-  }
+  // No status is every application; the server alone reads a missing one as pending.
+  if (status) params.append('status', status);
+  else params.append('all', 'true');
   if (page != null) {
     params.append('page', page.toString());
   }

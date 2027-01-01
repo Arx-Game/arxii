@@ -92161,6 +92161,7 @@ export interface operations {
   roster_applications_list: {
     parameters: {
       query?: {
+        all?: boolean;
         /** @description A page number within the paginated result set. */
         page?: number;
         /**
