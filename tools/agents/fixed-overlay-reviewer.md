@@ -1,6 +1,6 @@
 ---
 name: fixed-overlay-reviewer
-description: Checks that a fixed or floating control a diff adds or moves leaves the content under it reachable. Use when a diff adds or changes an element positioned `fixed` (a floating action button, a docked bar, a corner portal) changes a scrolling pane one can sit over, or adds a block or composer row to a fixed-height column that holds a scrolling feed, and when reviewing one. Catches the last control of a pane that no amount of scrolling brings out from under a button.
+description: Checks that a fixed or floating control a diff adds or moves leaves the content under it reachable. Use when a diff adds or changes an element positioned `fixed` (a floating action button, a docked bar, a corner portal) changes a scrolling pane one can sit over, or adds a block or composer row to a fixed-height column that holds a scrolling feed, adds or changes a `DialogContent` whose text or rows can grow, and when reviewing one. Catches the last control of a pane that no amount of scrolling brings out from under a button, and the dialog whose Close button is above the window.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -36,6 +36,15 @@ feed at 390px with every optional row of the composer showing, in a fight. The
 feed keeps a readable height and every other control can be scrolled into view
 (`frontend/e2e/battle-map-main-view.spec.ts`).
 
+## The third shape: a dialog taller than the window
+
+The shared `DialogContent` is centred and sets no height limit. A long Codex entry made one
+1018px tall in an 829px window, with its Close button above the top edge and no way to scroll
+(#6245). When a diff puts authored text or a list in a `DialogContent`, check that it has
+`max-h-[85vh] overflow-y-auto` or an inner scroll box. Keep the limit out of the shared
+component: several small dialogs hang a list of suggestions below their edge, and a scroll
+box would cut it off. The proof is `frontend/e2e/codex-popup-fits.spec.ts`.
+
 ## What to do
 
 1. **List the fixed elements** the diff adds or moves, with their offsets and
@@ -59,5 +68,5 @@ feed keeps a readable height and every other control can be scrolled into view
 
 ## What not to flag
 
-- A dialog, popover or sheet the player opens and closes.
+- A dialog, popover or sheet for what it covers: the player opens and closes it.
 - Content that is covered at one scroll position and cleared by scrolling.

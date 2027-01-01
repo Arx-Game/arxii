@@ -1,6 +1,6 @@
 ---
 name: once-only-write-reviewer
-description: Checks that a guard which decides a write that may happen only once (a reward, a roll, a payment, a new row, a status change, a group's answer) is read after the row lock, inside the same transaction as the write. Use when a diff adds or changes a service that checks a row's state and then writes, adds a `select_for_update` or `lock_run` call, adds a `get_or_create` or `update_or_create` behind a check, or adds a request a player can send twice, and when reviewing one. Catches the double click that pays twice, the late answer written for a step that is gone, and the second save of a deleted row that ends in a server error.
+description: Checks that a guard which decides a write that may happen only once (a reward, a roll, a payment, a new row, a status change, a group's answer) is read after the row lock, inside the same transaction as the write. Use when a diff adds or changes a service that checks a row's state and then writes, adds a `select_for_update` or `lock_run` call, adds a `get_or_create` or `update_or_create` behind a check, or adds a request a player can send twice, or decides from a status whether something is offered again, and when reviewing one. Catches the double click that pays twice, the late answer written for a step that is gone, and the second save of a deleted row that ends in a server error.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -33,7 +33,11 @@ every test sent one request at a time.
    sibling functions. List them with `grep` on the model's name.
 6. The lock is held until the write commits. A nested `atomic()` keeps it to the outer end,
    and a lock taken in a callee does not cover what the caller read before.
-7. With no row to lock, a unique constraint must stand behind the guard, and the refusal it
+7. The guard counts every state between "not taken" and "done". A mission that was finished
+   and not yet reported was neither active nor complete, so an NPC offered a mission that pays
+   once a second time (#6245). List the members of the status enum and say what the guard
+   answers for each.
+8. With no row to lock, a unique constraint must stand behind the guard, and the refusal it
    raises reaches the player in words.
 
 ## The proof to ask for
