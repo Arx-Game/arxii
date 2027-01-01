@@ -1,0 +1,100 @@
+import { devices, expect, test, type Page } from '@playwright/test';
+
+import { CRADLE, mockCg } from './fixtures/cgLineage';
+
+/**
+ * Pictures for #6208, the Beginnings list: the frame shows over a row on mouseover and leaves the
+ * opened entry, and a click on the opened text closes it. The production build with
+ * made-up answers.
+ */
+
+const FRAME = 'Lorem ipsum dolor sit amet, the frame of this beginning. '.repeat(4).trim();
+const LONG = Array.from(
+  { length: 14 },
+  (_, i) => `Part ${i + 1}. ${'Lorem ipsum dolor sit amet. '.repeat(18)}`
+).join('\n\n');
+
+async function openHeritage(page: Page) {
+  const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
+  const base = draft.selected_beginnings as Record<string, unknown>;
+  draft.current_stage = 2;
+  draft.selected_beginnings = null;
+  const rows = ['First', 'Second', 'Third'].map((name, i) => ({
+    ...base,
+    id: 900 + i,
+    name,
+    description: LONG,
+    frame: name === 'Third' ? '' : FRAME,
+  }));
+  await page.route('**/api/character-creation/beginnings/?*', (route) =>
+    route.fulfill({ json: rows })
+  );
+  await page.goto('/characters/create');
+  await expect(row(page, 'Second')).toBeVisible();
+}
+
+const row = (page: Page, name: string) =>
+  page.getByRole('list', { name: 'Beginnings' }).locator('summary', { hasText: name });
+const entry = (page: Page, name: string) => row(page, name).locator('..');
+const card = (page: Page) => page.locator('.entry-preview-card');
+
+test.describe('a desktop', () => {
+  // The shared config gives every page a touch screen, which has no mouseover.
+  test.use({ hasTouch: false });
+
+  test('the frame shows on mouseover and a click on the text closes the entry', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openHeritage(page);
+
+    await row(page, 'Second').hover();
+    await expect(card(page)).toHaveText(FRAME);
+    await expect(card(page)).toHaveCSS('opacity', '1');
+    await page.screenshot({ path: testInfo.outputPath('mouseover.png') });
+
+    // The card does not hold the mouse: the row above takes it, and a row with no frame has none.
+    await row(page, 'First').hover();
+    await expect(card(page)).toHaveCount(1);
+    await row(page, 'Third').hover();
+    await expect(card(page)).toHaveCount(0);
+
+    await row(page, 'Second').locator('.entry-name').click();
+    await expect(entry(page, 'Second')).toHaveAttribute('open', '');
+    const inBody = entry(page, 'Second').locator('.entry-preview');
+    expect((await inBody.boundingBox())!.height).toBeLessThanOrEqual(1);
+
+    // Deep in the text: a selection keeps it open, a plain click closes it and shows its row.
+    const deep = entry(page, 'Second').locator('.entry-prose > p', { hasText: 'Part 12.' });
+    await deep.scrollIntoViewIfNeeded();
+    await expect(row(page, 'Second')).not.toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('deep-in-the-text.png') });
+    const box = (await deep.boundingBox())!;
+    await page.mouse.move(box.x + 10, box.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 15);
+    await page.mouse.up();
+    await expect(entry(page, 'Second')).toHaveAttribute('open', '');
+    await deep.click({ position: { x: 20, y: 60 } });
+    await expect(entry(page, 'Second')).not.toHaveAttribute('open');
+    await expect(row(page, 'Second')).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: testInfo.outputPath('closed-again.png') });
+  });
+});
+
+test.describe('a phone', () => {
+  const { viewport, userAgent, isMobile, hasTouch } = devices['Pixel 7'];
+  test.use({ viewport, userAgent, isMobile, hasTouch });
+
+  test('reads the frame at the head of the opened entry', async ({ page }, testInfo) => {
+    await openHeritage(page);
+    await row(page, 'Second').locator('.entry-name').tap();
+    const frame = entry(page, 'Second').locator('.entry-preview');
+    await expect(frame).toHaveText(FRAME);
+    expect((await frame.boundingBox())!.height).toBeGreaterThan(40);
+    await page.screenshot({ path: testInfo.outputPath('phone.png') });
+    await frame.tap();
+    await expect(entry(page, 'Second')).not.toHaveAttribute('open');
+  });
+});

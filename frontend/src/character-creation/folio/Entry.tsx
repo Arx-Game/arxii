@@ -1,6 +1,7 @@
 /** Entries, not cards (#3540): a details/summary index entry with reading first, choosing second. */
 import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 
 export function EntryList({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -35,7 +36,26 @@ interface EntryProps {
   onSetAside?: () => void;
   /** Lines read in the closed entry too, under the name row (a style's attacks and defends). */
   profile?: ReactNode;
+  /** Prose shown over the name row on mouseover or focus. A screen with no mouse reads
+   *  it at the head of the opened entry instead (cg.css, `.entry-preview`). */
+  preview?: string;
   children: ReactNode;
+}
+
+/**
+ * A press on the reading itself closes the entry, so a long one need not be scrolled
+ * back to its name. Controls, links, nested fields and a text selection keep the press.
+ */
+function closeFromReading(event: MouseEvent<HTMLDivElement>) {
+  const body = event.currentTarget;
+  const target = event.target as Element;
+  const onReading = target === body || target.closest('p, img')?.parentElement === body;
+  if (!onReading || target.closest('a, button') || window.getSelection()?.toString()) return;
+  const entry = body.closest('details');
+  if (!entry) return;
+  entry.open = false;
+  // The name row may be far above the screen by now.
+  entry.scrollIntoView({ block: 'nearest' });
 }
 
 export function Entry({
@@ -50,6 +70,7 @@ export function Entry({
   onChoose,
   onSetAside,
   profile,
+  preview,
   children,
 }: EntryProps) {
   const pressMark = (event: MouseEvent<HTMLButtonElement>) => {
@@ -64,50 +85,67 @@ export function Entry({
   };
   return (
     <li className={[chosen ? 'chosen' : '', closed ? 'closed' : ''].join(' ').trim()}>
-      <details className="entry" open={open}>
-        <summary>
-          <span className="entry-head">
-            {lead && (
-              <span className="entry-lead" aria-hidden="true">
-                {lead}
+      <HoverCard openDelay={200} closeDelay={0}>
+        <details className="entry" open={open}>
+          <HoverCardTrigger asChild>
+            <summary>
+              <span className="entry-head">
+                {lead && (
+                  <span className="entry-lead" aria-hidden="true">
+                    {lead}
+                  </span>
+                )}
+                <span className="entry-name">{name}</span>
+                {gloss && <span className="entry-gloss">{gloss}</span>}
               </span>
-            )}
-            <span className="entry-name">{name}</span>
-            {gloss && <span className="entry-gloss">{gloss}</span>}
-          </span>
-          <span className="entry-tag">
-            <span>
-              {tag}
-              {tags && tags.length > 0 && (
-                <span className="tags">
-                  {tags.map((extra) => (
-                    <span key={extra} className="tag">
-                      {extra}
+              <span className="entry-tag">
+                <span>
+                  {tag}
+                  {tags && tags.length > 0 && (
+                    <span className="tags">
+                      {tags.map((extra) => (
+                        <span key={extra} className="tag">
+                          {extra}
+                        </span>
+                      ))}
                     </span>
-                  ))}
+                  )}
                 </span>
-              )}
-            </span>
-            {!closed && onChoose && (
-              <button
-                type="button"
-                className="entry-mark"
-                aria-pressed={chosen}
-                aria-label={`${chosen ? 'Selected' : 'Select'} ${name}`}
-                disabled={chosen && !onSetAside}
-                onClick={pressMark}
-              >
-                <span className="mark-box" aria-hidden="true">
-                  {chosen ? '✓' : ''}
-                </span>
-                {chosen ? 'Selected' : 'Select'}
-              </button>
-            )}
-          </span>
-          {profile && <span className="entry-profile">{profile}</span>}
-        </summary>
-        <div className="entry-prose">{children}</div>
-      </details>
+                {!closed && onChoose && (
+                  <button
+                    type="button"
+                    className="entry-mark"
+                    aria-pressed={chosen}
+                    aria-label={`${chosen ? 'Selected' : 'Select'} ${name}`}
+                    disabled={chosen && !onSetAside}
+                    onClick={pressMark}
+                  >
+                    <span className="mark-box" aria-hidden="true">
+                      {chosen ? '✓' : ''}
+                    </span>
+                    {chosen ? 'Selected' : 'Select'}
+                  </button>
+                )}
+              </span>
+              {profile && <span className="entry-profile">{profile}</span>}
+            </summary>
+          </HoverCardTrigger>
+          {/* An entry with nothing to choose is a step that holds controls: it stays open. */}
+          <div
+            className="entry-prose"
+            role="presentation"
+            onClick={onChoose ? closeFromReading : undefined}
+          >
+            {preview && <p className="entry-preview">{preview}</p>}
+            {children}
+          </div>
+        </details>
+        {preview && (
+          <HoverCardContent side="top" align="start" className="entry-preview-card">
+            {preview}
+          </HoverCardContent>
+        )}
+      </HoverCard>
     </li>
   );
 }
