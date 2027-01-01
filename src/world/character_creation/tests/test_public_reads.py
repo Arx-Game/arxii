@@ -76,10 +76,10 @@ class PublicCGReadsTest(TestCase):
 
     def test_starting_area_lists_its_species_by_parent(self) -> None:
         """Each species a player can pick here, once, and a subspecies as its parent (#6210)."""
-        khati = SpeciesFactory(name="Khati", sort_order=2)
+        khati = SpeciesFactory(name="Khati")
         cani = SpeciesFactory(name="Cani", parent=khati)
         feli = SpeciesFactory(name="Feli", parent=khati)
-        human = SpeciesFactory(name="Human", sort_order=1)
+        human = SpeciesFactory(name="Human")
         hidden = SpeciesFactory(name="Kept Back")
         self.open_beginning.allowed_species.set([cani, feli, human])
         other = BeginningsFactory(name="The Other One", starting_area=self.area)

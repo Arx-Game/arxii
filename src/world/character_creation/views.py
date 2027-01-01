@@ -246,12 +246,9 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
         rows = (
             Beginnings.objects.filter(is_active=True, allowed_species__isnull=False)
             .annotate(
-                species_name=Coalesce("allowed_species__parent__name", "allowed_species__name"),
-                species_order=Coalesce(
-                    "allowed_species__parent__sort_order", "allowed_species__sort_order"
-                ),
+                species_name=Coalesce("allowed_species__parent__name", "allowed_species__name")
             )
-            .order_by("species_order", "species_name", "sort_order", "name")
+            .order_by("species_name", "sort_order", "name")
             .values_list("starting_area_id", "species_name", "name")
         )
         # Dicts, not lists: two kinds of Khati on one Beginning name it once.

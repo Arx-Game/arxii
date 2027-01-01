@@ -141,14 +141,16 @@ export function HeritageStage({
     );
 
   // A subspecies is named by its parent: Khati stands for every kind of Khati.
-  const speciesOf = (b: Beginnings) => [
-    ...new Set(
-      allSpecies
-        ?.filter((s) => b.allowed_species_ids.includes(s.id))
-        .map((s) => s.parent_name ?? s.name)
-    ),
-  ];
-  const hereNames = [...new Set(beginnings?.flatMap(speciesOf))].sort((x, y) => x.localeCompare(y));
+  const byName = (x: string, y: string) => x.localeCompare(y);
+  const speciesOf = (b: Beginnings) =>
+    [
+      ...new Set(
+        allSpecies
+          ?.filter((s) => b.allowed_species_ids.includes(s.id))
+          .map((s) => s.parent_name ?? s.name)
+      ),
+    ].sort(byName);
+  const hereNames = [...new Set(beginnings?.flatMap(speciesOf))].sort(byName);
   // No filter where there is nothing to choose between, or for a species no beginning here takes.
   const filters = onSpeciesFilter && hereNames.length > 1;
   const species = filters && hereNames.includes(speciesFilter) ? speciesFilter : '';
