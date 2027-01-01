@@ -307,6 +307,11 @@ active edict, but no action or endpoint exposes it.
   published liege (see ADR-0315 for what `claim_grants` on it swallows).
   `_ensure_demo_capital` marks (or plants) a CITY-level `Area` as the realm's
   `is_capital` row, since the definer Estate leaf gates on one existing.
+- **The style before a name:** `name_prefix` decides it for every surface: the highest held
+  title, then the title of the creation Beginning (`Beginnings.title_for`), then Lord or Lady
+  for a member of a family with a nobiliary particle. Arx has no particles, so an Arx family
+  gives no courtesy. The character sheet's heading and the creation review read it
+  (`name_prefix_for_sheet`, `compose_fullname(prefix=)`); poses and room lists use the bare name.
 - **Persona/web (#3261):** `PersonaSerializer.display_name` renders the
   particled name at the persona's preferred degree (non-primary faces stay
   bare — a mask never leaks the née segment); `POST
