@@ -21,7 +21,7 @@
  * submitted, in review or sent back, and the page reads "Not found." in the sheet's frame.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import '@/character_sheets/sheet.css';
 import type { CharacterSheetPayload } from '@/character_sheets/api';
@@ -89,11 +89,15 @@ export function WaitingSheetPage() {
   const sheetQuery = useWaitingSheet(draftId);
   const [section, setSection] = useState<SheetSection>('sheet');
   const staffSave = useDraftStaffEditMutation(draftId ?? 0);
-  const staffDraft: StaffEditDraft = {
-    fields: DRAFT_FIELDS,
-    save: (body, onDone) => staffSave.mutate(body, { onSuccess: onDone }),
-    isSaving: staffSave.isPending,
-  };
+  const { mutate: saveDraft, isPending: isSaving } = staffSave;
+  const staffDraft = useMemo<StaffEditDraft>(
+    () => ({
+      fields: DRAFT_FIELDS,
+      save: (body, onDone) => saveDraft(body, { onSuccess: onDone }),
+      isSaving,
+    }),
+    [saveDraft, isSaving]
+  );
 
   if (ownDraft.isLoading || sheetQuery.isLoading) {
     return <WaitingFrame>Loading…</WaitingFrame>;

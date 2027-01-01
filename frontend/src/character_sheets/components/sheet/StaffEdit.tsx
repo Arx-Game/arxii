@@ -9,7 +9,7 @@
  * every wrapper renders exactly the display it was given.
  */
 
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { LabelParts } from '@/components/LabelParts';
 import { History, Pencil } from 'lucide-react';
 
@@ -47,8 +47,12 @@ export function StaffEditProvider({
   children: ReactNode;
 }) {
   const [on] = useStaffEditMode();
-  const value =
-    on && sheet?.staff_edit ? { sheetId: sheet.id, stored: sheet.staff_edit, draft } : null;
+  const sheetId = sheet?.id;
+  const stored = sheet?.staff_edit;
+  const value = useMemo(
+    () => (on && stored && sheetId !== undefined ? { sheetId, stored, draft } : null),
+    [on, sheetId, stored, draft]
+  );
   return <StaffEditContext.Provider value={value}>{children}</StaffEditContext.Provider>;
 }
 
