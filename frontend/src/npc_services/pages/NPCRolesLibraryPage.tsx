@@ -16,6 +16,8 @@ import { Label } from '@/components/ui/label';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useCreateRole, useRoles } from '../queries';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 export function NPCRolesLibraryPage() {
   const [search, setSearch] = useState('');
@@ -57,9 +59,7 @@ export function NPCRolesLibraryPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 py-6">
-      <div>
-        <h1 className="text-2xl font-semibold">NPC Roles</h1>
-      </div>
+      <StaffPageHeader parents={[STAFF_HOME]} title="NPC Roles" className="" />
 
       <CreateRoleCard />
 

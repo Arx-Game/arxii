@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict
 from typing import Any
 
@@ -11,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from world.player_submissions.constants import SubmissionCategory
 from world.staff_inbox.filters import StaffInboxFilterSerializer
 from world.staff_inbox.services import (
     get_account_submission_history,
@@ -32,9 +34,15 @@ class StaffInboxView(APIView):
         page_num = data["page"]
         page_size = data["page_size"]
 
-        items = get_staff_inbox(
-            categories=categories,
-            include_ignored=data["include_ignored"],
+        # Every open item is read once: the counts beside each category filter
+        # come from the whole inbox, and the page from the chosen categories.
+        everything = get_staff_inbox(include_ignored=data["include_ignored"])
+        counted = Counter(item.source_type for item in everything)
+        category_counts = {category: counted[category] for category in SubmissionCategory.values}
+        items = (
+            [item for item in everything if item.source_type in categories]
+            if categories
+            else everything
         )
         paginator = Paginator(items, page_size)
         try:
@@ -57,6 +65,7 @@ class StaffInboxView(APIView):
                 "page_size": page_size,
                 "num_pages": paginator.num_pages,
                 "current_page": current_page,
+                "category_counts": category_counts,
                 "results": results,
             },
         )

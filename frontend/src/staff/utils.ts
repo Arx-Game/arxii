@@ -1,6 +1,10 @@
+import type { BreadcrumbCrumb } from '@/missions/components/StudioBreadcrumb';
 import type { InboxItem, PlayerFeedback, SubmissionStatus } from '@/staff/types';
 
-export function detailPath(item: InboxItem): string {
+/** Where staff open an inbox item. A path under `/admin/` is a Django admin page,
+ *  outside the web app, so it is a full page load and not a router link. `null` means
+ *  nothing in the web app or the admin reviews this kind yet. */
+export function detailPath(item: InboxItem): string | null {
   switch (item.source_type) {
     case 'player_feedback':
       return `/staff/feedback/${item.source_pk}`;
@@ -16,7 +20,15 @@ export function detailPath(item: InboxItem): string {
       return `/staff/system-errors/${item.source_pk}`;
     case 'petition':
       return `/staff/petitions/${item.source_pk}`;
+    case 'catalog_suggestion':
+      return `/admin/arxii/catalogsuggestion/${item.source_pk}/change/`;
+    case 'check_proposal':
+      return null;
   }
+}
+
+export function opensInAdmin(path: string): boolean {
+  return path.startsWith('/admin/');
 }
 
 export function statusVariant(status: string): 'default' | 'secondary' | 'outline' {
@@ -38,6 +50,10 @@ export const STATUS_OPTIONS: { label: string; value: SubmissionStatus | undefine
   { label: 'Reviewed', value: 'reviewed' },
   { label: 'Dismissed', value: 'dismissed' },
 ];
+
+/** The first step of every staff trail. */
+export const STAFF_HOME: BreadcrumbCrumb = { label: 'Staff', to: '/staff' };
+export const STAFF_INBOX: BreadcrumbCrumb = { label: 'Inbox', to: '/staff/inbox' };
 
 /** Who sent a note: the face they wore and the account, or the account alone (#6180). */
 export function feedbackSender(item: PlayerFeedback): string {

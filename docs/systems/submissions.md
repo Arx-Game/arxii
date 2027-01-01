@@ -50,10 +50,12 @@ player can also list and read their own petitions.
 
 ## Staff inbox (`world.staff_inbox`, `/api/staff-inbox/`, staff only)
 
-`get_staff_inbox(categories, include_ignored)` gathers the open items of every source into
+`get_staff_inbox(include_ignored)` gathers the open items of every source into
 `InboxItem` rows: the submissions above, pending character and GM applications and GM catalog
-suggestions. Petitions from an ignored sender are left out unless `include_ignored` is set.
-Only petitions are filtered that way. `accounts/<id>/history/`
+suggestions, and players' check proposals. Petitions from an ignored sender are left out unless `include_ignored` is set.
+Only petitions are filtered that way. The endpoint picks the asked `categories` out of that list,
+and its reply's `category_counts` holds the open count of every category across the whole
+inbox, so each filter on the page can show its count. `accounts/<id>/history/`
 (`get_account_submission_history`) is the per-account drill-down.
 
 ## Web and telnet
@@ -63,6 +65,22 @@ Only petitions are filtered that way. `accounts/<id>/history/`
   with no row it reads "Feedback". Staff read the step on `/staff/feedback` and filter by it.
 - Players file a petition at `/petition` (`PetitionPage`), linked from the Profile menu.
 - Staff resolve one at `/staff/petitions/:id` (`StaffPetitionDetailPage`). `StaffInboxPage`
-  shows the sender's kudos and track record, sorts by kudos and can reveal ignored senders.
+  shows the sender's kudos and track record, sorts by kudos and can reveal ignored senders;
+  those two controls show only while petitions are in view.
+- `StaffInboxPage` (`/staff/inbox`) shows one category at a time, or All, chosen by clicking
+  it and kept in the address as `?category=<value>`. A catalog suggestion opens on its Django
+  admin page; a check proposal has no review page yet, so its row opens nothing.
+  `InboxItemLink` picks the link.
+- Every staff page with a title opens with `StaffPageHeader` (the Atlas and the Almanach are
+  full-screen tools with no title row and do not): a `StudioBreadcrumb` trail up, a Back arrow
+  beside the title (the previous page in the tab, read from React Router's entry number
+  `history.state.idx`, which a filter's replace keeps; the trail's last step when the page was
+  opened directly), buttons at the right of the title (`actions`), and `ApplicationsAlert`, a red alert while any character application
+  waits (`useWaitingApplicationCount`: new characters submitted and unclaimed, plus pending
+  roster applications). The header's Staff link carries the same count in red.
+- `/staff/applications` (`StaffApplicationsPage`) lists new characters' and roster characters'
+  applications together under one status filter kept as `?status=`. A roster application has no
+  in-review or revisions state, so those filters show new characters only. On a review, the
+  character's name opens the waiting sheet (`/characters/create/sheet?draft=<id>`).
 - Telnet `petition` only points at the web page and shows the status of the player's own
   petition (`commands/account/staff_contact.py`).

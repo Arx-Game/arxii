@@ -8,7 +8,8 @@ import { STAGE_LABELS, type Stage } from '@/character-creation/types';
 import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listControls';
 import { useFeedbackList } from '@/staff/queries';
 import type { SubmissionStatus } from '@/staff/types';
-import { feedbackSender, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { feedbackSender, STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 
 const STEP_OPTIONS: { label: string; value: Stage | undefined }[] = [
   { label: 'Any step', value: undefined },
@@ -68,7 +69,7 @@ export function StaffFeedbackPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <h1 className="mb-6 text-2xl font-bold">Player Feedback</h1>
+      <StaffPageHeader parents={[STAFF_HOME]} title="Player Feedback" />
 
       <StatusFilterBar
         options={STATUS_OPTIONS}
