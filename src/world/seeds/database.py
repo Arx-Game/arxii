@@ -5,6 +5,9 @@ The cluster masters live in ``world.seeds.game_content`` (roadmap 3.2, #1220
 — relocated from ``integration_tests.game_content``, which now keeps a thin
 compatibility facade so existing test imports keep working unchanged).
 
+On a database that has content, the content-repo load below is skipped and only
+missing defaults are added (ADR-0238). The rest describes an empty database.
+
 Content-repo load comes FIRST (#2474 Decision 5): the arx2-lore content
 repo's fixtures + grid bundles are loaded via
 ``core_management.content_fixtures.load_world_content`` before any cluster
@@ -39,7 +42,16 @@ See issue #2474 Decision 5 and #2724.
 
 from __future__ import annotations
 
-from core_management.content_fixtures import ContentError, load_world_content
+from pathlib import Path
+
+from core.identity_map import bulk_load
+from core_management.content_fixtures import (
+    ContentError,
+    WorldLoadResult,
+    content_models_with_rows,
+    load_world_content,
+    refusal_to_load,
+)
 from core_management.content_repo import resolve_content_root
 from world.seeds.clusters import CLUSTER_SEEDERS, seeded_models
 from world.seeds.config_prerequisites import CONFIG_PREREQUISITES
@@ -55,8 +67,33 @@ _MISSING_CONTENT_ROOT_MSG = (
 )
 
 
-def load_content_first() -> int:
-    """Run the config prerequisite, then load the content repo. Returns rows touched.
+def _run_config_prerequisites() -> None:
+    """Create the rows the code names by string literal (#2474, generalised in #2724)."""
+    for prerequisite in CONFIG_PREREQUISITES.values():
+        prerequisite()
+
+
+def load_content_into_empty_database(content_root: Path) -> WorldLoadResult:
+    """Load the content repo, or raise ``ContentError`` if the database has content.
+
+    Every way to start a load goes through here (#6203, ADR-0238): a load replaces each
+    authored row that nobody is credited on. The config prerequisites run first, so content
+    can link to them and an authored value wins over the code default. A load that fails
+    writes nothing, so the database is still empty for the next try.
+    """
+    refusal = refusal_to_load()
+    if refusal:
+        raise ContentError(refusal)
+    with bulk_load():
+        _run_config_prerequisites()
+        return load_world_content(content_root)
+
+
+def load_content_first() -> int | None:
+    """Run the config prerequisites, then load the content repo. Returns rows touched.
+
+    On a database that has content the load is skipped and this returns None: a load
+    replaces what staff wrote (ADR-0238).
 
     The pre-cluster half of :func:`seed_dev_database`, split out so the
     seeders-create-no-content guard (#2698,
@@ -68,34 +105,33 @@ def load_content_first() -> int:
 
     Raises ``ContentError`` when ``CONTENT_REPO_PATH`` is unset or invalid.
     """
-    # Fail loud BEFORE writing anything (Decision 5) — checked first so the
-    # config prerequisite below never runs on a call that's about to raise.
+    # Fail loud BEFORE writing anything (Decision 5).
     content_root = resolve_content_root()
     if content_root is None:
         raise ContentError(_MISSING_CONTENT_ROOT_MSG)
 
-    # Config prerequisites (#2474 first-run gap fix, generalised in #2724): rows the
-    # code names by string literal must exist BEFORE the content load, so lore fixtures
-    # can FK them by natural key and so an authored value upserts over the code default.
-    for prerequisite in CONFIG_PREREQUISITES.values():
-        prerequisite()
-
-    content_result = load_world_content(content_root)
+    if content_models_with_rows():
+        _run_config_prerequisites()
+        return None
+    content_result = load_content_into_empty_database(content_root)
     return content_result.created + content_result.updated
 
 
 def seed_dev_database(*, verbose: bool = False) -> SeedReport:
     """Seed every cluster's sane defaults. Idempotent; never overwrites.
 
-    Loads the arx2-lore content repo before running any cluster seeder (see
-    module docstring); raises ``ContentError`` loudly when
-    ``CONTENT_REPO_PATH`` is unset/invalid, before any cluster seeder runs.
+    Raises ``ContentError`` loudly when ``CONTENT_REPO_PATH`` is unset/invalid. On an
+    empty database, loads the arx2-lore content repo before running any cluster seeder
+    (see module docstring). On a database that has content the load is skipped, and the
+    report has no ``content`` entry.
     """
     report = SeedReport()
 
-    report.clusters["content"] = load_content_first()
+    content_rows = load_content_first()
+    if content_rows is not None:
+        report.clusters["content"] = content_rows
     if verbose:
-        print(f"  content: +{report.clusters['content']} rows")
+        print("  content: skipped" if content_rows is None else f"  content: +{content_rows} rows")
 
     # Sample content may only be invented into an empty content universe (#3017).
     assert_sampling_allowed()

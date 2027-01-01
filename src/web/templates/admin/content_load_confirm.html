@@ -17,16 +17,13 @@
         <h2 style="margin-top: 0;">Load private content repo</h2>
         <p>
             Builds and loads content from the checkout at <code>CONTENT_REPO_PATH</code>
-            (set in <code>src/.env</code>). Safe to re-run at any time.
+            (set in <code>src/.env</code>). Only for an empty database: a load
+            replaces what staff wrote.
         </p>
-        <p>
-            Unlike "Load sane defaults", this operation <strong>upserts</strong>:
-            it updates existing rows by natural key (e.g. re-running after an
-            author edits a file's prose updates that row's description), and
-            creates rows that don't exist yet. Nothing is ever deleted.
-        </p>
+        {% if refusal %}<p class="errornote">{{ refusal }}</p>{% endif %}
     </div>
 
+    {% if not refusal %}
     <div class="module" style="padding: 15px;">
         <form method="post" action="{% url 'admin_content_load_run' %}">
             {% csrf_token %}
@@ -40,6 +37,7 @@
             </div>
         </form>
     </div>
+    {% endif %}
 
 </div>
 {% endblock %}

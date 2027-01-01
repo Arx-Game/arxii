@@ -707,7 +707,8 @@ than create-if-missing:
   re-parse `.env`) and returns it only if set and a real directory. Reused by
   `game_setup_views.game_setup` for the `content_repo_configured` flag shown on the
   Game Setup hub.
-- `content_load_confirm` (GET, `admin_content_load`) — renders a confirm page.
+- `content_load_confirm` (GET, `admin_content_load`) — renders a confirm page, or the reason in
+  place of the button when the database has content (#6203). `content_load_run` refuses the same way.
 - `content_load_run` (POST, `admin_content_load_run`) — drives
   `core_management.content_fixtures.load_world_content` (the same path
   `tools/build_content_fixtures.py --load` uses), flashes a created/updated/placeholder

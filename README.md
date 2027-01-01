@@ -143,7 +143,7 @@ difficulty analytics and a Monte Carlo party-vs-boss simulation preview, and
 **Game Ops** (`/admin/_ops/`) surfaces progression/economy/story/reports
 analytics plus a technical-health snapshot. If you maintain a private content
 repository, set `CONTENT_REPO_PATH` in `src/.env` and the hub also offers an
-optional **Load content repo** step to build and upsert it into the database.
+optional **Load content repo** step to load it into an empty database.
 
 ## Using the arx CLI
 After setup, use the arx command-line tool:

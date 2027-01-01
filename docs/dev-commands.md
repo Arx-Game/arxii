@@ -53,7 +53,8 @@ Loads/exports the private lore-repo content checkout (`CONTENT_REPO_PATH` in
 `src/.env`). See `docs/systems/content-authoring.md` and
 `docs/evennia-quirks.md` (#946) for the upsert-not-`loaddata` rationale.
 
-- `just load-content` — build fixtures from the content checkout, then load them
+- `just load-content` — build fixtures from the content checkout, then load them into an
+  empty database; it refuses one that has content (#6203)
   (`tools/build_content_fixtures.py --load`; clones the checkout first if
   `CONTENT_REPO_URL` is set and it doesn't exist yet).
 - `uv run python tools/build_content_fixtures.py --load --strict` — same load, but
