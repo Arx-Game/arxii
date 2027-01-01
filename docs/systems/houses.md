@@ -194,8 +194,7 @@ public-record edges; mother's-option returns None — `acknowledge_into_family`
 is the explicit seam for a house recognizing someone after the fact; no staff
 control calls it since #5114), `derive_succession_candidates` (the heir first: the
 ruler's children of the title's family, else the spouse; where only women inherit, the
-family's other women come before the spouse; read by the staff title page as "heir by
-law", and it seats nobody), `almanach_pages.crowns_of` (a realm's kingdoms and empires for
+family's other women come before the spouse; read by the staff title page as "heir", and it seats nobody; with `viewer=None` it gives the heir the public record gives, for the realm page), `almanach_pages.crowns_of` (a realm's kingdoms and empires for
 the public realm page at `GET /api/realms/<slug>/crowns/`: ruler, government, charter and
 claims, naming no unpublished or covert house), `pass_title`, `swear_fealty` (cycle-refusing) and `release_fealty` (the one seam that removes an edge, taking its tithe with it; the admin's fealty page uses it, #4064)
 / `vassals_of` / `liege_chain_of`, `sign_marriage_pact` (executes DOWRY

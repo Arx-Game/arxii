@@ -323,10 +323,14 @@ test('a barony page: its people and capacity, and staff name the capacity or han
 
 test('the government, the heir, and the seat when the ruler is dead (#6197)', () => {
   renderWithProviders(<TitlePage titleId={3} />);
-  const government = screen.getByText('government').parentElement!;
-  expect(government).toHaveTextContent('Umbral enatic');
-  expect(government).toHaveTextContent('By blood');
-  expect(screen.getByText('heir').parentElement).toHaveTextContent('Beatrysseat open');
+  for (const [label, value] of [
+    ['government', 'Umbral enatic'],
+    ['succession', 'By blood'],
+    ['heir', 'Beatrys'],
+    ['status', 'seat open'],
+  ]) {
+    expect(screen.getByText(label).nextElementSibling).toHaveTextContent(value);
+  }
 });
 
 test('the rung page: Historical Charter, the claims, the chain up and the door to the map', () => {

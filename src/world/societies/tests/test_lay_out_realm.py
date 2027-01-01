@@ -252,6 +252,14 @@ class LayOutRealmTests(TestCase):
         assert claim.basis == "The exiled queen"
         assert not FealtyEdge.objects.filter(vassal__name="House Brittany").exists()
 
+    def test_a_claim_that_could_be_two_people_is_refused(self) -> None:
+        KinspersonFactory(name="Sharlotte")
+        KinspersonFactory(name="Sharlotte")
+        layout = parse_layout("kingdom Luxen | duchies 2 | claimed by Sharlotte\n")
+        report = preview_layout(self.realm, layout)
+        assert "exactly one person named Sharlotte" in str(report.kingdoms[0].refusals)
+        assert not TitleClaim.objects.exists()
+
     def test_the_bank_runs_dry_into_undefined_rungs(self) -> None:
         layout = parse_layout("realm | counties 4 | baronies 1\nkingdom Luxen | duchies 5\n")
         report = lay_out_realm(self.realm, layout)

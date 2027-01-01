@@ -725,7 +725,7 @@ class AlmanachRecordClaimAction(_AlmanachAction):
             return ActionResult(success=False, message=_NO_SUCH_TITLE)
         claimant = Kinsperson.objects.filter(pk=kwargs.get("kinsperson_id")).first()
         if claimant is None:
-            return ActionResult(success=False, message="A claimant is someone in the family tree.")
+            return ActionResult(success=False, message="Pick a claimant from the family tree.")
         try:
             claim = record_claim(
                 title=title, claimant=claimant, basis=str(kwargs.get("basis") or "")

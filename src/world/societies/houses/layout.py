@@ -35,7 +35,7 @@ class LayoutError(ValueError):
 
 
 def _no_claimant(who: str) -> str:
-    return f"no character or family member named {who} to claim it"
+    return f"a claim needs exactly one person named {who} in a family tree"
 
 
 @dataclass(frozen=True)
@@ -754,9 +754,14 @@ class _Walk:
 
     @staticmethod
     def _claimant_named(name: str) -> Kinsperson | None:
-        """A character by real name, else someone in a family tree with no sheet."""
-        played = Kinsperson.objects.filter(sheet__in=sheets_by_real_name(name)).first()
-        return played or Kinsperson.objects.filter(name__iexact=name, sheet=None).first()
+        """The one character of that real name, else the one person with no sheet; None
+        when there is nobody, or more than one."""
+        sheets = list(sheets_by_real_name(name))
+        people = Kinsperson.objects.filter(sheet__in=sheets)
+        if not sheets:
+            people = Kinsperson.objects.filter(name__iexact=name, sheet=None)
+        found = list(people[:2])
+        return found[0] if len(found) == 1 else None
 
     def _count(self, root: _Rung, report: KingdomReport) -> None:
         def walk(rung: _Rung) -> None:

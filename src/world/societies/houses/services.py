@@ -20,13 +20,15 @@ from django.utils import timezone
 
 from world.covenants.power_tier import power_tier_for_level
 from world.roster.constants import MembershipBasis
-from world.roster.models import Family, FamilyMembership, Kinsperson, Union
+from world.roster.models import Family, FamilyMembership, Kinsperson, ParentageEdge, Union
 from world.roster.services.kinship import (
     OMNISCIENT,
     add_membership,
     children_of,
+    fact_visible,
     parents_of,
     unions_of,
+    viewer_sees_deceased,
 )
 from world.societies.houses.constants import (
     DEFAULT_TIER_STYLES,
@@ -709,19 +711,19 @@ def _heir_sort_key(law: SuccessionLaw) -> Callable[[Kinsperson], tuple[int, ...]
             return 0
         return 0 if _gender_key(person) == wanted else 1
 
-    def key(person: Kinsperson) -> tuple[int, ...]:
+    def key(person: Kinsperson) -> tuple[int, int, int, int]:
         age = _years_lived(person)
         if law.ordering_rule == SuccessionOrdering.ELDEST or _gifted_power_rater is None:
-            return (-age, preferred(person))
+            return (-age, preferred(person), 0, 0)
         level = _gifted_power_rater(person)
         return (-power_tier_for_level(level), preferred(person), -level, -age)
 
     return key
 
 
-def _may_inherit(person: Kinsperson, law: SuccessionLaw) -> bool:
-    """Alive, and a woman where the law admits only women."""
-    if person.is_deceased:
+def _may_inherit(person: Kinsperson, law: SuccessionLaw, viewer: object) -> bool:
+    """Alive as the viewer knows it, and a woman where the law admits only women."""
+    if viewer_sees_deceased(person, viewer):
         return False
     return (
         law.gender_tiebreak != SuccessionGenderTiebreak.FEMALE_ONLY
@@ -729,45 +731,47 @@ def _may_inherit(person: Kinsperson, law: SuccessionLaw) -> bool:
     )
 
 
-def _eligible_succession_children(
-    holder: Kinsperson, law: SuccessionLaw, family: Family | None
-) -> list[Kinsperson]:
-    """The holder's children who can inherit, in order: on the public record, of the
-    title's own family, and born in wedlock where the law asks for it."""
-    children = dict.fromkeys(
-        edge.child
-        for edge in children_of(holder, OMNISCIENT)
-        if edge.is_public_record
-        and edge.is_true
+def _on_record(fact: ParentageEdge | Union, viewer: object) -> bool:
+    """A tie the law counts: on the public record and, for staff, also true. Anyone else
+    gets what the world believes, so the heir never gives away a false parent."""
+    return fact.is_public_record and (viewer is not OMNISCIENT or fact.is_true)
+
+
+def _inherits_as_child(
+    edge: ParentageEdge, law: SuccessionLaw, family: Family | None, viewer: object
+) -> bool:
+    """On record, of the title's own family, and born in wedlock where the law asks."""
+    return (
+        _on_record(edge, viewer)
         and (family is None or edge.child.family_id == family.pk)
-        and (not law.require_wedlock or _edge_in_wedlock(edge))
-        and _may_inherit(edge.child, law)
+        and (
+            not law.require_wedlock
+            or (_edge_in_wedlock(edge) and fact_visible(edge.born_within_union, viewer))
+        )
+        and _may_inherit(edge.child, law, viewer)
     )
-    return sorted(children, key=_heir_sort_key(law))
 
 
-def _living_spouses(holder: Kinsperson) -> list[Kinsperson]:
+def _living_spouses(holder: Kinsperson, viewer: object) -> list[Kinsperson]:
     """Who the holder is married to, or was when they died (an ended union is out)."""
     return [
         partner
-        for union in unions_of(holder, OMNISCIENT)
-        if union.ended_at is None
-        and union.kind.confers_wedlock
-        and union.is_public_record
-        and union.is_true
+        for union in unions_of(holder, viewer)
+        if union.ended_at is None and union.kind.confers_wedlock and _on_record(union, viewer)
         for partner in union.members.all()
-        if partner.pk != holder.pk and not partner.is_deceased
+        if partner.pk != holder.pk
     ]
 
 
-def derive_succession_candidates(title: Title) -> list[Kinsperson]:
+def derive_succession_candidates(title: Title, viewer: object = OMNISCIENT) -> list[Kinsperson]:
     """Who can take ``title`` under its government, the heir first (#1884, #6197).
 
     By blood: the ruler's children in order, else the spouse. Where only women
     inherit, the family's other women come before the spouse. With no ruler to
     follow, the family's members in the same order. By vote: the living family, in
-    no order, because the vote is play. Only by story: nobody. It reads the public
-    record as staff see it. A suggestion only; nothing seats the heir.
+    no order, because the vote is play. Only by story: nobody. Staff get the true
+    answer; a visitor (``viewer=None``) gets the one the public record gives. A
+    suggestion only; nothing seats the heir.
     """
     law = resolve_succession_law(title)
     if law is None or law.derivation == SuccessionDerivation.STORY:
@@ -778,22 +782,27 @@ def derive_succession_candidates(title: Title) -> list[Kinsperson]:
         return [m.kinsperson for m in members]
 
     holder = title.holder
+    edges = children_of(holder, viewer) if holder is not None else []
+    # a child the law has passed over does not come back as a relative
+    passed_over = {edge.child for edge in edges if edge.is_public_record}
+    order = _heir_sort_key(law)
     relatives = sorted(
         (
             m.kinsperson
             for m in members
             if m.basis != MembershipBasis.MARRIED_IN
             and m.kinsperson != holder
-            and _may_inherit(m.kinsperson, law)
+            and m.kinsperson not in passed_over
+            and _may_inherit(m.kinsperson, law, viewer)
         ),
-        key=_heir_sort_key(law),
+        key=order,
     )
     if holder is None:
         return relatives
-    children = _eligible_succession_children(holder, law, family)
+    children = {e.child: None for e in edges if _inherits_as_child(e, law, family, viewer)}
     if children:
-        return children
-    spouses = [p for p in _living_spouses(holder) if _may_inherit(p, law)]
+        return sorted(children, key=order)
+    spouses = [p for p in _living_spouses(holder, viewer) if _may_inherit(p, law, viewer)]
     if law.gender_tiebreak == SuccessionGenderTiebreak.FEMALE_ONLY:
         return [*relatives, *(p for p in spouses if p not in relatives)]
     return spouses

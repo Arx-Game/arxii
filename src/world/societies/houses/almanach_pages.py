@@ -15,6 +15,7 @@ organizational ledger is #4243 and these numbers are what exists until it.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -64,11 +65,13 @@ from world.societies.houses.constants import (
 )
 from world.societies.houses.demography import population_now
 from world.societies.houses.models import (
+    CharteredFief,
     Domain,
     DomainGarrisonPost,
     DomainHolding,
     SuccessionLaw,
     Title,
+    TitleClaim,
 )
 from world.societies.houses.services import (
     _gender_key,
@@ -840,7 +843,7 @@ def rung_document(title: Title) -> RungDocument:
         vassals=vassals,
         chartered_fiefs=_charter_rows(title.charter.select_related("fief"), "fief"),
         chartered_by=_charter_rows(title.chartered_by.select_related("title"), "title"),
-        claims=_claim_rows(title),
+        claims=_claim_rows(title.title_claims.select_related("claimant__sheet__character")),
         chain=_rung_chain(title, graph),
         events=_rung_events(rung_area),
     )
@@ -884,8 +887,8 @@ def _charter_rows(rows, attr: str) -> list[dict]:
     ]
 
 
-def _claim_rows(title: Title) -> list[dict]:
-    """Who claims the title, oldest first (#4983)."""
+def _claim_rows(claims: Iterable[TitleClaim]) -> list[dict]:
+    """Who claims a title, oldest first (#4983)."""
     return [
         {
             "claim_id": claim.pk,
@@ -894,7 +897,7 @@ def _claim_rows(title: Title) -> list[dict]:
             "basis": claim.basis,
             "since": claim.since.isoformat(),
         }
-        for claim in title.title_claims.select_related("claimant__sheet__character")
+        for claim in claims
     ]
 
 
@@ -936,18 +939,37 @@ def crowns_of(realm: Realm) -> list[dict]:
         realm.titles.filter(tier__in=(TitleTier.KINGDOM, TitleTier.EMPIRE))
         .exclude(station=TitleStation.POTENTIAL)
         .exclude(name="")
-        .select_related("house", "holder__gender", "holder__sheet__character", "succession_law"),
+        .select_related(
+            "house__default_succession_law",
+            "holder__gender",
+            "holder__sheet__character",
+            "succession_law",
+        ),
         key=lambda t: (
             t.station == TitleStation.TITULAR,
             -TITLE_TIER_RANK[t.tier],
             t.name,
         ),
     )
+    charters: dict[int, list[CharteredFief]] = defaultdict(list)
+    for row in CharteredFief.objects.filter(title__in=titles).select_related("fief"):
+        charters[row.title_id].append(row)
+    chartered_by: dict[int, list[CharteredFief]] = defaultdict(list)
+    for row in CharteredFief.objects.filter(fief__in=titles).select_related("title"):
+        chartered_by[row.fief_id].append(row)
+    claimed: dict[int, list[TitleClaim]] = defaultdict(list)
+    for claim in TitleClaim.objects.filter(title__in=titles).select_related(
+        "claimant__sheet__character"
+    ):
+        claimed[claim.title_id].append(claim)
     crowns: list[dict] = []
     seats: set[int] = set()
     for title in titles:
-        charter = _public_charter(title.charter.select_related("fief"), "fief")
-        claims = [{"name": row["claimant"], "note": row["basis"]} for row in _claim_rows(title)]
+        charter = _public_charter(charters[title.pk], "fief")
+        claims = [
+            {"name": row["claimant"], "note": row["basis"]}
+            for row in _claim_rows(claimed[title.pk])
+        ]
         if title.seat_domain_id in seats and not charter and not claims:
             continue
         if title.seat_domain_id is not None:
@@ -964,9 +986,7 @@ def crowns_of(realm: Realm) -> list[dict]:
                 "government_description": law.description if law is not None else "",
                 "heir": _public_heir(title, law),
                 "charter": charter,
-                "chartered_by": _public_charter(
-                    title.chartered_by.select_related("title"), "title"
-                ),
+                "chartered_by": _public_charter(chartered_by[title.pk], "title"),
                 "claims": claims,
             }
         )
@@ -974,20 +994,14 @@ def crowns_of(realm: Realm) -> list[dict]:
 
 
 def _public_heir(title: Title, law: SuccessionLaw | None) -> str:
-    """The heir by blood, for a visitor: none until a ruler is set, none for an
-    unseen house, and nobody the world believes dead."""
+    """The heir by blood as the public record has it: none until a ruler is set, and
+    none for an unseen house."""
     if title.holder_id is None or _house_unseen(title.house):
         return ""
     if law is None or law.derivation != SuccessionDerivation.BLOOD:
         return ""
-    return next(
-        (
-            heir.display_name
-            for heir in derive_succession_candidates(title)
-            if not viewer_sees_deceased(heir, None)
-        ),
-        "",
-    )
+    heirs = derive_succession_candidates(title, viewer=None)
+    return heirs[0].display_name if heirs else ""
 
 
 def _public_charter(rows, attr: str) -> list[dict[str, str]]:

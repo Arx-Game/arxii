@@ -21,7 +21,7 @@ from world.roster.factories import (
     UnionFactory,
     UnionKindFactory,
 )
-from world.roster.models import FamilyMembership
+from world.roster.models import FamilyMembership, ParentageEdge
 from world.roster.services.kinship import add_membership
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory
@@ -451,6 +451,35 @@ class SuccessionTests(TestCase):
         self._wed("Wife", self.female)
         only_women = {"gender_tiebreak": SuccessionGenderTiebreak.FEMALE_ONLY}
         self.assertEqual(self._heirs(**only_women), ["Aunt", "Wife"])
+
+    def test_a_daughter_passed_over_does_not_return_as_a_relative(self):
+        """Born out of wedlock where the law asks for it, and only women inherit."""
+        daughter = self._child("Out of wedlock", self.female, rating=5)
+        add_membership(kinsperson=daughter, family=self.family, basis=MembershipBasis.BORN)
+        self._wed("Wife", self.female)
+        only_women = {"gender_tiebreak": SuccessionGenderTiebreak.FEMALE_ONLY}
+        self.assertEqual(self._heirs(require_wedlock=True, **only_women), ["Wife"])
+
+    def test_a_visitor_reads_the_heir_the_world_believes_in(self):
+        """The public heir gives away neither a false parent nor a masked marriage."""
+        believed = self._child("Believed Child", self.male, age=30)
+        true_child = self._child("True Child", self.male, age=20)
+        edge = ParentageEdge.objects.get(child=believed)
+        edge.is_true = False
+        edge.save()
+        self.assertEqual(self._heirs(), ["True Child"])
+        title = Title.objects.get(house=self.org, holder=self.ruler)
+        self.assertEqual(derive_succession_candidates(title, viewer=None), [believed, true_child])
+        for child in (believed, true_child):
+            child.is_deceased = True
+            child.save()
+        spouse = self._wed("Masked Spouse", self.male)
+        self.assertEqual(derive_succession_candidates(title, viewer=None), [spouse])
+        union = spouse.unions.get()
+        union.made_under_faces = True
+        union.save()
+        self.assertEqual(derive_succession_candidates(title, viewer=None), [])
+        self.assertEqual(derive_succession_candidates(title), [spouse])
 
     def test_a_childless_ruler_is_followed_by_the_spouse(self):
         self._wed("Husband", self.male)
