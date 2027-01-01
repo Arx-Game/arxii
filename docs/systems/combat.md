@@ -509,6 +509,13 @@ A boss also resists a parley's decisive calm by one success level.
 A boss advances a phase when its health falls to the phase's trigger. The new phase swaps its
 threat pool and soak and resets probing, and the room is told the phase's description.
 
+A phase that names a reinforcement creature and a count brings that many adds as it begins
+(`_spawn_reinforcements`). Each add takes the creature's name, tier, level and threat pool, and
+`add_opponent` scales its health and other stats from that tier as it does for a GM's spawn, for
+the party as it stands at the phase change. So the add's tier needs its `OpponentTierTemplate`
+row. An add gets no phases, no map position and no link to the boss as a lieutenant, and the
+creature's soak and probing overrides are not applied to it.
+
 ### Holding the window
 
 A boss whose vulnerability window is open, and that the party holds with a sustained lock clash or a
