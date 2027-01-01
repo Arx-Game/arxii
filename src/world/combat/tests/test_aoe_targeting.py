@@ -535,7 +535,7 @@ class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_group_cast_redeclared_at_one_opponent_hits_only_that_one(self) -> None:
-        """Regression for #ISSUE_TBD. A group cast declared again at one opponent kept the
+        """Regression for #6228. A group cast declared again at one opponent kept the
         group picked first, so it struck that group and not the opponent chosen."""
         opp_a, opp_b, opp_c = self._mooks(3)
         technique = self._group_technique()
@@ -551,7 +551,7 @@ class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_flee_declared_after_group_cast_keeps_no_stored_targets(self) -> None:
-        """Regression for #ISSUE_TBD. A declaration replaces the whole action, but the group
+        """Regression for #6228. A declaration replaces the whole action, but the group
         picked for a cast stayed on the round's row when the player declared Flee instead."""
         opp_a, opp_b = self._mooks(2)
         self._declare(self._group_technique(), focused_opponent_target_ids=[opp_a.pk, opp_b.pk])
