@@ -277,6 +277,7 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
                     "minimum_quality_tier",
                     "adornment_capacity",
                     "material_category",
+                    "material_grade",
                     "can_adorn",
                 ]
             },
@@ -546,7 +547,7 @@ class MaterialTemplateAdmin(ItemTemplateFamilyAdminBase):
     list_editable = ["material_category", "material_grade", "value", "can_adorn", "is_active"]
     list_filter = ["material_category", "can_adorn", "is_active"]
     list_select_related = ["material_category"]
-    ordering = ["material_category__sort_order", "name"]
+    ordering = ["material_category__sort_order", "material_category__name", "name"]
     search_fields = ["name"]
     raw_id_fields = ["image"]
     fieldsets = [

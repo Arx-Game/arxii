@@ -931,7 +931,7 @@ model, and each shows only its own fields and offers only its own gear archetype
 | Shield templates (`ShieldTemplate`) | always Shield (no picker; `ShieldTemplate.save` sets it on create) | soak, also protects against, weapon class, bash damage, damage type | same as armor |
 | Clothing and jewelry templates (`WornTemplate`) | clothing, jewelry | supports open close | same as armor |
 | Crafting materials (`MaterialTemplate`, #6200) | Other, with a material category, and not a gem | category (required), grade, can adorn, stacking | none |
-| Item templates (`ItemTemplateAdmin`, all kinds) | every kind | every field it has always shown, and the material category | all seven |
+| Item templates (`ItemTemplateAdmin`, all kinds) | every kind | every field it has always shown, and the material category and grade (a gem's grade is set here) | all seven |
 
 The adornment limit is on the first four pages, in the form and in the list. The crafting
 materials list edits every column but the name. The list of all kinds edits nothing: it shows
