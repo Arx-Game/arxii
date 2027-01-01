@@ -261,7 +261,7 @@ class EnchantedStrikeExecuteTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_untyped_weapon_profile_execute_scales_the_strike(self) -> None:
-        """Regression for #ISSUE_TBD. A weapon technique whose untyped weapon profile carries
+        """Regression for #6237. A weapon technique whose untyped weapon profile carries
         an execute multiplier scales the Strike it is cast into, since that profile's damage
         joins the weapon's: at a multiplier of 4 an opponent a quarter of its health down loses
         twice what the same Strike takes from it without the multiplier."""
@@ -273,7 +273,7 @@ class EnchantedStrikeExecuteTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_typed_weapon_profile_execute_scales_the_strike_weapon_part(self) -> None:
-        """Regression for #ISSUE_TBD. A typed weapon profile's execute multiplier scales the
+        """Regression for #6237. A typed weapon profile's execute multiplier scales the
         weapon's part of the Strike as well as the fire part the profile adds, as a cast's
         weapon part takes its profile's: at a multiplier of 4 against an opponent a quarter of
         its health down every part of the hit is at least doubled (the fire part lands second,
