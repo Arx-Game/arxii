@@ -10,8 +10,8 @@ from world.apartments.constants import SLOTS_PER_HALL, ApartmentPiece, Wing
 class ApartmentSite(SharedMemoryModel):
     """A Circle: the staff-made room the game builds apartment buildings off.
 
-    A site serves one Beginning (approval grants a room there) or one mission
-    (finishing it grants a room there), never both.
+    Approving a character of any of its Beginnings grants a room there, and so does
+    finishing its mission. Where a Beginning is on several sites, the first is used.
     """
 
     circle = models.ForeignKey(
@@ -20,13 +20,11 @@ class ApartmentSite(SharedMemoryModel):
         related_name="apartment_sites",
         help_text="The room the buildings open off. Staff make it and the street to it.",
     )
-    beginnings = models.OneToOneField(
+    beginnings = models.ManyToManyField(
         "arxii.Beginnings",
-        null=True,
         blank=True,
-        on_delete=models.PROTECT,
-        related_name="apartment_site",
-        help_text="A new character of this Beginning gets a bedroom here.",
+        related_name="apartment_sites",
+        help_text="A new character of any of these Beginnings gets a bedroom here.",
     )
     mission_template = models.OneToOneField(
         "arxii.MissionTemplate",
@@ -37,19 +35,8 @@ class ApartmentSite(SharedMemoryModel):
         help_text="Succeeding at this mission gives each member a bedroom here.",
     )
 
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(beginnings__isnull=False, mission_template__isnull=True)
-                | models.Q(beginnings__isnull=True, mission_template__isnull=False),
-                name="apartment_site_one_source",
-                violation_error_message="Choose a Beginning or a mission, not both.",
-            ),
-        ]
-
     def __str__(self) -> str:
-        source = self.beginnings if self.beginnings_id is not None else self.mission_template
-        return f"Apartments for {source}"
+        return f"Apartments off {self.circle.objectdb.db_key}"
 
     @cached_property
     def cached_templates(self) -> dict[str, "ApartmentTemplate"]:
