@@ -27,7 +27,11 @@ export type { TechniqueEffectSummary } from '@/magic/types';
 // extended rather than duplicated (#3648).
 import type { components } from '@/generated/api';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
-import type { CharacterSheetOwnSecret, CharacterSheetPayload } from '@/character_sheets/api';
+import type {
+  CharacterSheetOwnSecret,
+  CharacterSheetPayload,
+  CharacterSheetStaffEdit,
+} from '@/character_sheets/api';
 import type { CharacterXpLedger } from '@/progression/types';
 
 export interface StartingArea {
@@ -1980,12 +1984,13 @@ export type WaitingSheetSecret = CharacterSheetOwnSecret;
  * the in-game sheet will read for its owner (`WaitingSheetPayload` in
  * `world/character_creation/types.py`, built by `sheet_preview.py`). Typed by hand because
  * the schema carries no body shape for it. Every in-game key in its own section type, then
- * the keys only the waiting page reads. There is no character yet, so `id` is null and
- * `staff_edit` is never built; ids of rows approval will create are negative.
+ * the keys only the waiting page reads. There is no character yet, so `id` is null; ids of
+ * rows approval will create are negative. `staff_edit` is the draft's stored values for the
+ * Edit switch, sent to staff while the application is in review (#6198), else null.
  */
 export interface WaitingSheetPayload extends Omit<CharacterSheetPayload, 'id' | 'staff_edit'> {
   id: null;
-  staff_edit: null;
+  staff_edit: CharacterSheetStaffEdit | null;
   awaiting: WaitingSheetAwaiting;
   purse: { balance: number };
   carried: WaitingSheetCarriedItem[];

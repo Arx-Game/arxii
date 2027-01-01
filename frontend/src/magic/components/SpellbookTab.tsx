@@ -53,7 +53,7 @@ import { MotifStylePanel } from './MotifStylePanel';
 import { TechniqueEffectSummaryDisplay } from './TechniqueEffectSummary';
 import { TechniqueProgressPanel } from './TechniqueProgressPanel';
 import { StaffEditable } from '@/character_sheets/components/sheet/StaffEdit';
-import { useStaffEditing } from '@/character_sheets/components/sheet/staffEditContext';
+import { useStaffCharacterEditing } from '@/character_sheets/components/sheet/staffEditContext';
 import { GlimpseEditorDialog } from './glimpse/GlimpseEditorDialog';
 import { FirstAnimaRitual } from './FirstAnimaRitual';
 import { AuraReflections } from './AuraReflections';
@@ -277,7 +277,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   const { data: ownAuras } = useCharacterAuras(characterId, isMyCharacter);
   // A query that is switched off still hands back what it fetched before.
   const ownAura = (isMyCharacter && ownAuras?.find((row) => row.character === characterId)) || null;
-  const staffEditing = useStaffEditing();
+  const staffEditing = useStaffCharacterEditing();
   const staffRow = useStaffRowMutation(characterId);
 
   if (isLoading) {

@@ -6,8 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { distinctionKeys } from '@/hooks/useDistinctions';
 import { ApiError } from '@/lib/errors';
+import type { StaffEditBody } from '@/character_sheets/api';
 import {
   DRAFT_NOT_SAVED,
+  patchDraftStaffEdit,
   loadDefaultLife,
   clearLife,
   getDraftBeats,
@@ -78,7 +80,12 @@ import {
 } from './api';
 import type { FinalizeForTablePayload } from './api';
 import { leadResonanceId } from './resonanceWeights';
-import type { CharacterDraft, CharacterDraftUpdate, OfferChapter } from './types';
+import type {
+  CharacterDraft,
+  CharacterDraftUpdate,
+  OfferChapter,
+  WaitingSheetPayload,
+} from './types';
 
 export const characterCreationKeys = {
   all: ['character-creation'] as const,
@@ -247,6 +254,18 @@ export function useWaitingSheet(draftId: number | undefined) {
     queryKey: characterCreationKeys.waitingSheet(draftId ?? 0),
     queryFn: () => fetchWaitingSheet(draftId!),
     enabled: !!draftId,
+  });
+}
+
+/** Staff save a field of the waiting sheet to the draft (#6198); the answer is the sheet. */
+export function useDraftStaffEditMutation(draftId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: StaffEditBody) => patchDraftStaffEdit(draftId, body),
+    onSuccess: (sheet: WaitingSheetPayload) => {
+      queryClient.setQueryData(characterCreationKeys.waitingSheet(draftId), sheet);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'The edit was not saved.'),
   });
 }
 

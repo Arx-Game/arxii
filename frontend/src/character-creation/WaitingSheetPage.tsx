@@ -6,8 +6,12 @@
  * in the world before approval, so every panel is handed the payload rather than fetching by
  * a character id, and only the sections a new character has something in are offered.
  *
- * What is left out, and why: staff edit mode (`StaffEditProvider` is never mounted: there is
- * no character to edit), Gallery (a new character has no pictures), and every action or block
+ * Staff edit mode (#6198): staff reviewing the application get the finished sheet's Edit
+ * switch, and the fields a draft holds (`DRAFT_FIELDS`) save to the draft. The server sends
+ * `staff_edit` only to staff while the application is in review, so the switch shows then.
+ *
+ * What is left out, and why: the staff row editors and magic controls (they write to a
+ * character, which does not exist yet), Gallery (a new character has no pictures), and every action or block
  * that needs a character in play: wearing or adding a look, Journal, Friend, the law,
  * agreements, outfits, advancement, sheet updates, stat points, maturation, standoff,
  * messages, clues and gossip.
@@ -26,6 +30,8 @@ import { glanceLines } from '@/character_sheets/components/sheet/glanceLines';
 import { SectionRow, type SheetSection } from '@/character_sheets/components/sheet/SectionRow';
 import { SheetPanel } from '@/character_sheets/components/sheet/SheetPanel';
 import { PhysicalPanel } from '@/character_sheets/components/sheet/PhysicalPanel';
+import { StaffEditProvider, StaffEditToggle } from '@/character_sheets/components/sheet/StaffEdit';
+import type { StaffEditDraft } from '@/character_sheets/components/sheet/staffEditContext';
 import {
   CarriedBlock,
   DistinctionsPanel,
@@ -40,11 +46,23 @@ import { LanguagesSection } from '@/character_sheets/components/LanguagesSection
 import { XpLedgerCard } from '@/progression/components/advancement/XpLedgerCard';
 import { OrganizationStandingBlock } from '@/reputation/components/ReputationTab';
 import { SecretsTab } from '@/secrets/components/SecretsTab';
-import { useDraft, useWaitingSheet } from './queries';
+import { useDraft, useDraftStaffEditMutation, useWaitingSheet } from './queries';
 import type { WaitingSheetPayload } from './types';
 
 /** No character exists yet, so every panel that takes an id is given none (0 asks nothing). */
 const NO_SHEET = 0;
+
+/** The finished sheet's edit keys a draft holds; the server accepts only these (#6198). */
+const DRAFT_FIELDS: ReadonlySet<string> = new Set([
+  'name',
+  'concept',
+  'quote',
+  'description',
+  'background',
+  'true_height_inches',
+  'build',
+  'gender',
+]);
 
 /** The sections this page can offer, in the sheet's own order; Gallery never. */
 function offeredSections(payload: WaitingSheetPayload): SheetSection[] {
@@ -70,6 +88,12 @@ export function WaitingSheetPage() {
   const draftId = requested ?? ownDraft.data?.id;
   const sheetQuery = useWaitingSheet(draftId);
   const [section, setSection] = useState<SheetSection>('sheet');
+  const staffSave = useDraftStaffEditMutation(draftId ?? 0);
+  const staffDraft: StaffEditDraft = {
+    fields: DRAFT_FIELDS,
+    save: (body, onDone) => staffSave.mutate(body, { onSuccess: onDone }),
+    isSaving: staffSave.isPending,
+  };
 
   if (ownDraft.isLoading || sheetQuery.isLoading) {
     return <WaitingFrame>Loading…</WaitingFrame>;
@@ -88,95 +112,98 @@ export function WaitingSheetPage() {
   const spoken = payload.languages.filter((row) => row.fluency > 0).map((row) => row.name);
 
   return (
-    <div className="refsheet" data-ink={payload.plate_ink ?? 'ember'}>
-      <Plate
-        name={payload.identity.fullname}
-        titles={[]}
-        concept={payload.identity.concept ?? ''}
-        quote={payload.identity.quote ?? ''}
-        glanceLines={glanceLines(payload)}
-        looks={[]}
-        canWear={false}
-        onWear={() => undefined}
-        isSaving={false}
-        mark={<span className="refsheet-waiting">Awaiting approval</span>}
-      />
-      <SectionRow current={shown} onSelect={setSection} isMyCharacter sections={sections} />
+    <StaffEditProvider sheet={sheet} draft={staffDraft}>
+      <div className="refsheet" data-ink={payload.plate_ink ?? 'ember'}>
+        <Plate
+          name={payload.identity.fullname}
+          titles={[]}
+          concept={payload.identity.concept ?? ''}
+          quote={payload.identity.quote ?? ''}
+          glanceLines={glanceLines(payload)}
+          looks={[]}
+          canWear={false}
+          onWear={() => undefined}
+          isSaving={false}
+          mark={<span className="refsheet-waiting">Awaiting approval</span>}
+          actions={<StaffEditToggle sheet={payload} />}
+        />
+        <SectionRow current={shown} onSelect={setSection} isMyCharacter sections={sections} />
 
-      <div className="refsheet-leaf">
-        {shown === 'sheet' && (
-          <SheetPanel
-            sheet={sheet}
-            isMyCharacter
-            rumor={null}
-            languages={spoken.length ? spoken.join(', ') : null}
-          />
-        )}
+        <div className="refsheet-leaf">
+          {shown === 'sheet' && (
+            <SheetPanel
+              sheet={sheet}
+              isMyCharacter
+              rumor={null}
+              languages={spoken.length ? spoken.join(', ') : null}
+            />
+          )}
 
-        {shown === 'physical' && (
-          <PhysicalPanel sheet={sheet} vitals={null} isPrivileged worn={[]} />
-        )}
+          {shown === 'physical' && (
+            <PhysicalPanel sheet={sheet} vitals={null} isPrivileged worn={[]} />
+          )}
 
-        {shown === 'ties' && (
-          <Stack>
-            <Heading>Organizations</Heading>
-            <OrganizationStandingBlock standing={payload.standing} />
-          </Stack>
-        )}
+          {shown === 'ties' && (
+            <Stack>
+              <Heading>Organizations</Heading>
+              <OrganizationStandingBlock standing={payload.standing} />
+            </Stack>
+          )}
 
-        {shown === 'distinctions' && <DistinctionsPanel sheetId={NO_SHEET} payload={sheet} />}
+          {shown === 'distinctions' && <DistinctionsPanel sheetId={NO_SHEET} payload={sheet} />}
 
-        {shown === 'magic' && (
-          <MagicPanel sheetId={NO_SHEET} isMyCharacter={false} payload={sheet} />
-        )}
+          {shown === 'magic' && (
+            <MagicPanel sheetId={NO_SHEET} isMyCharacter={false} payload={sheet} />
+          )}
 
-        {shown === 'knowledge' && (
-          <Stack>
-            <Heading>Secrets</Heading>
-            <SecretsTab subjectId={NO_SHEET} viewerId={null} secrets={payload.secrets} />
-          </Stack>
-        )}
+          {shown === 'knowledge' && (
+            <Stack>
+              <Heading>Secrets</Heading>
+              <SecretsTab subjectId={NO_SHEET} viewerId={null} secrets={payload.secrets} />
+            </Stack>
+          )}
 
-        {shown === 'estate' && (
-          <Stack wide>
-            <div className="refsheet-columns-3">
-              <PurseBlock balance={payload.purse.balance} />
-              <CarriedBlock items={payload.carried} />
-              {payload.current_residence && (
+          {shown === 'estate' && (
+            <Stack wide>
+              <div className="refsheet-columns-3">
+                <PurseBlock balance={payload.purse.balance} />
+                <CarriedBlock items={payload.carried} />
+                {payload.current_residence && (
+                  <Stack>
+                    <Heading>Property</Heading>
+                    <Entries>
+                      <Entry name={payload.current_residence.name} />
+                    </Entries>
+                  </Stack>
+                )}
+              </div>
+              <div className="refsheet-columns-even">
+                <DomainsBlock domains={payload.domains} />
+                <KeyringBlock keyring={payload.keyring} />
+              </div>
+            </Stack>
+          )}
+
+          {shown === 'growth' && (
+            <div className="refsheet-columns-2">
+              <Stack wide>
                 <Stack>
-                  <Heading>Property</Heading>
-                  <Entries>
-                    <Entry name={payload.current_residence.name} />
-                  </Entries>
+                  <Heading>Advancement</Heading>
+                  <XpLedgerCard sheetId={NO_SHEET} ledger={payload.xp_ledger} />
                 </Stack>
-              )}
-            </div>
-            <div className="refsheet-columns-even">
-              <DomainsBlock domains={payload.domains} />
-              <KeyringBlock keyring={payload.keyring} />
-            </div>
-          </Stack>
-        )}
-
-        {shown === 'growth' && (
-          <div className="refsheet-columns-2">
-            <Stack wide>
-              <Stack>
-                <Heading>Advancement</Heading>
-                <XpLedgerCard sheetId={NO_SHEET} ledger={payload.xp_ledger} />
               </Stack>
-            </Stack>
-            <Stack wide>
-              <Stack>
-                <Heading>Languages</Heading>
-                <LanguagesSection languages={payload.languages} />
+              <Stack wide>
+                <Stack>
+                  <Heading>Languages</Heading>
+                  <LanguagesSection languages={payload.languages} />
+                </Stack>
+                <OriginStoryAnswers slots={payload.story.origin_slots} />
               </Stack>
-              <OriginStoryAnswers slots={payload.story.origin_slots} />
-            </Stack>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </StaffEditProvider>
   );
 }
 

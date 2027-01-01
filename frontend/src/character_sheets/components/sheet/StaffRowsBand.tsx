@@ -34,7 +34,8 @@ const choiceItems = (choices: StaffChoice[]) =>
 
 export function StaffRowsBand() {
   const state = useContext(StaffEditContext);
-  if (!state) return null;
+  // The row editors write to a character; a waiting sheet has none yet (#6198).
+  if (!state || state.draft) return null;
   return <StaffRows sheetId={state.sheetId} rows={state.stored.rows} />;
 }
 

@@ -33,23 +33,35 @@ import {
 } from '@/character_sheets/queries';
 import { useStaffEditMode } from '@/character_sheets/staffEditMode';
 import { Band } from './primitives';
-import { StaffEditContext, type StaffEditState } from './staffEditContext';
+import { StaffEditContext, type StaffEditDraft, type StaffEditState } from './staffEditContext';
 
 /** The mode for the fields below it: live only for staff, with the toggle on. */
+/** What the mode needs of a payload: the character's id and the stored values, which the
+ *  server sends only to a viewer who may edit. */
+type EditablePayload = Pick<CharacterSheetPayload, 'id' | 'staff_edit'>;
+
 export function StaffEditProvider({
   sheet,
+  draft,
   children,
 }: {
-  sheet: CharacterSheetPayload | undefined;
+  sheet: EditablePayload | undefined;
+  /** On a waiting sheet (#6198): the draft's fields and its save. */
+  draft?: StaffEditDraft;
   children: ReactNode;
 }) {
   const [on] = useStaffEditMode();
-  const value = on && sheet?.staff_edit ? { sheetId: sheet.id, stored: sheet.staff_edit } : null;
+  const value =
+    on && sheet?.staff_edit ? { sheetId: sheet.id, stored: sheet.staff_edit, draft } : null;
   return <StaffEditContext.Provider value={value}>{children}</StaffEditContext.Provider>;
 }
 
 /** The sheet header's Edit toggle; drawn only when the payload says this viewer may edit. */
-export function StaffEditToggle({ sheet }: { sheet: CharacterSheetPayload | undefined }) {
+export function StaffEditToggle({
+  sheet,
+}: {
+  sheet: Pick<EditablePayload, 'staff_edit'> | undefined;
+}) {
   const [on, setOn] = useStaffEditMode();
   if (!sheet?.staff_edit) return null;
   return (
@@ -98,7 +110,10 @@ function storedValue(stored: CharacterSheetStaffEdit, field: string): unknown {
  */
 export function StaffEditable(props: StaffEditableProps) {
   const state = useContext(StaffEditContext);
-  if (!state) return <>{props.display}</>;
+  // A waiting sheet edits only the fields a draft holds; the rest read as they are.
+  if (!state || (state.draft && !state.draft.fields.has(props.field))) {
+    return <>{props.display}</>;
+  }
   return <StaffEditField {...props} state={state} />;
 }
 
@@ -120,7 +135,8 @@ function StaffEditField({
   const [historyOpen, setHistoryOpen] = useState(false);
   const current = storedValue(state.stored, field);
   const [draft, setDraft] = useState<string>('');
-  const save = useStaffEditMutation(state.sheetId);
+  const sheetSave = useStaffEditMutation(state.sheetId);
+  const saving = state.draft ? state.draft.isSaving : sheetSave.isPending;
 
   const open = () => {
     setDraft(current === null || current === undefined ? '' : String(current));
@@ -131,7 +147,9 @@ function StaffEditField({
     if (kind === 'number') value = draft.trim() === '' ? null : Number(draft);
     if (kind === 'choice') value = draft === '' ? null : Number(draft);
     if (kind === 'boolean') value = draft === 'true';
-    save.mutate({ [field]: value } as StaffEditBody, { onSuccess: () => setEditing(false) });
+    const body = { [field]: value } as StaffEditBody;
+    if (state.draft) state.draft.save(body, () => setEditing(false));
+    else sheetSave.mutate(body, { onSuccess: () => setEditing(false) });
   };
   const keys = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -158,7 +176,8 @@ function StaffEditField({
           {isEmpty(display) ? <span className="opacity-60">—</span> : display}
         </button>
         <Pencil className="h-3 w-3 opacity-60" aria-hidden="true" />
-        {kind === 'prose' && (
+        {/* A draft keeps no versions. */}
+        {kind === 'prose' && !state.draft && (
           <button
             type="button"
             className="inline-flex items-center gap-0.5 text-xs opacity-70 hover:opacity-100"
@@ -232,7 +251,7 @@ function StaffEditField({
         />
       )}
       <span className="flex gap-2">
-        <Button type="button" size="sm" onClick={submit} disabled={save.isPending}>
+        <Button type="button" size="sm" onClick={submit} disabled={saving}>
           Save
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>
@@ -329,9 +348,10 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
   const { stored } = state;
   const { identity, appearance } = sheet;
   const pronouns = `${identity.pronouns.subject}/${identity.pronouns.object}/${identity.pronouns.possessive}`;
-  const rows: { label: string; node: ReactNode }[] = [
+  const all: { label: string; field: string; node: ReactNode }[] = [
     {
       label: 'Real concept',
+      field: 'real_concept',
       node: (
         <StaffEditable
           field="real_concept"
@@ -343,6 +363,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Obituary',
+      field: 'obituary',
       node: (
         <StaffEditable
           field="obituary"
@@ -354,6 +375,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Heritage',
+      field: 'heritage',
       node: (
         <StaffEditable
           field="heritage"
@@ -365,16 +387,19 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Build',
+      field: 'build',
       node: (
         <StaffEditable field="build" kind="choice" label="Build" display={appearance.build?.name} />
       ),
     },
     {
       label: 'Pronouns',
+      field: 'pronouns',
       node: <StaffEditable field="pronouns" kind="choice" label="Pronouns" display={pronouns} />,
     },
     {
       label: 'Tarot reversed',
+      field: 'tarot_reversed',
       node: (
         <StaffEditable
           field="tarot_reversed"
@@ -386,6 +411,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Born (IC year)',
+      field: 'ic_birth_year',
       node: (
         <StaffEditable
           field="ic_birth_year"
@@ -397,6 +423,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Height (inches)',
+      field: 'true_height_inches',
       node: (
         <StaffEditable
           field="true_height_inches"
@@ -410,6 +437,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Weight (pounds)',
+      field: 'weight_pounds',
       node: (
         <StaffEditable
           field="weight_pounds"
@@ -422,12 +450,14 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Vocation',
+      field: 'vocation',
       node: (
         <StaffEditable field="vocation" kind="line" label="Vocation" display={stored.vocation} />
       ),
     },
     {
       label: 'Social rank',
+      field: 'social_rank',
       node: (
         <StaffEditable
           field="social_rank"
@@ -440,6 +470,8 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
   ];
+  const { draft } = state;
+  const rows = draft ? all.filter((row) => draft.fields.has(row.field)) : all;
   return (
     <Band title="Staff edit">
       <dl className="refsheet-glance" data-testid="staff-edit-band">

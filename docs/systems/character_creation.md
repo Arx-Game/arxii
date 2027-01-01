@@ -994,6 +994,20 @@ in one of `sheet_preview.WAITING_STATUSES` (submitted, in review, revisions requ
 else, a draft never submitted, a withdrawn draft and an approved one all get 404, so the
 endpoint does not disclose that a draft exists.
 
+**Staff edit it while they review (#6198).** While the application is in review (claimed),
+the sheet carries `staff_edit` for staff: the draft's stored values under the finished sheet's
+edit keys (`staff_edit.draft_staff_edit_fields`), so the page shows the same **Edit** switch as
+a finished sheet (`StaffEditProvider` with a `draft`). The fields a draft holds are edited in
+place: name (`draft_data.first_name`), concept, quote, description and background (their
+`draft_data` keys), height, build and gender (`height_inches`, `build`, `selected_gender`). A
+save calls `PATCH /api/character-creation/drafts/{id}/staff-edit/`
+(`DraftStaffEditSerializer`), which accepts only those keys and writes through
+`CharacterDraftSerializer(partial=True)` (`staff_edit.staff_edit_draft`), so a staff edit passes
+the rules a player's save passes. Nothing is logged: the player sees the changed sheet when the
+application comes back. `can_staff_edit_draft` is the gate; anyone else, and a draft not in
+review, gets 404. The row editors and the spellbook's staff controls stay off on a waiting
+sheet (`useStaffCharacterEditing`), since they write to a character that does not exist yet.
+
 **The guard against drift.** The cost of building from the draft is upkeep: when finalize
 starts writing something a new character's sheet shows, `sheet_preview.py` must mirror it.
 `tests/test_waiting_sheet_parity.py` builds a full draft, takes the waiting sheet, approves
@@ -1222,6 +1236,8 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/drafts/{id}/sheet/` - The waiting sheet (#5206): the draft laid
   out as the in-game sheet, for the draft's account and staff while the application is
   submitted, in review or sent back; 404 otherwise. See "The waiting sheet" above
+- `PATCH /api/character-creation/drafts/{id}/staff-edit/` - Staff change the draft from its
+  waiting sheet while the application is in review (#6198); see "The waiting sheet" above
 - `GET /api/character-creation/drafts/{id}/review/` - The same payload for the Review stage
   at any point in creation, for the draft's own account (#5203)
 - `DELETE /api/character-creation/drafts/{id}/` - Restart: withdraws a live application, then
