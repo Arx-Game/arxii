@@ -951,7 +951,8 @@ profiles admin page, and a grid export carries it. All of it is in
   (`following._bring`) write there.
 
 Others see a person leave by a secret exit but not where to, and arrive from one but not where
-from. A knock names no secret exit.
+from. A knock, and a lock picked or broken, calls a secret exit "a door". A house owner's page and
+a room's object actions leave out one the viewer has not found.
 
 ### Locks carry a level (#5350)
 

@@ -147,7 +147,7 @@ describe('ExitEditorDialog', () => {
 
   it('makes an exit secret by its search level', async () => {
     const { runAction } = renderDialog();
-    await userEvent.type(screen.getByLabelText('Secret, search level'), '3');
+    await userEvent.type(screen.getByLabelText('Search level'), '3');
     await userEvent.click(screen.getByTestId('exit-editor-save'));
     expect(runAction).toHaveBeenCalledWith(
       'staff_set_exit_detail',
@@ -157,7 +157,7 @@ describe('ExitEditorDialog', () => {
 
   it('clears the search level of a secret exit', async () => {
     const { runAction } = renderDialog({ exit: { ...EXIT, search_level: 3 } });
-    await userEvent.clear(screen.getByLabelText('Secret, search level'));
+    await userEvent.clear(screen.getByLabelText('Search level'));
     await userEvent.click(screen.getByTestId('exit-editor-save'));
     expect(runAction).toHaveBeenCalledWith(
       'staff_set_exit_detail',

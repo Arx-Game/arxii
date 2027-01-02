@@ -138,7 +138,7 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="exit-editor-secrecy">Secret, search level</Label>
+            <Label htmlFor="exit-editor-secrecy">Search level</Label>
             <Input
               id="exit-editor-secrecy"
               type="number"
