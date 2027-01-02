@@ -28,9 +28,11 @@ def declare_clash_contribution(
 ) -> ClashContributionDeclaration:
     """Write (or overwrite) a PC's clash contribution declaration for the current round.
 
-    Performs the atomic write.  All user-input validation lives in
-    ``DeclareClashContributionSerializer`` — this function trusts its inputs and
-    performs only defensive programmer-error assertions.
+    Performs the atomic write.  User input is checked earlier in the dispatch, in
+    ``actions.player_interface``: ``_find_combat_player_action_for_ref`` accepts only an
+    active clash in the character's fight, and ``_dispatch_clash_contribution`` accepts
+    only one of the character's own combat techniques.  This function trusts its inputs
+    and performs only defensive programmer-error assertions.
 
     The declaration is keyed on ``(encounter, round_number, participant, clash)``.
     Calling a second time in the same round replaces the prior declaration
@@ -49,12 +51,12 @@ def declare_clash_contribution(
 
     Raises:
         ValueError: If ``clash.encounter`` does not match ``participant.encounter``
-            (programmer error — the serializer enforces this for user input).
+            (programmer error — the dispatch enforces this for user input).
     """
     round_number = participant.encounter.round_number
 
     # Defensive assertion: catches programmer errors where the wrong clash or
-    # participant is passed (the serializer already validates this for user input).
+    # participant is passed (the dispatch already validates this for user input).
     if clash.encounter_id != participant.encounter_id:
         msg = (
             f"declare_clash_contribution: clash.encounter_id ({clash.encounter_id}) "
