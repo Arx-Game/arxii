@@ -136,7 +136,7 @@ export function CharacterCardDrawer({
       <>
         {menu?.description && (
           <section className="mt-4 space-y-1">
-            <h3 className="text-sm font-semibold">As they appear</h3>
+            <h3 className="text-sm font-semibold">Physical description</h3>
             <p className="whitespace-pre-line text-sm">{menu.description}</p>
           </section>
         )}

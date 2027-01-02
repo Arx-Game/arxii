@@ -155,13 +155,17 @@ describe('staff edit mode', () => {
     const user = userEvent.setup();
     renderSheet(sheet());
     expect(screen.queryByTestId('staff-edit-band')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit As they appear' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Edit Physical description' })
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: 'Edit' }));
 
     expect(screen.getByTestId('staff-edit-band')).toBeInTheDocument();
     // The description is empty, so it is hidden off, and a slot on.
-    expect(screen.getByRole('button', { name: 'Edit As they appear' })).toHaveTextContent('—');
+    expect(screen.getByRole('button', { name: 'Edit Physical description' })).toHaveTextContent(
+      '—'
+    );
     expect(sessionStorage.getItem('arx.staffEditMode')).toBe('1');
   });
 

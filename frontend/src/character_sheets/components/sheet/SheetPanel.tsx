@@ -162,13 +162,13 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
       <div className="refsheet-columns-even">
         {((sheet.appearance.description || '') !== '' || editing) && (
           <Stack>
-            <Heading>As they appear</Heading>
+            <Heading>Physical description</Heading>
             <Prose>
               <p>
                 <StaffEditable
                   field="description"
                   kind="prose"
-                  label="As they appear"
+                  label="Physical description"
                   display={sheet.appearance.description}
                 />
               </p>
