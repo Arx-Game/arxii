@@ -54,8 +54,8 @@ Real characters (#6060): ``character_id`` makes every party member a copy of tha
 (``_copy_fighter``), and ``rival_id`` makes the fight a player duel against a copy of the
 rival. The live character is only read: a fight writes health, item wear and skill
 development, and the live rows are shared with the running game. A copy attacks with the
-first weapon it wields, or bare hands, unless a technique is named. No copied row names the
-live character or anyone else as its caster, who would pay for it out of live anima.
+first weapon it wields, or bare hands, unless a technique is named. A condition someone
+else cast names a stand-in as its caster, who pays for it in place of the live one.
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ import time
 from typing import cast
 
 from django.db import models, transaction
+from evennia.objects.models import ObjectDB
 from evennia.utils.create import create_object
 
 from actions.factories import ActionTemplateFactory
@@ -102,6 +103,7 @@ from world.combat.models import (
 )
 from world.combat.services.declarations.strike import declare_strike, strike_weapon_options
 from world.combat.typeclasses.combat_npc import CombatNPC
+from world.conditions.models import ConditionInstance
 from world.covenants.factories import CovenantFactory, engage_vow_with_thread
 from world.covenants.models import Covenant, CovenantRole
 from world.items.models import EquippedItem, ItemInstance
@@ -594,13 +596,26 @@ def _copy_fighter(source: CharacterSheet) -> CharacterSheet:
         _copy_row(
             condition,
             target=sheet.character,
-            # Whoever cast it pays its upkeep, and a live character must not.
-            source_character=(
-                sheet.character if condition.source_character_id == source.pk else None
-            ),
+            source_character=_caster_of(condition, source, sheet),
             source_item=items.get(condition.source_item_id),
         )
     return sheet
+
+
+def _caster_of(
+    condition: ConditionInstance, source: CharacterSheet, sheet: CharacterSheet
+) -> ObjectDB | None:
+    """Who cast ``condition`` on the copy ``sheet``: she did, a stand-in did, or nobody.
+
+    Whoever cast it pays its upkeep, so a stand-in with anima pays for what someone else cast.
+    """
+    if condition.source_character_id is None:
+        return None
+    if condition.source_character_id == source.pk:
+        return sheet.character
+    caster = _stand_in(get_character_path_level(sheet.character))
+    CharacterAnimaFactory(character=caster, current=_PC_ANIMA, maximum=_PC_ANIMA)
+    return caster.character
 
 
 def _copy_magic(source: CharacterSheet, sheet: CharacterSheet) -> None:

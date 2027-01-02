@@ -215,8 +215,8 @@ the batch.
 **Who fights (#6060).** With no `character_id` the party is stand-ins with no stats, skills or
 gear, so their results say little about players. With one, every party member is a copy of
 that character: stats, skills, specializations, class levels, current Path, full health, combat style, worn items,
-techniques, threads (with their resonances and perks) and active conditions. A copied condition
-names the copy as its caster, or nobody, so no live character pays its upkeep. Not copied:
+techniques, threads (with their resonances and perks) and active conditions. A condition someone else
+cast names a stand-in as its caster, who pays its upkeep in place of the live character. Not copied:
 techniques and threads from a real covenant (pick the vow instead), distinctions, resonance totals,
 aura, motif and what is attached to an item. Nobody pulls a thread, so a thread counts only for
 what it gives unpulled. A copy Strikes with the first

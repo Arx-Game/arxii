@@ -16,6 +16,7 @@ from django.utils import timezone
 from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
+from typeclasses.characters import Character
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
@@ -68,6 +69,10 @@ from world.traits.factories import (
 )
 from world.traits.models import CharacterTraitValue
 from world.vitals.models import CharacterVitals
+
+
+def _anima(character: Character) -> int:
+    return CharacterAnima.objects.get(character_id=character.pk).current
 
 
 class SimulationIsolationTests(TestCase):
@@ -506,8 +511,8 @@ class SimulationFightersTests(TestCase):
         self._watch_rounds(watch, rounds=1)
         self.assertEqual(seen, [([known], [(False, 30, [(thread.resonance, 40)])], [perk])])
 
-    def test_a_copy_has_the_characters_conditions_and_no_live_character_pays(self) -> None:
-        """One ward is her own and one an ally laid. Both cost anima each round."""
+    def test_a_copy_has_the_characters_conditions_and_each_caster_pays(self) -> None:
+        """One ward is her own and one an ally laid. A stand-in pays for the ally's."""
         characters = [
             CharacterSheet.objects.get(pk=pk).character for pk in (self.bryn_pk, self.wen_pk)
         ]
@@ -526,13 +531,16 @@ class SimulationFightersTests(TestCase):
         def watch(encounter: CombatEncounter) -> None:
             fighter = encounter.participants.get().character_sheet.character
             worn = sorted(fighter.conditions.active(), key=lambda row: row.pk)
-            casters.append([row.source_character == fighter for row in worn])
-            live_anima.extend(
-                CharacterAnima.objects.get(character_id=c.pk).current for c in characters
+            casters.append(
+                [(row.source_character == fighter, _anima(row.source_character)) for row in worn]
             )
+            live_anima.extend(_anima(c) for c in characters)
 
         self._watch_rounds(watch, rounds=3)
-        self.assertEqual(casters, [[True, False]] * 3)
+        self.assertEqual(
+            casters,
+            [[(True, 30), (False, 30)], [(True, 28), (False, 28)], [(True, 26), (False, 26)]],
+        )
         self.assertEqual(live_anima, [9] * 6)
 
     @tag("regression")
