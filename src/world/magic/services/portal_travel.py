@@ -386,9 +386,7 @@ def install_portal_anchor_as_staff(
         raise PortalAnchorKindAlreadyInstalled(msg)
 
     if fixture_key is not None:
-        for old in PortalAnchor.objects.filter(
-            fixture_key=fixture_key, dissolved_at__isnull=False
-        ):
+        for old in PortalAnchor.objects.filter(fixture_key=fixture_key, dissolved_at__isnull=False):
             old.fixture_key = None
             old.save(update_fields=["fixture_key"])
 
