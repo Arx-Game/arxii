@@ -17,6 +17,7 @@ from world.conditions.services import (
     apply_condition_once,
     decay_condition_severity,
     remove_condition,
+    set_stage_from_severity,
 )
 from world.scenes.round_services import ensure_round_for_acute_condition
 from world.species.models import SpeciesGiftGrant
@@ -134,14 +135,12 @@ def _sync_condition_severity(character, template, instance, target_severity: int
             remove_condition(character, template)
         return None
     if instance is None:
-        # Apply at severity 1, then advance to target: apply_condition always starts
-        # at the FIRST stage regardless of severity, while advance_condition_severity
-        # re-picks the stage by threshold — one code path keeps stage and severity
-        # consistent.
-        apply_condition(character, template, severity=1, apply_build_rate=False)
+        # apply_condition starts at the first stage whatever the severity. Setting the stage
+        # afterwards tells the character the line of the one she is in, and no milder one.
+        apply_condition(character, template, severity=target_severity, apply_build_rate=False)
         instance = _active_sunlight_instance(character, template)
-        if instance is not None and target_severity > 1:
-            advance_condition_severity(instance, target_severity - 1, apply_build_rate=False)
+        if instance is not None:
+            set_stage_from_severity(instance)
         return instance
     if target_severity > instance.severity:
         advance_condition_severity(

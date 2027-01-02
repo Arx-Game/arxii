@@ -86,6 +86,7 @@ SUNLIGHT_EXPOSURE_NAME = "Sunlight Exposure"
 SUNLIGHT_EXPOSURE_DAMAGE = 5
 SUNLIGHT_SEARING_DAMAGE = 10
 SUNLIGHT_STAGE_DISCOMFORT = "Sun-Struck"
+SUNLIGHT_STAGE_SICK = "Sun Sick"
 SUNLIGHT_STAGE_BURNING = "Burning"
 SUNLIGHT_STAGE_SEARING = "Searing"
 # PLACEHOLDER: every check suffers this per point of severity while exposed.
@@ -94,7 +95,10 @@ _DISADVANTAGE_CATEGORY_DESCRIPTION = "PLACEHOLDER: disadvantages that reimburse 
 
 
 def ensure_sunlight_exposure_content() -> "ConditionTemplate":
-    """Idempotently seed the Sunlight Exposure condition template + radiant DoT (#1588).
+    """The Sunlight Exposure condition, made with its stages and radiant DoT if missing (#1588).
+
+    Every check of a character in the sun calls this. The rows are written once, and what
+    staff change in them afterwards is kept (#6280).
 
     The template carries a ``ConditionDamageOverTime`` (radiant) so the existing
     ``_process_round_tick`` machinery applies sunlight damage through the peril
@@ -114,9 +118,8 @@ def ensure_sunlight_exposure_content() -> "ConditionTemplate":
     real non-combat scene-round path.
 
     Returns:
-        The (get-or-created) Sunlight Exposure ConditionTemplate.
+        The Sunlight Exposure ConditionTemplate.
     """
-    from decimal import Decimal
 
     from world.conditions.constants import DamageTickTiming
     from world.conditions.factories import ensure_radiant_damage_type
@@ -128,89 +131,93 @@ def ensure_sunlight_exposure_content() -> "ConditionTemplate":
         ConditionTemplate,
     )
 
-    radiant = ensure_radiant_damage_type()
-    category, _created = ConditionCategory.objects.get_or_create(
-        name="Environmental",
-        defaults={"description": "Environmental hazard conditions (#1588)."},
-    )
-    template, _created = ConditionTemplate.objects.get_or_create(
-        name=SUNLIGHT_EXPOSURE_NAME,
-        defaults={
-            "category": category,
-            "description": "Sunlight exposure harming a sunlight-vulnerable being (#1588).",
-            "player_description": "You are exposed to sunlight.",
-            "observer_description": "is exposed to sunlight.",
-        },
-    )
-    # #2846: severity-driven stages. Below BURNING_SEVERITY_THRESHOLD the condition
-    # only impairs (check penalties, scaling with severity); the damaging stages carry
-    # their own DoT rows, so damage exists ONLY at Burning+ — the acute round tick's
-    # stage-filter (Q(stage=instance.current_stage)) does the gating for free.
+    template = ConditionTemplate.objects.filter(name=SUNLIGHT_EXPOSURE_NAME).first()
+    if template is not None:
+        return template
+
+    from django.db import transaction
+
+    from world.checks.models import CheckCategory
     from world.species.sun_constants import (
         BURNING_SEVERITY_THRESHOLD,
         SEARING_SEVERITY_THRESHOLD,
+        SUN_SICK_SEVERITY_THRESHOLD,
     )
 
-    ConditionStage.objects.update_or_create(
-        condition=template,
-        stage_order=1,
-        defaults={
-            "name": SUNLIGHT_STAGE_DISCOMFORT,
-            "description": "PLACEHOLDER: the sun bites; nothing burns yet.",
-            "severity_threshold": 1,
-            "severity_multiplier": Decimal("1.00"),
-        },
-    )
-    burning, _created = ConditionStage.objects.update_or_create(
-        condition=template,
-        stage_order=2,
-        defaults={
-            "name": SUNLIGHT_STAGE_BURNING,
-            "description": "PLACEHOLDER: exposed skin blisters under direct sun.",
-            "severity_threshold": BURNING_SEVERITY_THRESHOLD,
-            "severity_multiplier": Decimal("1.00"),
-        },
-    )
-    searing, _created = ConditionStage.objects.update_or_create(
-        condition=template,
-        stage_order=3,
-        defaults={
-            "name": SUNLIGHT_STAGE_SEARING,
-            "description": "PLACEHOLDER: the sun sears unprotected flesh.",
-            "severity_threshold": SEARING_SEVERITY_THRESHOLD,
-            "severity_multiplier": Decimal("1.00"),
-        },
-    )
-    # Fixed per-stage damage (scales_with_severity/stacks off): predictable, never
-    # instantaneously lethal — escalation happens by *stage*, not multiplication.
-    ConditionDamageOverTime.objects.filter(condition=template, stage__isnull=True).delete()
-    for stage, damage in ((burning, SUNLIGHT_EXPOSURE_DAMAGE), (searing, SUNLIGHT_SEARING_DAMAGE)):
-        ConditionDamageOverTime.objects.update_or_create(
-            stage=stage,
-            condition=None,
-            damage_type=radiant,
-            defaults={
-                "base_damage": damage,
-                "tick_timing": DamageTickTiming.END_OF_ROUND,
-                "scales_with_severity": False,
-                "scales_with_stacks": False,
-            },
+    with transaction.atomic():
+        category, _created = ConditionCategory.objects.get_or_create(
+            name="Environmental",
+            defaults={"description": "Environmental hazard conditions (#1588)."},
         )
-    # Severity-scaled impairment on every check category that exists (template-level,
-    # so it applies at every stage including mere discomfort).
-    from world.checks.models import CheckCategory
-
-    for check_category in CheckCategory.objects.all():
-        ConditionCheckModifier.objects.update_or_create(
-            condition=template,
-            stage=None,
-            check_category=check_category,
-            check_type=None,
-            defaults={
-                "modifier_value": SUNLIGHT_CHECK_PENALTY_PER_SEVERITY,
-                "scales_with_severity": True,
-            },
+        # No player_description: the stage's line is the one she is told, and the hazard
+        # prompt would repeat a line about discomfort to a character who burns.
+        template = ConditionTemplate.objects.create(
+            name=SUNLIGHT_EXPOSURE_NAME,
+            category=category,
+            description="Sunlight exposure harming a sunlight-vulnerable being.",
+            observer_description="is exposed to sunlight.",
         )
+        # #2846: severity-driven stages. Below BURNING_SEVERITY_THRESHOLD the condition
+        # only impairs (check penalties, scaling with severity); the damaging stages carry
+        # their own DoT rows, so damage exists ONLY at Burning+ — the acute round tick's
+        # stage-filter (Q(stage=instance.current_stage)) does the gating for free.
+        # The damage is fixed per stage (scales_with_severity/stacks off): predictable, never
+        # instantaneously lethal — escalation happens by *stage*, not multiplication.
+        radiant = ensure_radiant_damage_type()
+        for order, (name, threshold, line, damage) in enumerate(
+            (
+                (
+                    SUNLIGHT_STAGE_DISCOMFORT,
+                    1,
+                    "You feel uncomfortable at the exposure to sunlight.",
+                    0,
+                ),
+                (
+                    SUNLIGHT_STAGE_SICK,
+                    SUN_SICK_SEVERITY_THRESHOLD,
+                    "You feel ill from exposure to sunlight.",
+                    0,
+                ),
+                (
+                    SUNLIGHT_STAGE_BURNING,
+                    BURNING_SEVERITY_THRESHOLD,
+                    "PLACEHOLDER: exposed skin blisters under direct sun.",
+                    SUNLIGHT_EXPOSURE_DAMAGE,
+                ),
+                (
+                    SUNLIGHT_STAGE_SEARING,
+                    SEARING_SEVERITY_THRESHOLD,
+                    "PLACEHOLDER: the sun sears unprotected flesh.",
+                    SUNLIGHT_SEARING_DAMAGE,
+                ),
+            ),
+            start=1,
+        ):
+            stage = ConditionStage.objects.create(
+                condition=template,
+                stage_order=order,
+                name=name,
+                description=line,
+                severity_threshold=threshold,
+            )
+            if damage:
+                ConditionDamageOverTime.objects.create(
+                    stage=stage,
+                    damage_type=radiant,
+                    base_damage=damage,
+                    tick_timing=DamageTickTiming.END_OF_ROUND,
+                    scales_with_severity=False,
+                    scales_with_stacks=False,
+                )
+        # Severity-scaled impairment on every check category that exists (template-level,
+        # so it applies at every stage including mere discomfort).
+        for check_category in CheckCategory.objects.all():
+            ConditionCheckModifier.objects.create(
+                condition=template,
+                check_category=check_category,
+                modifier_value=SUNLIGHT_CHECK_PENALTY_PER_SEVERITY,
+                scales_with_severity=True,
+            )
     return template
 
 
