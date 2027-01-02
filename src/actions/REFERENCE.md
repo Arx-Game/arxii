@@ -595,8 +595,9 @@ indexed in `docs/systems/INDEX.md`; scenes are in `docs/systems/scenes.md`.
   held leads (#5350).
   `movement.py` (#2163) — alongside the existing `GetAction`/`DropAction`/`GiveAction`/
   `TraverseExitAction`/`HomeAction`, `TravelAction` (key `"travel_to"`,
-  `target_type=SINGLE`) steps through a portal: `portal_route()` finds a known travel-mode
-  Technique with an anchor here and one there, and `perform_portal_travel()` commits the move
+  `target_type=SINGLE`) steps through a portal: `portal_route()` finds a kind the character
+  can travel by, from a known travel-mode Technique or a gate open to the Gifted (#6274), with
+  an anchor here and one there, and `perform_portal_travel()` commits the move
   (#2222, ADR-0121). Without one it refuses, and it never walks anybody (ADR-6062).
   `directions.py` (#6062): `DirectionsAction` (`"directions"`, a room id or a typed place or
   person) and `StopDirectionsAction` (`"stop_directions"`); see `docs/systems/areas.md`.

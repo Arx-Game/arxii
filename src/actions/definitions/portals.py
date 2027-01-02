@@ -44,15 +44,20 @@ _INSTALL_EXC = (
 
 
 def _all_kinds(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
-    return PortalAnchorKind.objects.all()
+    # A gate that any Gifted character can use is staff's to place (#6274).
+    return PortalAnchorKind.objects.filter(gifted_anima_cost__isnull=True)
 
 
-# A kind of portal anchor, by its name (any case, else the start of one) or its number.
+# A kind of portal anchor a player can install, by its name (any case, else the start of one)
+# or its number.
 ANCHOR_KIND = NamedRow(PortalAnchorKind, _all_kinds)
 
 
 def anchors_in_room(location: Any) -> list[PortalAnchor]:
-    """Active ``PortalAnchor`` rows installed in *location*'s room, or ``[]``.
+    """Active ``PortalAnchor`` rows a player could dissolve in *location*'s room, or ``[]``.
+
+    A gate that any Gifted character can use is staff's to remove, whoever owns the room
+    (#6274).
 
     Shared by ``DissolvePortalAnchorAction`` and the ``AnchorHere`` shape so the room lookup
     lives in one place (mirrors ``sanctum_in_room`` in `actions/definitions/sanctum.py`).
@@ -65,7 +70,9 @@ def anchors_in_room(location: Any) -> list[PortalAnchor]:
     if room_profile is None:
         return []
     return list(
-        PortalAnchor.objects.active().filter(room_profile=room_profile).select_related("kind")
+        PortalAnchor.objects.active()
+        .filter(room_profile=room_profile, kind__gifted_anima_cost__isnull=True)
+        .select_related("kind")
     )
 
 

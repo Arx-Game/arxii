@@ -25,13 +25,19 @@ from world.areas.grid_services import create_room
 from world.areas.models import Area
 from world.character_creation.factories import BeginningsFactory
 from world.character_sheets.models import CharacterSheet
+from world.conditions.factories import ConditionStageFactory, SoulfrayTemplateFactory
+from world.conditions.models import ConditionInstance
+from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
+    CharacterAuraFactory,
     CharacterTechniqueFactory,
     PortalAnchorFactory,
     PortalAnchorKindFactory,
     TechniqueFactory,
+    ensure_soulfray_config,
 )
+from world.magic.models import CharacterAnima, PortalAnchor
 from world.roster.models import TenureDisplaySettings
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
@@ -388,6 +394,162 @@ class ThroughAPortal(_TownWithATavern):
         result = self.web(self.hobb, "travel_to", target=self.gate.pk).detail
         self.assertEqual(result.message, "No portal of yours leads there.")
         self.assertEqual(self.hobb.location, self.taproom.objectdb)
+
+
+class ThroughACityGate(_TownWithATavern):
+    """#6274: a gate takes any Gifted character, for 1 anima, to the hub and back only.
+
+    The gates stand at the Gate, the Taproom and the Yard, and the Taproom is the hub.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.kind = PortalAnchorKindFactory(
+            name="Old Gate",
+            departure_verb="vanishes into",
+            arrival_verb="stumbles out of",
+            gifted_anima_cost=1,
+            hub_room=self.taproom,
+        )
+        for room, name in (
+            (self.gate, "the harbor gate"),
+            (self.taproom, "the hub gate"),
+            (self.yard, "the yard gate"),
+        ):
+            PortalAnchorFactory(room_profile=room, kind=self.kind, name=name)
+        CharacterAuraFactory(character=self.ysmay.sheet_data)
+        CharacterAnimaFactory(character=self.ysmay.sheet_data, current=2, maximum=10)
+        self.cole = self.make_player("Cole Fisher", room=self.gate.objectdb)
+        self.watch(self.cole, self.bram)
+
+    def anima(self) -> int:
+        return CharacterAnima.objects.get(character=self.ysmay.sheet_data).current
+
+    def offered(self, who: ObjectDB) -> list[str]:
+        page = self.get("/api/locations/portal-destinations/", who)
+        return [row["room_name"] for row in page["results"]]
+
+    def test_she_goes_to_the_hub_and_back_with_no_technique(self) -> None:
+        self.assertEqual(self.offered(self.ysmay), ["Taproom"])
+        result = self.web(self.ysmay, "travel_to", target=self.taproom.pk).detail
+        self.assertTrue(result.success, result.message)
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.assertEqual(self.anima(), 1)
+        self.assertTold(self.cole, "Ysmay vanishes into the harbor gate.")
+        self.assertTold(self.bram, "Ysmay stumbles out of the hub gate.")
+
+        self.assertEqual(self.offered(self.ysmay), ["Gate", "Yard"])
+        self.telnet(self.ysmay, "portal to gate")
+        self.assertEqual(self.ysmay.location, self.gate.objectdb)
+        self.assertEqual(self.anima(), 0)
+        self.assertTold(self.bram, "Ysmay vanishes into the hub gate.")
+        self.assertTold(self.cole, "Ysmay stumbles out of the harbor gate.")
+
+    def test_no_gate_joins_two_cities(self) -> None:
+        result = self.web(self.ysmay, "travel_to", target=self.yard.pk).detail
+        self.assertEqual(result.message, "No portal of yours leads there.")
+        self.assertEqual(self.ysmay.location, self.gate.objectdb)
+        self.assertEqual(self.anima(), 2)
+
+    def test_away_from_a_gate_none_is_offered(self) -> None:
+        self.telnet(self.ysmay, "north")
+        self.assertEqual(self.offered(self.ysmay), [])
+        self.assertFalse(self.web(self.ysmay, "travel_to", target=self.taproom.pk).detail.success)
+
+    def test_a_character_with_no_magic_is_refused(self) -> None:
+        self.assertEqual(self.offered(self.cole), [])
+        self.assertIn("No portal of yours", self.telnet(self.cole, "portal to taproom"))
+        self.assertEqual(self.cole.location, self.gate.objectdb)
+
+    def test_a_second_gate_of_a_city_only_leads_out(self) -> None:
+        staff = self.account_of(self.cole)
+        staff.is_staff = True
+        staff.save()
+        staff_room = {"room_id": self.yard.pk, "kind_name": "Old Gate", "name": "the old gate"}
+        for _ in range(2):  # taken down and put up again under the same key
+            old = PortalAnchor.objects.active().get(room_profile=self.yard)
+            self.web(self.cole, "staff_remove_portal_anchor", anchor_id=old.pk)
+            placed = self.web(
+                self.cole, "staff_place_portal_anchor", **staff_room, is_network_open=False
+            ).detail
+            self.assertTrue(placed.success, placed.message)
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=self.yard,
+            holder_persona=self.ysmay.sheet_data.primary_persona,
+        )
+        self.web(self.ysmay, "travel_to", target=self.taproom.pk)
+        self.assertEqual(self.offered(self.ysmay), ["Gate"])
+        self.assertIn("No portal of yours", self.telnet(self.ysmay, "portal to yard"))
+
+        self.ysmay.move_to(self.yard.objectdb, quiet=True)
+        self.assertEqual(self.offered(self.ysmay), ["Taproom"])
+        self.telnet(self.ysmay, "portal to taproom")
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.assertTold(self.bram, "Ysmay stumbles out of the hub gate.")
+
+    def test_staff_cannot_remove_the_hub_room(self) -> None:
+        staff = self.account_of(self.cole)
+        staff.is_staff = True
+        staff.save()
+        empty = self.make_room("Old Square").room_profile
+        self.kind.hub_room = empty
+        self.kind.save()
+        result = self.web(self.cole, "staff_remove_room", room_id=empty.pk).detail
+        self.assertEqual(result.message, "This room is the hub of a portal anchor kind.")
+        self.assertTrue(RoomProfile.objects.filter(pk=empty.pk).exists())
+
+    def test_lack_of_anima_brings_soulfray_and_never_a_refusal(self) -> None:
+        soulfray = SoulfrayTemplateFactory()
+        ConditionStageFactory(condition=soulfray, stage_order=1, severity_threshold=1)
+        ensure_soulfray_config()
+        anima = CharacterAnima.objects.get(character=self.ysmay.sheet_data)
+        anima.current = 0
+        anima.save()
+        suffered = ConditionInstance.objects.filter(target=self.ysmay, condition=soulfray)
+        self.assertFalse(suffered.exists())
+
+        result = self.web(self.ysmay, "travel_to", target=self.taproom.pk).detail
+
+        self.assertTrue(result.success, result.message)
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.assertEqual(self.anima(), 0)
+        self.assertGreater(suffered.get().severity, 0)
+
+    def test_the_gates_cost_stands_for_one_who_knows_a_technique(self) -> None:
+        CharacterTechniqueFactory(
+            character=self.ysmay.sheet_data,
+            technique=TechniqueFactory(travel_anchor_kind=self.kind, anima_cost=2),
+        )
+        self.telnet(self.ysmay, "portal to taproom")
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.assertEqual(self.anima(), 1)
+
+    def test_the_gifted_still_need_a_technique_for_any_other_portal(self) -> None:
+        mirror = PortalAnchorKindFactory(name="Mirror")
+        for room in (self.gate, self.yard):
+            PortalAnchorFactory(room_profile=room, kind=mirror, name="a mirror")
+        self.assertIn("No portal of yours", self.telnet(self.ysmay, "portal to yard"))
+        CharacterTechniqueFactory(
+            character=self.ysmay.sheet_data,
+            technique=TechniqueFactory(travel_anchor_kind=mirror, anima_cost=2),
+        )
+        self.telnet(self.ysmay, "portal to yard")
+        self.assertEqual(self.ysmay.location, self.yard.objectdb)
+        self.assertEqual(self.anima(), 0)
+
+    def test_even_the_owner_of_the_room_neither_installs_nor_dissolves_one(self) -> None:
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=self.gate,
+            holder_persona=self.ysmay.sheet_data.primary_persona,
+        )
+        for told in (
+            self.telnet(self.ysmay, "portal/install Old Gate=my own gate"),
+            self.telnet(self.ysmay, "portal/dissolve Old Gate"),
+        ):
+            self.assertIn("'Old Gate' not found.", told)
+        self.assertEqual(PortalAnchor.objects.active().filter(kind=self.kind).count(), 3)
 
 
 class WhoIsOutAndWhere(_TownWithATavern):
