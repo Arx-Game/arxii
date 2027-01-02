@@ -58,6 +58,7 @@ def build_sample_grid() -> SimpleNamespace:  # noqa: PLR0915
         realm=realm,
         climate=climate,
         season="autumn",
+        phase="night",
         dominant_society=society,
         description="The City of Arx.",
         color="|y",

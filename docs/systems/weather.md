@@ -41,7 +41,7 @@ walks an authored transition graph)
 ## Which weather a place has
 
 A place has **one** weather: that of the nearest area, going up, that has weather of its own
-(`Area.has_own_weather`: a climate, or a held season). The regions beyond that area lend it
+(`Area.has_own_weather`: a climate, a held season or a held time of day). The regions beyond that area lend it
 nothing (#6056): `world.locations.services` leaves their `weather:` rows out of every reading,
 and a player is told one line, not one for each region. A character who is dreaming is not told
 the weather of the waking room, as with room-texture lines.
@@ -53,10 +53,26 @@ year. Areas inside inherit it, nearest first (`get_held_season`). It decides:
 - which weather may come: a type that has lines, none of them for that season, does not;
 - which `WeatherEmit` and `AmbientEmit` lines are shown.
 
-The date and season that `time` tells stay the calendar's, and a feast day's weather still
-comes everywhere. Staff set it in the Atlas's area dialog, beside Climate (`edit_area`,
-`season=`). An area that loses both its climate and its season drops the weather it last rolled
-at the next tick and has its region's again.
+It also picks a room's description variant (`resolve_room_description`, #6267). The date and
+season that `time` tells stay the calendar's, and a feast day's weather still comes everywhere.
+Staff set it in the Atlas's area dialog, beside Climate (`edit_area`, `season=`).
+
+**A held time of day** (`Area.phase`, blank by default, #6267) keeps an area at dawn, day, dusk
+or night at every hour: Ariwn lies in eternal night. Areas inside inherit it, nearest first
+(`get_held_phase`). It decides:
+
+- the sun and the moon: at night there is no sun (`species.sun_exposure`) and the moon pulls
+  at every hour (`species.moon_pull`);
+- which weather may come, by the same rule as a held season;
+- which `WeatherEmit` and `AmbientEmit` lines and which room description variant are shown;
+- the time of day that `time` and the web page tell a character who stands there.
+
+The hour and the date stay the clock's, and so do the tick that rolls weather and how busy a
+room is (`room_activity_band`), so an area in eternal night keeps its busy hours. Staff set it
+beside Season (`edit_area`, `phase=`).
+
+An area that loses its climate, its held season and its held time of day drops the weather it
+last rolled at the next tick and has its region's again.
 
 ## Movement
 

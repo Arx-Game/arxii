@@ -274,6 +274,7 @@ function AreaMarginalia({
         <Kv term="Realm">{area.realm ?? 'unset'}</Kv>
         <Kv term="Climate">{climate}</Kv>
         <Kv term="Season">{area.season || 'unset'}</Kv>
+        <Kv term="Time of day">{area.phase || 'unset'}</Kv>
       </div>
 
       <div className="border-b pb-2 pt-2">
@@ -340,7 +341,7 @@ function AreaMarginalia({
         onClick={onEditMetadata}
         data-testid="edit-metadata-button"
       >
-        ✎ edit the record (level, realm, climate, season, permits…)
+        ✎ edit the record (level, realm, climate, season, time of day, permits…)
       </button>
     </aside>
   );

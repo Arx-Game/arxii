@@ -357,8 +357,8 @@ phase=None, now=None)`): resolves the room's most-specific **non-empty scope poo
 room-scoped row set shadows an area-scoped set, which shadows the generic (scope-free) pool,
 mirroring the `world.locations` cascade's most-specific-wins convention without reusing its
 walk (this is pool selection, not a stat/resonance axis). Within the chosen pool: filters to
-rows flagged for the current IC season (or the one the room's area is held in, #6056) *and*
-phase, excludes rows still in
+rows flagged for the current IC season *and* phase (or the
+ones the room's area is held in, #6056, #6267), excludes rows still in
 `cooldown_minutes`, excludes rows whose `gate_stat_key` doesn't clear against
 `world.locations.services.effective_value(room, stat_key=...)`, then weighted-random picks
 (`world.checks.outcome_utils.select_weighted`, the same helper `deliver_ambient_group` uses).

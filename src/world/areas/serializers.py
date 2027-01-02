@@ -79,6 +79,7 @@ class WorldBuilderAreaSerializer(serializers.ModelSerializer):
     realm = serializers.SerializerMethodField()
     climate = serializers.SerializerMethodField()
     season = serializers.CharField(source="get_season_display", read_only=True)
+    phase = serializers.CharField(source="get_phase_display", read_only=True)
     dominant_society = serializers.SerializerMethodField()
     effective_climate = serializers.SerializerMethodField()
     art_url = serializers.SerializerMethodField()
@@ -99,6 +100,7 @@ class WorldBuilderAreaSerializer(serializers.ModelSerializer):
             "realm",
             "climate",
             "season",
+            "phase",
             "drawn_with",
             "dominant_society",
             "effective_climate",
@@ -322,6 +324,7 @@ class WorldBuilderCatalogsSerializer(serializers.Serializer):
     realms = serializers.ListField(child=serializers.CharField())
     climates = serializers.ListField(child=serializers.CharField())
     seasons = serializers.ListField(child=serializers.CharField())
+    phases = serializers.ListField(child=serializers.CharField())
     cities = WorldBuilderIdNameSerializer(many=True)
     societies = serializers.ListField(child=serializers.CharField())
     permit_options = serializers.ListField(child=serializers.CharField())

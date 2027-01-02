@@ -4,7 +4,8 @@ The scheduler's weather tick rolls each region that has a climate when the in-ga
 day changes. Ysmay types ``time`` in the street and reads what the sky holds; the web page's
 panel reads the same conditions. A warm region never rolls snow, the authored graph decides
 what follows what, and a feast day overrides everything. A place has one weather, its own or
-the one it inherits, and staff can hold an area in one season all year (#6056).
+the one it inherits, and staff can hold an area in one season all year (#6056) or at one time
+of day (#6267).
 """
 
 from __future__ import annotations
@@ -20,13 +21,13 @@ from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.constants import RoomEnclosure
-from evennia_extensions.factories import RoomProfileFactory
+from evennia_extensions.factories import RoomDescVariantFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.models import Area
 from world.conditions.factories import ensure_radiant_damage_type
-from world.game_clock.constants import Season
+from world.game_clock.constants import Season, TimePhase
 from world.game_clock.factories import GameClockFactory
 from world.game_clock.models import GameClock, ScheduledTaskRecord
 from world.locations.constants import StatKey
@@ -34,6 +35,7 @@ from world.locations.models import LocationValueModifier
 from world.locations.services import effective_stats_for_rooms, felt_exposure
 from world.narrative.ambient_texture import select_ambient_emit
 from world.narrative.factories import AmbientEmitFactory
+from world.species.moon_pull import felt_moon_pull
 from world.species.sun_exposure import felt_sun_exposure
 from world.weather.factories import (
     ClimateFactory,
@@ -526,3 +528,88 @@ class AnAreaHeldInOneSeason(_TheStreet):
         # Back with the calendar and the region: the weather it held is gone at the next tick.
         roll_and_echo_weather()
         self.assertEqual(self.sky(), "Snow")
+
+
+class AnAreaWhereItIsAlwaysNight(_TheStreet):
+    """Noon in midsummer under a full moon, and Ysmay's region held at night (#6267)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_clock(day=14)
+        self.region.phase = TimePhase.NIGHT
+        self.region.save()
+        self.noon = WeatherTypeFactory(name="White Sun", selection_weight=1_000_000)
+        WeatherEmitFactory(
+            weather_type=self.noon, text="Roofs shimmer.", in_summer=True, at_day=True
+        )
+        stars = WeatherTypeFactory(name="Stars")
+        for text, flag in (("The stars burn cold.", "at_night"), ("Pale sky.", "at_day")):
+            WeatherEmitFactory(weather_type=stars, text=text, in_summer=True, **{flag: True})
+        self.road = self.make_room("The Road")
+        RoomProfileFactory(
+            objectdb=self.road,
+            area=AreaFactory(level=AreaLevel.BARONY),
+            enclosure=RoomEnclosure.OPEN_AIR,
+            is_outdoor=True,
+        )
+
+    def test_at_noon_she_has_the_moon_there_and_the_sun_on_the_road_outside(self) -> None:
+        for room, sun, moon in ((self.street, False, True), (self.road, True, False)):
+            self.assertEqual(felt_sun_exposure(self.ysmay, room).residual > 0, sun)
+            self.assertEqual(felt_moon_pull(self.ysmay, room).pull > 0, moon)
+
+    def test_she_reads_night_and_the_hour_still_passes(self) -> None:
+        roll_and_echo_weather()
+        told = strip_ansi(self.telnet(self.ysmay, "time"))
+        self.assertIn("It is Night in Summer — 12:00", told)
+        self.assertIn("The moon: Full Moon", told)
+        # The heavier weather has lines for the day only, so it does not come.
+        self.assertIn("Weather here: Stars", told)
+        self.assertIn("The stars burn cold.", told)
+        page = self.api(self.account_of(self.ysmay))
+        read = page.get("/api/weather/conditions/", {"room_id": self.street.pk}).json()
+        self.assertEqual((read["phase"], read["moon_phase"]), ("night", "full"))
+
+        self.ysmay.location = self.road
+        self.ysmay.save()
+        self.assertIn("It is Day in Summer", strip_ansi(self.telnet(self.ysmay, "time")))
+
+    def test_the_street_looks_and_speaks_as_it_does_at_night(self) -> None:
+        for room in (self.street, self.road):
+            for phase in (TimePhase.DAY, TimePhase.NIGHT):
+                RoomDescVariantFactory(
+                    room_profile=room.room_profile,
+                    season=None,
+                    phase=phase,
+                    description=f"<The stones by {phase.value}.>",
+                )
+        for text, phase in (("<Shutters open.>", "at_day"), ("<Lamps gutter.>", "at_night")):
+            flags = dict.fromkeys(("at_dawn", "at_day", "at_dusk", "at_night"), False)
+            AmbientEmitFactory(text=text, **{**flags, phase: True})
+        for room, look, line in (
+            (self.street, "<The stones by night.>", "<Lamps gutter.>"),
+            (self.road, "<The stones by day.>", "<Shutters open.>"),
+        ):
+            self.ysmay.location = room
+            self.ysmay.save()
+            self.assertIn(look, self.telnet(self.ysmay, "look"))
+            # The tick passes the clock's own time of day, which the area's beats.
+            self.assertEqual(select_ambient_emit(room, phase=TimePhase.DAY).text, line)
+
+    def test_staff_set_the_time_of_day_in_the_atlas_and_give_it_back(self) -> None:
+        staff = self.make_player("Marrow", room=self.street)
+        account = self.account_of(staff)
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+        shown = self.api(account).get(f"/api/world-builder/areas/{self.region.pk}/manager/").json()
+        self.assertEqual(shown["area"]["phase"], "Night")
+        self.assertEqual(shown["catalogs"]["phases"], ["Dawn", "Day", "Dusk", "Night"])
+
+        told = self.web(staff, "edit_area", area_id=self.region.pk, phase="Teatime")
+        self.assertFalse(told.detail.success)
+        self.assertIn("Options: Dawn, Day, Dusk, Night.", told.detail.message)
+        for typed, kept in (("Dusk", TimePhase.DUSK), ("", "")):
+            self.web(staff, "edit_area", area_id=self.region.pk, phase=typed)
+            self.region.refresh_from_db()
+            self.assertEqual(self.region.phase, kept)
+        self.assertIn("It is Day in Summer", strip_ansi(self.telnet(self.ysmay, "time")))

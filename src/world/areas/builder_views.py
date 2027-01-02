@@ -298,7 +298,7 @@ def _authoring_catalogs() -> dict:
     from world.buildings.constants import PermitEligibility  # noqa: PLC0415
     from world.character_creation.models import Beginnings, StartingArea  # noqa: PLC0415
     from world.distinctions.models import Distinction  # noqa: PLC0415
-    from world.game_clock.constants import Season  # noqa: PLC0415
+    from world.game_clock.constants import Season, TimePhase  # noqa: PLC0415
     from world.magic.models import Resonance  # noqa: PLC0415
     from world.npc_services.models import NPCRole  # noqa: PLC0415
     from world.realms.models import Realm  # noqa: PLC0415
@@ -317,6 +317,7 @@ def _authoring_catalogs() -> dict:
         "realms": list(Realm.objects.values_list("name", flat=True)),
         "climates": list(Climate.objects.values_list("name", flat=True)),
         "seasons": list(Season.labels),
+        "phases": list(TimePhase.labels),
         "cities": _whole_places(),
         "societies": list(Society.objects.values_list("name", flat=True)),
         "permit_options": list(PermitEligibility.values),

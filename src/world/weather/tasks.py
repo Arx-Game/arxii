@@ -90,13 +90,14 @@ def roll_and_echo_weather() -> None:
     begins. On a **feast day** (Eclipse / Moon Madness), the special weather is forced
     world-wide, overriding the normal climate-gated roll — the automation that replaces a
     GM pulling the lever. Best-effort: a region with no eligible weather or no online
-    occupants simply emits nothing. Weather attaches to areas with a climate or a held season
-    (``Area.has_own_weather``); the areas inside inherit via the most-specific-wins resolver.
+    occupants simply emits nothing. Weather attaches to areas with a climate, a held season
+    or a held time of day (``Area.has_own_weather``); the areas inside inherit
+    via the most-specific-wins resolver.
     """
     if not _phase_transitioned_since_last_run():
         return
     special = special_weather_for_today()
     clear_weather_with_no_source()
-    for region in Area.objects.exclude(climate=None, season=""):
+    for region in Area.objects.exclude(climate=None, season="", phase=""):
         roll_region_weather(region, weather_type=special)
     _echo_weather()
