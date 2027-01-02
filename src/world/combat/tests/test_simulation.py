@@ -8,9 +8,11 @@ reinvented combat math).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from unittest.mock import patch
 
 from django.test import TestCase, tag
+from django.utils import timezone
 from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
@@ -21,8 +23,12 @@ from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.classes.factories import CharacterClassLevelFactory, PathFactory
 from world.combat import services
-from world.combat.constants import OpponentTier, RiskLevel
-from world.combat.factories import CombatEncounterFactory, seed_scaling_defaults
+from world.combat.constants import FightKind, OpponentTier, RiskLevel
+from world.combat.factories import (
+    CombatEncounterFactory,
+    EscalationCurveFactory,
+    seed_scaling_defaults,
+)
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -33,14 +39,22 @@ from world.combat.models import (
 from world.combat.scaling import compute_opponent_stat_block
 from world.combat.simulation import SimulationParams, run_party_vs_boss_simulation
 from world.combat.tests.test_mounted_combat import _equip_weapon
-from world.covenants.factories import CovenantRoleFactory
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.covenants.factories import CharacterCovenantRoleFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.items.constants import GearArchetype
 from world.items.models import ItemInstance
 from world.magic.constants import TargetKind
-from world.magic.factories import TechniqueFactory
-from world.magic.models import Thread
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    CharacterTechniqueFactory,
+    TechniqueFactory,
+    ThreadFactory,
+    ThreadPerkHoldingFactory,
+    ThreadResonanceFactory,
+)
+from world.magic.models import CharacterAnima, Thread
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.selectors import current_path_for_character
 from world.scenes.level_services import level_for_character_scene
@@ -285,7 +299,8 @@ class SimulationFightersTests(TestCase):
     """Who fights: the enemies asked for, and copies of real characters (#6060).
 
     Hilde is far stronger than Wen, by a margin no run of dice closes. Her blade is
-    two-handed, so she strikes with her strength.
+    two-handed, so she strikes with her strength. Bryn hits softly and lasts, so her fight
+    with a boss runs every round asked for.
     """
 
     @classmethod
@@ -299,6 +314,7 @@ class SimulationFightersTests(TestCase):
         cls.hit = CheckOutcomeFactory(name="Sure hit", success_level=1)
         cls.hilde_pk = cls._fighter(strength=90, health=900)
         cls.wen_pk = cls._fighter(strength=10, health=10)
+        cls.bryn_pk = cls._fighter(strength=10, health=900)
         cls.blade_pk = _equip_weapon(
             CharacterSheet.objects.get(pk=cls.hilde_pk).character,
             archetype=GearArchetype.MELEE_TWO_HAND,
@@ -454,3 +470,101 @@ class SimulationFightersTests(TestCase):
             SimulationParams(iterations=2, character_id=self.hilde_pk, rival_id=self.wen_pk)
         )
         self.assertEqual(state(), before)
+
+    def test_a_copy_has_the_characters_techniques_and_threads(self) -> None:
+        """What a real covenant gives her stays behind: the vow is picked for the fight."""
+        bryn = CharacterSheet.objects.get(pk=self.bryn_pk)
+        vow = CharacterCovenantRoleFactory(character_sheet=bryn)
+        known = CharacterTechniqueFactory(character=bryn).technique
+        CharacterTechniqueFactory(character=bryn, technique=TechniqueFactory(), role_source=vow)
+        thread = ThreadFactory(owner=bryn, level=30)
+        ThreadResonanceFactory(thread=thread, resonance=thread.resonance, amount=40)
+        perk = ThreadPerkHoldingFactory(thread=thread).perk
+        ThreadFactory(owner=bryn, as_technique_thread=True, retired_at=timezone.now())
+        ThreadFactory(
+            owner=bryn,
+            target_kind=TargetKind.COVENANT_ROLE,
+            target_trait=None,
+            target_covenant_role=vow.covenant_role,
+        )
+        seen: list[tuple[object, ...]] = []
+
+        def watch(encounter: CombatEncounter) -> None:
+            fighter = encounter.participants.get().character_sheet.character
+            threads = fighter.threads
+            seen.append(
+                (
+                    fighter.techniques.all(),
+                    [
+                        (copy.pk == thread.pk, copy.level, threads.rows_of(copy))
+                        for copy in threads.all()
+                    ],
+                    [held.perk for copy in threads.all() for held in copy.cached_perk_holdings],
+                )
+            )
+
+        self._watch_rounds(watch, rounds=1)
+        self.assertEqual(seen, [([known], [(False, 30, [(thread.resonance, 40)])], [perk])])
+
+    def test_a_copy_has_the_characters_conditions_and_no_live_character_pays(self) -> None:
+        """One ward is her own and one an ally laid. Both cost anima each round."""
+        characters = [
+            CharacterSheet.objects.get(pk=pk).character for pk in (self.bryn_pk, self.wen_pk)
+        ]
+        for caster in characters:
+            CharacterAnimaFactory(character=caster.character_sheet, current=9, maximum=9)
+            ConditionInstanceFactory(
+                target=characters[0],
+                condition=ConditionTemplateFactory(upkeep_anima_per_round=2),
+                source_character=caster,
+                severity=7,
+                rounds_remaining=None,
+            )
+        casters: list[list[bool]] = []
+        live_anima: list[int] = []
+
+        def watch(encounter: CombatEncounter) -> None:
+            fighter = encounter.participants.get().character_sheet.character
+            worn = sorted(fighter.conditions.active(), key=lambda row: row.pk)
+            casters.append([row.source_character == fighter for row in worn])
+            live_anima.extend(
+                CharacterAnima.objects.get(character_id=c.pk).current for c in characters
+            )
+
+        self._watch_rounds(watch, rounds=3)
+        self.assertEqual(casters, [[True, False]] * 3)
+        self.assertEqual(live_anima, [9] * 6)
+
+    @tag("regression")
+    def test_a_fighters_intensity_climbs_with_the_fight(self) -> None:
+        """Regression for #6279. The fight climbed and no fighter in it did."""
+        EscalationCurveFactory(
+            suggested_for=FightKind.BOSS, start_round=2, intensity_step=3, ceiling=5
+        )
+        climbed: list[int] = []
+
+        def watch(encounter: CombatEncounter) -> None:
+            engagement = encounter.participants.get().character_sheet.engagement
+            climbed.append(engagement.intensity - engagement.intensity_modifier)
+
+        self._watch_rounds(watch, rounds=3)
+        self.assertEqual(climbed, [0, 3, 5])
+
+    def _watch_rounds(self, watch: Callable[[CombatEncounter], None], *, rounds: int) -> None:
+        """Call ``watch`` as each round of one fight by a copy of Bryn is about to resolve."""
+        real = services.resolve_round
+
+        def resolve(encounter: CombatEncounter) -> None:
+            watch(encounter)
+            real(encounter)
+
+        with patch.object(services, "resolve_round", side_effect=resolve):
+            run_party_vs_boss_simulation(
+                SimulationParams(
+                    party_size=1,
+                    iterations=1,
+                    round_cap=rounds,
+                    tier=OpponentTier.BOSS,
+                    character_id=self.bryn_pk,
+                )
+            )

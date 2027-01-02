@@ -54,7 +54,8 @@ Real characters (#6060): ``character_id`` makes every party member a copy of tha
 (``_copy_fighter``), and ``rival_id`` makes the fight a player duel against a copy of the
 rival. The live character is only read: a fight writes health, item wear and skill
 development, and the live rows are shared with the running game. A copy attacks with the
-first weapon it wields, or bare hands, unless a technique is named.
+first weapon it wields, or bare hands, unless a technique is named. No copied row names the
+live character or anyone else as its caster, who would pay for it out of live anima.
 """
 
 from __future__ import annotations
@@ -82,13 +83,11 @@ from world.combat.constants import (
     EncounterType,
     OpponentStatus,
     OpponentTier,
-    ParticipantStatus,
     RiskLevel,
 )
 from world.combat.duels import _make_mirror
 from world.combat.factories import (
     CombatEncounterFactory,
-    CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
     seed_scaling_defaults,
@@ -106,9 +105,15 @@ from world.combat.typeclasses.combat_npc import CombatNPC
 from world.covenants.factories import CovenantFactory, engage_vow_with_thread
 from world.covenants.models import Covenant, CovenantRole
 from world.items.models import EquippedItem, ItemInstance
+from world.magic.constants import TargetKind
 from world.magic.factories import CharacterAnimaFactory, TechniqueFactory
-from world.magic.models import Technique
-from world.mechanics.factories import CharacterEngagementFactory
+from world.magic.models import (
+    CharacterTechnique,
+    Technique,
+    Thread,
+    ThreadPerkHolding,
+    ThreadResonance,
+)
 from world.mechanics.meters import advance, keys as meter_keys
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.constants import RoundStatus
@@ -541,15 +546,9 @@ def _seat_fighters(
 
 
 def _seat(encounter: CombatEncounter, sheet: CharacterSheet) -> CombatParticipant:
-    """``sheet`` as an active participant, with the engagement and anima a fighter needs."""
+    """``sheet`` seated as a live fight seats a fighter, with the anima one needs."""
     CharacterAnimaFactory(character=sheet, current=_PC_ANIMA, maximum=_PC_ANIMA)
-    CharacterEngagementFactory(character=sheet)
-    return cast(
-        "CombatParticipant",
-        CombatParticipantFactory(
-            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
-        ),
-    )
+    return services.add_participant(encounter, sheet)
 
 
 def _make_vitals(sheet: CharacterSheet, health: int) -> None:
@@ -567,9 +566,10 @@ def _stand_in(level: int) -> CharacterSheet:
 
 
 def _copy_fighter(source: CharacterSheet) -> CharacterSheet:
-    """A fresh character with ``source``'s stats, skills, level, Path, health, style and worn gear.
+    """A fresh character with ``source``'s stats, skills, level, Path, style, worn gear,
+    techniques, threads and conditions, at full health.
 
-    Threads, Gifts, conditions and what is attached to an item are not copied.
+    What is attached to an item is not copied, nor anything a real covenant gives.
     """
     sheet = cast("CharacterSheet", CharacterSheetFactory(combat_style=source.combat_style))
     vitals = source.vitals_or_none
@@ -589,7 +589,35 @@ def _copy_fighter(source: CharacterSheet) -> CharacterSheet:
                 worn.item_instance, holder_character_sheet=sheet, game_object=None
             )
         _copy_row(worn, character=sheet, item_instance=items[worn.item_instance_id])
+    _copy_magic(source, sheet)
+    for condition in source.character.conditions.active():
+        _copy_row(
+            condition,
+            target=sheet.character,
+            # Whoever cast it pays its upkeep, and a live character must not.
+            source_character=(
+                sheet.character if condition.source_character_id == source.pk else None
+            ),
+            source_item=items.get(condition.source_item_id),
+        )
     return sheet
+
+
+def _copy_magic(source: CharacterSheet, sheet: CharacterSheet) -> None:
+    """Give ``sheet`` the techniques and threads ``source`` has, without a real covenant's.
+
+    The vow picked for the simulation makes its own thread.
+    """
+    for known in CharacterTechnique.objects.filter(character=source, role_source__isnull=True):
+        _copy_row(known, character=sheet)
+    threads = Thread.objects.filter(owner=source, retired_at__isnull=True).exclude(
+        target_kind=TargetKind.COVENANT_ROLE
+    )
+    for thread in threads:
+        copy = _copy_row(thread, owner=sheet)
+        for model in (ThreadResonance, ThreadPerkHolding):
+            for row in model.objects.filter(thread=thread):
+                _copy_row(row, thread=copy)
 
 
 def _copy_row[RowT: models.Model](row: RowT, **changes: object) -> RowT:

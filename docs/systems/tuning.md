@@ -214,12 +214,21 @@ the batch.
 
 **Who fights (#6060).** With no `character_id` the party is stand-ins with no stats, skills or
 gear, so their results say little about players. With one, every party member is a copy of
-that character: stats, skills, specializations, class levels, current Path, full health, combat style and worn items. Threads,
-Gifts, conditions and what is attached to an item are not copied. A copy Strikes with the first
+that character: stats, skills, specializations, class levels, current Path, full health, combat style, worn items,
+techniques, threads (with their resonances and perks) and active conditions. A copied condition
+names the copy as its caster, or nobody, so no live character pays its upkeep. Not copied:
+techniques and threads from a real covenant (pick the vow instead), distinctions, resonance totals,
+aura, motif and what is attached to an item. Nobody pulls a thread, so a thread counts only for
+what it gives unpulled. A copy Strikes with the first
 weapon it wields, or bare hands, unless `technique_id` is set. With `rival_id` too, the fight is
 one copy of each in a `DUEL`, seated in random order because equal speeds act in seat order, and the technique and vow go to the character alone. Enemies come
 from `add_opponent`, so level, health, actions a round and boss phases are a live fight's. They
 all use one plain attack.
+
+**Intensity.** Fighters are seated with `add_participant`, so the fight climbs by the curve
+`suggested_curve` gives it and every fighter shares that intensity. A simulated fight has no room,
+so nothing that starts from a room trigger happens: an ally struck down or hurt adds no
+intensity, and a ward that reacts to a blow does nothing.
 
 A character goes down only where the knockout pool and the Endurance check are authored.
 `knockouts_possible()` says whether they are, and the panel warns when they are not.
