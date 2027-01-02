@@ -1964,11 +1964,6 @@ gets one row. AREA auto-expands to all active opponents; FILTERED_GROUP uses the
 stored/supplied subset. Per-target damage + condition expansion happens in
 `CombatTechniqueResolver`. SINGLE/SELF techniques leave this table empty and continue
 to read `CombatRoundAction.focused_opponent_target`.
-The rows belong to the declaration that named them. Declaring the round's action again
-drops them (`upsert_round_action`), whether the new action is a cast at one opponent, a
-cast with no target, or a Strike, Charge or Flee, and a cast that names a group writes its
-own. A passive added to the focused cast is a separate call that names no opponents, so
-`CombatRoundContext` writes the cast's group back in the order it was picked.
 
 **Frontend** — the existing `TargetPicker.tsx` (multi-select capable) is driven by each
 technique's `target_spec`, built by `_target_spec_for_technique_action` in

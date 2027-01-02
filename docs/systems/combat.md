@@ -236,8 +236,7 @@ broken wall, which the room has already been told.
 
 A participant has one action a round. A declaration of that action writes it through
 `upsert_round_action`, which also drops any object action, volatile target or technique wind-up
-declared earlier in the round, and the group of opponents an earlier cast picked
-(`CombatRoundActionTarget`). A Rally rides beside the action and does not go through it. An
+declared earlier in the round. A Rally rides beside the action and does not go through it. An
 object action counts as the round's declared, ready action.
 
 Starting a round resets the per-round reaction and dodge counts, refills barrier pools, ticks

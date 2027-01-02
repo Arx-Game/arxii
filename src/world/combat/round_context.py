@@ -262,6 +262,15 @@ def _named_check_context(
         ) from exc
 
 
+def _carried_group(focused: Any, existing: CombatRoundAction | None) -> list[CombatOpponent]:
+    """The group the focused cast picked, in order, read before the upsert drops its rows."""
+    if focused is None or existing is None:
+        return []
+    return [
+        row.opponent for row in existing.extra_targets.select_related("opponent").order_by("pk")
+    ]
+
+
 def _carried_check_context(existing: CombatRoundAction | None) -> CheckContext | None:
     """The check context the round's row already carries, for a passive call to keep (#5381).
 
@@ -401,8 +410,7 @@ class CombatRoundContext(RoundContext):
 
         ``aoe_opponents`` is the full ordered opponent list for AoE/FILTERED_GROUP
         dispatches (empty for SINGLE/SELF).  The caller writes
-        ``CombatRoundActionTarget`` join rows from this list.  A passive dispatch
-        returns the list the focused cast stored, for as long as that cast is kept.
+        ``CombatRoundActionTarget`` join rows from this list.
 
         ``cast_positions`` is the ``resolve_cast_position_params`` result dict
         (``cast_destination``/``cast_position_a``/``cast_position_b``). Like the
@@ -446,16 +454,6 @@ class CombatRoundContext(RoundContext):
             social = technique
         elif slot == CombatActionSlot.PASSIVE_MENTAL:
             mental = technique
-
-        if slot != CombatActionSlot.FOCUSED and existing is not None and focused is not None:
-            # The group the focused cast picked belongs to that cast, like its other
-            # targets. ``upsert_round_action`` drops the stored rows on every
-            # re-declaration, so a passive call hands them back in the order they were
-            # picked and the caller writes them again.
-            aoe_opponents = [
-                row.opponent
-                for row in existing.extra_targets.select_related("opponent").order_by("pk")
-            ]
 
         return (
             focused,
@@ -771,9 +769,11 @@ class CombatRoundContext(RoundContext):
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
         volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
         focused_wound = self._merge_focused_wound(slot, focused, existing, kwargs)
-        # #5381: a passive call names no check context; it keeps the focused action's.
+        # #5381: a passive call names no check context and no opponents; it keeps the
+        # focused action's.
         if slot != CombatActionSlot.FOCUSED:
             check_context = _carried_check_context(existing)
+            aoe_opponents = _carried_group(focused, existing)
 
         # The focused cast and each passive arrive as separate calls; a passive call names
         # no resonance and must not wipe the one the focused cast chose. The Gift's thread may

@@ -112,8 +112,6 @@ def declare_await_opening(
             "is_ready": False,
         },
     )
-    # Extra AoE targets from an earlier declaration this round do not carry over.
-    action.extra_targets.all().delete()
     return action
 
 
