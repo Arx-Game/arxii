@@ -102,6 +102,11 @@ FOE_LEVEL = 3
 PHASE_SOAK = 30
 #: The level of the sword a Strike is made with, and the level a heal's wound is mended at.
 SWORD_LEVEL = 2
+#: A quarter of the boss's health, already lost when an executing Strike is made. A hit is scaled
+#: by 1 + multiplier * the share of health lost, and 1 + 4 * 0.25 is 2, so this multiplier doubles
+#: it. The boss stays above its next phase's trigger (0.70).
+WOUNDED_BY = HEALTH // 4
+DOUBLING_MULTIPLIER = Decimal(4)
 WOUND_DAMAGE = 10_000
 TANK_HEALTH = 500
 TANK_MAX_HEALTH = 1000
@@ -425,10 +430,10 @@ class ReviewVariations(BossFightScenarioCase):
 
     # -- an enchanted Strike -------------------------------------------------------------
 
-    def enchanted_strike(self, **profile_fields) -> int:
+    def enchanted_strike(self, *, wounded_by: int = 0, **profile_fields) -> int:
         """The evasion tank strikes the boss with a sword, enchanted by a weapon technique whose
-        damage profile carries ``profile_fields``, every roll a Success. Returns the health the
-        boss lost."""
+        damage profile carries ``profile_fields``, every roll a Success. The boss has already
+        lost ``wounded_by`` health. Returns the health it lost to the Strike."""
         ensure_maneuver_effects()
         tank = self.tank("evasion")
         if not hasattr(self, "sword"):
@@ -438,6 +443,8 @@ class ReviewVariations(BossFightScenarioCase):
             setattr(profile, name, value)
         profile.save()
         boss = self.fresh_round()
+        boss.health -= wounded_by
+        boss.save()
         response = self.web(
             tank,
             "combat_strike",
@@ -448,7 +455,7 @@ class ReviewVariations(BossFightScenarioCase):
         self.assertTrue(response.detail.success, response.detail.message)
         with force_every_check_outcome(CheckOutcome.objects.get(name=SUCCESS)):
             resolve_round(self.encounter())
-        return self.lost(boss)
+        return self.lost(boss) - wounded_by
 
     def arm(self, character: ObjectDB):
         """A sword with a level of its own in the character's hand."""
@@ -526,6 +533,34 @@ class ReviewVariations(BossFightScenarioCase):
         barrier.save()
         self.enchanted_strike(bypasses_wards=True)
         self.assertEqual(self.pool(barrier), full, "a bypassing weapon part leaves it whole")
+
+    @tag("regression")
+    def test_untyped_execute_scales_the_strike_weapon_part(self) -> None:
+        """Regression for #6237. An untyped weapon profile's damage joins the weapon's, so its
+        execute multiplier scales the whole Strike: at a multiplier of 4 a boss a quarter of its
+        health down loses twice what the same Strike takes without the multiplier."""
+        plain = self.enchanted_strike(wounded_by=WOUNDED_BY)
+        executing = self.enchanted_strike(
+            wounded_by=WOUNDED_BY, execute_missing_health_multiplier=DOUBLING_MULTIPLIER
+        )
+
+        self.assertGreater(plain, 0)
+        self.assertEqual(executing, 2 * plain)
+
+    @tag("regression")
+    def test_typed_execute_scales_the_strike_weapon_part(self) -> None:
+        """Regression for #6237. A typed weapon profile's execute multiplier scales the weapon's
+        part of the Strike as well as the fire part it adds, as a cast's does. The weapon's part
+        is doubled, and the fire part, which lands on a boss wounded a little further, is at
+        least doubled, so the whole hit is at least doubled."""
+        fire = {"damage_type": self.fire, "damage_size": ModifierSize.LARGE}
+        plain = self.enchanted_strike(wounded_by=WOUNDED_BY, **fire)
+        executing = self.enchanted_strike(
+            wounded_by=WOUNDED_BY, execute_missing_health_multiplier=DOUBLING_MULTIPLIER, **fire
+        )
+
+        self.assertGreater(plain, 0)
+        self.assertGreaterEqual(executing, 2 * plain)
 
     def enchanted_strike_modifiers(self, *, pulled: int) -> list[tuple[int, int]]:
         """The evasion tank's enchanted Strike, every roll a Success: the modifier points each

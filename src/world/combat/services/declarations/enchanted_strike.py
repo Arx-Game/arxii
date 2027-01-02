@@ -61,9 +61,8 @@ class TypedPart:
     """One damage part an enchantment adds to a landed Strike (#5026).
 
     ``damage_type`` None means the part joins the weapon's (an untyped weapon profile).
-    ``profile`` carries the authored per-hit controls (execute) a typed part is applied with,
-    as the profile's own hit in a cast would be. A part that joins the weapon's takes them
-    through ``StrikeEnchantment.weapon_pierce``.
+    ``profile`` carries the authored per-hit controls (execute) the part is applied with, as
+    the profile's own hit in a cast would be.
     """
 
     amount: int
@@ -78,13 +77,9 @@ class WeaponPierce:
 
     The profile's authored controls reach the weapon part as they reach ``_apply_weapon_part``
     in a cast: ``ignores_toughness`` (the profile's ``ignores_soak``) takes no mitigation off,
-    ``resistance_shift`` takes that many points off the target's resistance, and
-    ``bypasses_wards`` skips the target's barrier pool.
-
-    ``execute_missing_health_multiplier`` scales the weapon part up as the target's health
-    runs low (#2643). An untyped weapon profile's damage joins the weapon's part and is
-    applied with it; a typed one's multiplier reaches the weapon part as well as the typed
-    part it adds.
+    ``resistance_shift`` takes that many points off the target's resistance,
+    ``bypasses_wards`` skips the target's barrier pool, and
+    ``execute_missing_health_multiplier`` scales the part up as the target's health runs low.
     """
 
     ignores_toughness: bool = False
@@ -134,10 +129,8 @@ class StrikeEnchantment:
         A profile uses the weapon when it has ``uses_equipped_weapon``: a typed one splits the
         weapon's part off and an untyped one joins it, and either way its controls belong to
         the weapon's part. The Strike has one weapon part, so any profile that ignores
-        toughness or bypasses wards does, and the largest resistance shift counts.
-
-        The execute multiplier of either kind scales the weapon's part, and the largest
-        counts. A typed profile's own part keeps its own multiplier (``_apply_typed_parts``).
+        toughness or bypasses wards does, and the largest resistance shift and the largest
+        execute multiplier count.
         """
         weapon_profiles = [
             profile
