@@ -70,7 +70,9 @@ reuse `character-creation/cg.css`: CG's `.entry` is a *selection* control with a
 state and doors, and the sheet only ever describes.
 
 **The plate** is the head: the art, the name with any `PersonaTitle`s composed into the
-same `h1`, the concept, the quote, two short glance lines, and the looks strip. It is
+same `h1`, the concept, the quote, two short glance lines, and the looks strip. The first glance line is
+species, Beginning, family and age; the second is one sentence of how the character looks, without the
+player's own descriptions, which stay on Physical (`glanceLines.ts`, #6286). The plate is
 painted in night literals in both themes — it is the cover, and a cover does not change
 with the reader's lights. Nothing mechanical appears on it: no health, no fatigue, no
 attributes.

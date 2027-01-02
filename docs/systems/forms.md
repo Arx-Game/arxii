@@ -692,7 +692,8 @@ resolver, the sheet's `appearance.form_traits` and telnet's `sheet` all go throu
 `plain` leaves the player's description out and `described` keeps it; a disguise that
 hides descriptions (`ConcealmentLevel.DESCRIPTOR`) shows `plain`, so the shade and the
 pattern stay and "(sea-glass)" goes. `colors` is each color as `#rrggbb` for a page to
-draw, and `eye` says the feature is an eye (`EYE_TRAIT_NAMES`), drawn with a pupil.
+draw, and `eye` says the feature is an eye (`EYE_TRAIT_NAMES`), drawn with a pupil. The
+sheet sends `plain` too, for the sentence at its head (#6286).
 
 **How an exact color gets its name** (`world/forms/colors.py`, pure functions with no
 database). A listed color has five shades: pale, light, as listed, deep, dark

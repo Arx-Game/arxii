@@ -91,6 +91,9 @@ class IdentitySection(TypedDict):
 class FormTraitEntry(TypedDict):
     """A single form trait (e.g. hair color, eye color) from the TRUE form.
 
+    ``plain`` (#6286) is the value with none of the player's own words in it, which the
+    sentence at the head of the sheet is built from.
+
     ``colors`` and ``pattern`` (#5611) are the feature's natural colors as ``#rrggbb``
     and where the second one sits, for the swatch the sheet draws beside the words.
     ``colors`` is empty for a feature with a plain pick and for one whose natural
@@ -99,6 +102,7 @@ class FormTraitEntry(TypedDict):
 
     trait: str
     value: str
+    plain: str
     pattern: str
     colors: list[str]
     eye: bool

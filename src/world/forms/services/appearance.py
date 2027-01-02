@@ -111,6 +111,7 @@ class _Shown:
             normalized=self.value,
             descriptor=self.words,
             display=described_value(self.value, self.words) if self.value else self.words,
+            plain=self.look.plain if self.look is not None else self.value,
             pattern=self.look.pattern if self.look is not None else "",
             colors=self.look.colors if self.look is not None else (),
             eye=self.look.eye if self.look is not None else False,
