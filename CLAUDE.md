@@ -356,9 +356,9 @@ ledger treatment as additions (see the skill's removal table and `intent-provena
 
 ## Fold In, Don't File
 
-Trivial review-surfaced gaps (a missing test, a dedup, a wiring nit) get fixed in
-the current branch/PR now or dropped — never filed as a follow-up issue, no
-exceptions. File only for something substantial enough to need its own PR
+Trivial review-surfaced gaps (a missing test, a dedup of the PR's own code, a wiring
+nit) get fixed in the current branch/PR now or dropped — never filed as a follow-up
+issue. Repeated code that was there before is the exception (below). File only for something substantial enough to need its own PR
 (separable system, scope beyond the current issue, a design question needing a
 human call), with the reason stated in the issue body. Overrides any skill step
 that says to file a follow-up — see `issue-to-merged-pr`'s SKILL.md for detail.

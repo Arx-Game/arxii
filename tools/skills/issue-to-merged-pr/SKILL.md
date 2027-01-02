@@ -617,7 +617,8 @@ and address (or consciously drop) these findings directly.
 **Repeated or tangled code that was there before is the exception**: the same
 CLAUDE.md section says how it is listed in the PR body and added to an open `refactor`
 issue, or to a new one, without growing this PR. The entries come from the
-**For a follow-up issue** list of `lean-diff-reviewer` and of GitHub's review.
+**For a follow-up issue** list of `lean-diff-reviewer`, and after the PR opens from
+the same list in GitHub's review (`references/pr-mergeability-checklist.md` section 4).
 
 Only file a follow-up for something that genuinely needs its own PR — a
 separable system, scope well beyond this issue, or an open design question

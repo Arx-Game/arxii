@@ -141,6 +141,8 @@ review. Sonnet and Opus leave one review thread per confirmed finding on the
 exact diff lines, also as `github-actions[bot]`. Every review ends with one
 comment that starts with `## Code review`. A PR without that comment was not
 reviewed: the run fails, and putting the PR in draft and back starts a new one.
+Read its `For a follow-up issue` list: confirm each entry, add it to the PR body, and
+add it to the open `refactor` issue or file one (CLAUDE.md "Fold In, Don't File").
 Each thread starts with a
 `**[category]**` tag naming the kind of mistake. Each thread
 needs an answer: fix the code and reply with the commit, or reply with why the

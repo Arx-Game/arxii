@@ -192,7 +192,7 @@ jobs:
             When it is `mine`, also post it with
             `gh pr comment ${{ github.event.pull_request.number }} --body-file <file>`: write a
             second file that starts with `## Code review`, then your findings, or
-            "No issues found."
+            "No issues found.", then any `For a follow-up issue` lines.
           claude_args: >-
             --model claude-haiku-5-5
             --max-turns 40

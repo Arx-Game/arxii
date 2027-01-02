@@ -57,5 +57,5 @@ No praise and no opinions on style. Drop anything you could not confirm.
 
 The first line is `mine`, `sonnet` or `opus`, and nothing else. After it:
 
-- for `mine`: your findings, or "No issues found."
+- for `mine`: your findings, or "No issues found.", then any `For a follow-up issue` lines
 - for the others: one sentence that names the file or function that decides it, and up to three places where a mistake would hurt most, with what could go wrong there.
