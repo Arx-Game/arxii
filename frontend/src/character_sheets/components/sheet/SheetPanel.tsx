@@ -101,9 +101,9 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
       value: choice('gender', 'Gender', identity.gender?.name ?? unknown.get('gender')),
     },
     { label: 'Path', value: identity.path?.name },
-    { label: 'Keeps faith with', value: identity.worship?.name },
-    { label: 'Lives', value: sheet.current_residence?.name },
-    { label: 'Speaks', value: languages },
+    { label: 'Worships', value: identity.worship?.name },
+    { label: 'Home', value: sheet.current_residence?.name },
+    { label: 'Languages', value: languages },
   ];
 
   const hasGuidelines =

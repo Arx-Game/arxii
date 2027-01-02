@@ -195,8 +195,8 @@ export function FamilyPageInner({ familyId }: { familyId: number | undefined }) 
         <p className="family-empty">No kin on record.</p>
       ) : (
         <>
-          <section className="family-section" aria-label="The roll">
-            <h2>The roll</h2>
+          <section className="family-section" aria-label="Family members">
+            <h2>Family members</h2>
             {rows.map((row, index) => (
               <ul className="family-roll" key={index}>
                 {row.map((node) => (

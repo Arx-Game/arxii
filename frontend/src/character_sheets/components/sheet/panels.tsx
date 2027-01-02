@@ -539,7 +539,7 @@ export function GrowthPanel({
           <AdvancementTab characterId={sheetId} isActiveCharacter={isActiveCharacter} />
         </Stack>
         <Stack>
-          <Heading>Changes to the sheet</Heading>
+          <Heading>Updates and history</Heading>
           <UpdatesTab characterId={sheetId} isMyCharacter={isMyCharacter} />
         </Stack>
       </Stack>

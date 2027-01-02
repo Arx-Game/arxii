@@ -317,7 +317,7 @@ test.describe('The family page (#4209) on the production bundle', () => {
     await expect(page.getByText(/Colours: black and silver/)).toBeVisible();
     await expect(page.getByText(/The imperial house of Umbros/)).toBeVisible();
 
-    const roll = page.getByRole('region', { name: 'The roll' });
+    const roll = page.getByRole('region', { name: 'Family members' });
     await expect(roll.getByText('Emperor Galleron ne Valeweep mal Katta')).toBeVisible();
     await expect(roll.getByText('Princess Alyssa mar Katta †')).toBeVisible();
     await expect(roll.getByRole('link', { name: 'Princess Kathryn mar Katta' })).toHaveAttribute(
@@ -357,7 +357,7 @@ test.describe('The family page (#4209) on the production bundle', () => {
     await expect(page.getByText('Commoner Family · Arx')).toBeVisible();
     await expect(page.getByText(/House Tallow/)).toHaveCount(0);
     await expect(page.getByText(/Colours:/)).toHaveCount(0);
-    const roll = page.getByRole('region', { name: 'The roll' });
+    const roll = page.getByRole('region', { name: 'Family members' });
     await expect(roll.getByText('Hesper ne Marrow Tallow')).toBeVisible();
     await expect(roll.getByText('Aldous Tallow †')).toBeVisible();
     await expect(roll.getByRole('link', { name: 'Ismay Tallow' })).toHaveAttribute(
@@ -380,7 +380,7 @@ test.describe('The family page (#4209) on the production bundle', () => {
     await mockApi(page, { knows: true, label: 'aunt/uncle' });
     await page.goto(`/families/${TALLOW_ID}`);
 
-    const roll = page.getByRole('region', { name: 'The roll' });
+    const roll = page.getByRole('region', { name: 'Family members' });
     await expect(roll.getByText('Bram Ashcombe')).toBeVisible();
     await expect(page.locator('[data-via-secret="true"]')).toHaveCount(1);
     const tree = page.getByRole('region', { name: 'The tree' });

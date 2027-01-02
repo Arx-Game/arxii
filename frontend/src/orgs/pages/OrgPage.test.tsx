@@ -249,7 +249,7 @@ describe('OrgPageInner', () => {
     expect(screen.getByRole('link', { name: 'Maldrave' })).toHaveAttribute('href', '/families/3');
     expect(screen.getByText(/Patron Deity: The Chained Judge/)).toBeInTheDocument();
     expect(screen.getByText('Black Ledger')).toBeInTheDocument();
-    expect(screen.getByText(/Ways of the House/)).toBeInTheDocument();
+    expect(screen.getByText(/House features/)).toBeInTheDocument();
     // #4205, #5110: the patron reads by the god's own name and opens its page, and a
     // pick that IS the god opens the same page.
     expect(screen.getByRole('link', { name: 'The Chained Judge' })).toHaveAttribute(

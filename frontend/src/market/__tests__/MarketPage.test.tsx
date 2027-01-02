@@ -116,7 +116,7 @@ describe('MarketPage', () => {
     vi.mocked(apiFetch).mockResolvedValue(waiting());
     renderWithProviders(<MarketPage />);
     await screen.findByText('Plain Coat');
-    expect(screen.queryByText('Waiting for a name')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unnamed items')).not.toBeInTheDocument();
   });
 
   it('reads what she wears again once a piece has its name', async () => {

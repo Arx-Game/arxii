@@ -1,6 +1,6 @@
 /**
  * A face's own description and portrait (#4033, #4889): the writes behind the guise sheet's
- * "How this face looks" section and its picture picker. A face is a persona or an alternate
+ * "Appearance" section and its picture picker. A face is a persona or an alternate
  * self; the portrait goes to whichever the dialog was opened on.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

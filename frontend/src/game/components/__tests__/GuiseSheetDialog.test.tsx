@@ -50,7 +50,7 @@ describe('GuiseSheetDialog', () => {
     portraitMutate.mockClear();
     render(<GuiseSheetDialog persona={mask} characterSheetId={1} open onOpenChange={vi.fn()} />);
 
-    expect(screen.getByText('How this face looks')).toBeInTheDocument();
+    expect(screen.getByText('Appearance')).toBeInTheDocument();
     expect(screen.getByLabelText('Description')).toHaveValue('Slim and straight-backed.');
     fireEvent.click(screen.getByRole('button', { name: 'Remove portrait' }));
     expect(portraitMutate).toHaveBeenCalledWith(

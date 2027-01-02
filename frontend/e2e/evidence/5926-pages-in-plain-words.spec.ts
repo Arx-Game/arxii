@@ -390,7 +390,7 @@ test("10 a realm's page", async ({ page }, info) => {
   });
   await page.goto('/realms/umbros');
   await expect(page.getByText('New Umbros characters start in Tenebrum.')).toBeVisible();
-  for (const name of ['Societies', 'Houses and organizations', 'Names spoken here', 'Characters']) {
+  for (const name of ['Societies', 'Houses and organizations', 'Renown and legend', 'Characters']) {
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
   }
   await expect(page.getByText('No names yet.', { exact: true })).toHaveCount(2);
