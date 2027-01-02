@@ -58,8 +58,8 @@ def _resolve_condition_target(
         opp = action.focused_opponent_target
         if opp is not None:
             opp.refresh_from_db()
-        active = opp is not None and opp.status == OpponentStatus.ACTIVE
-        return opp.objectdb if active else None
+            if opp.status == OpponentStatus.ACTIVE:
+                return opp.objectdb
     return None
 
 
