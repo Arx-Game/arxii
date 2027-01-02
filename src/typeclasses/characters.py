@@ -21,6 +21,7 @@ from evennia.objects.objects import DefaultCharacter
 from commands.utils import commands_frame
 from core.wire_options import LifecycleEvent, TextFrameOption, TextFrameType
 from evennia_extensions.cached_property import PoppedCachedProperty
+from evennia_extensions.services.exits import is_secret, learn_way_back
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import AttackLandedPayload, MovedPayload, MovePreDepartPayload
@@ -883,6 +884,9 @@ class Character(ObjectParent, DefaultCharacter):
         self.ndb.unseen_leaving = self._who_cannot_see_me()
         if kwargs.pop(QUIET_MOVE_KWARG, False) or is_concealed(self):
             return
+        exit_obj = kwargs.get("exit_obj")
+        if exit_obj is not None and is_secret(exit_obj):
+            msg = "{object} is leaving {origin}."  # where to would give the way away (#6300)
         super().announce_move_from(destination, msg=msg, mapping=mapping, **kwargs)
 
     def announce_move_to(self, source_location, msg=None, mapping=None, **kwargs):
@@ -895,7 +899,8 @@ class Character(ObjectParent, DefaultCharacter):
         re-roll strips the stance and falls through to the normal, named arrival.
 
         ``quiet_move`` (set by ``move_to`` for ``quiet=True``) drops only the flavour:
-        the named line leaves out where the character came from. ``arrival_announced``
+        the named line leaves out where the character came from, and so does one who came
+        in by a way that is secret from this side (#6300). ``arrival_announced``
         is passed by a caller that sends its own named arrival line (portal travel),
         and is honoured only while the character
         can be seen; a hidden arrival always gets the nameless line.
@@ -906,6 +911,7 @@ class Character(ObjectParent, DefaultCharacter):
         client shows an arrival as something to act on and a departure as a quiet line,
         so the arrival is retyped here. Nothing else reads ``move_type`` on this path.
         """
+        from world.buildings.room_services import exit_pair
         from world.conditions.services import is_concealed
         from world.stealth.constants import SEEN_ON_ARRIVAL_LINE, SLIP_IN_LINE
         from world.stealth.services import (
@@ -929,7 +935,10 @@ class Character(ObjectParent, DefaultCharacter):
             self.msg(SEEN_ON_ARRIVAL_LINE)
         if caller_announces:
             return
-        if quiet_move:
+        exit_obj = kwargs.get("exit_obj")
+        # The way back is what shows from here. With none, the exit they took is all there is.
+        by_a_secret_way = exit_obj is not None and is_secret(exit_pair(exit_obj)[-1])
+        if quiet_move or by_a_secret_way:
             source_location = None
         kwargs["move_type"] = TextFrameType.ARRIVE.value
         super().announce_move_to(source_location, msg=msg, mapping=mapping, **kwargs)
@@ -983,7 +992,7 @@ class Character(ObjectParent, DefaultCharacter):
             state_sequence=state_sequence,
         )
 
-    def _send_arrival_look(self) -> None:
+    def _send_arrival_look(self, exit_obj=None) -> None:
         """The mover's look at the room they arrived in, through our ``look`` (#4329).
 
         Bare ``look`` exactly as the ``look`` command runs it (``LookAction`` at the
@@ -995,7 +1004,12 @@ class Character(ObjectParent, DefaultCharacter):
         Skipped for a character nobody is playing. Run through ``run_safely`` like
         the other arrival side effects, so a failing look never skips the room
         state and triggers that follow it.
+
+        ``exit_obj`` is the exit they came by. They learn the way back first, so that the look
+        lists one that is secret (#6300).
         """
+        if exit_obj is not None:
+            learn_way_back(exit_obj, self)
         if self.location is None or not self.has_account:
             return
         from actions.definitions.perception import LookAction
@@ -1042,7 +1056,7 @@ class Character(ObjectParent, DefaultCharacter):
         unseen_by = self.ndb.unseen_leaving or frozenset()
         del self.ndb.unseen_leaving
         carried = None
-        self._send_arrival_look()
+        self._send_arrival_look(kwargs.get("exit_obj"))
         self._follow_directions()
 
         # Send room state to frontend

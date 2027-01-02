@@ -2346,7 +2346,10 @@ def _bare_object_actions(
     default_template's approaches prefetched), one ChallengeInstance fetch for
     dedup — none of them inside a loop over objects/applications.
     """
-    candidate_objs = [*location.contents, location]
+    from evennia_extensions.services.exits import unfound_secret_exits  # noqa: PLC0415
+
+    unfound = unfound_secret_exits(location, character)
+    candidate_objs = [*(obj for obj in location.contents if obj not in unfound), location]
     objects_by_id = {obj.id: obj for obj in candidate_objs}
 
     property_ids_by_object = {

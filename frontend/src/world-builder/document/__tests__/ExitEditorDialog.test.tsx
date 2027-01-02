@@ -57,6 +57,7 @@ const EXIT: WorldBuilderExitDetail = {
   to_room_id: 200,
   kind: 'door',
   is_open: true,
+  search_level: null,
   aliases: ['n'],
   one_way: false,
   to_room_name: 'The Kitchen',
@@ -144,9 +145,29 @@ describe('ExitEditorDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('renders lock/secrecy/watcher as disabled stubs with the honest title', () => {
+  it('makes an exit secret by its search level', async () => {
+    const { runAction } = renderDialog();
+    await userEvent.type(screen.getByLabelText('Search level'), '3');
+    await userEvent.click(screen.getByTestId('exit-editor-save'));
+    expect(runAction).toHaveBeenCalledWith(
+      'staff_set_exit_detail',
+      expect.objectContaining({ search_level: 3 })
+    );
+  });
+
+  it('clears the search level of a secret exit', async () => {
+    const { runAction } = renderDialog({ exit: { ...EXIT, search_level: 3 } });
+    await userEvent.clear(screen.getByLabelText('Search level'));
+    await userEvent.click(screen.getByTestId('exit-editor-save'));
+    expect(runAction).toHaveBeenCalledWith(
+      'staff_set_exit_detail',
+      expect.objectContaining({ search_level: null })
+    );
+  });
+
+  it('renders lock/watcher as disabled stubs with the honest title', () => {
     renderDialog();
-    for (const testId of ['exit-editor-lock', 'exit-editor-secrecy', 'exit-editor-watcher']) {
+    for (const testId of ['exit-editor-lock', 'exit-editor-watcher']) {
       const el = screen.getByTestId(testId);
       expect(el).toHaveAttribute('title', 'wired when the backing systems land');
       expect(el.closest('select')).toBeDisabled();

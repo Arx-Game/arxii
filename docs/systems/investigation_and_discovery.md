@@ -68,11 +68,16 @@ research at a lab.
   `SearchAction` (`actions/definitions/investigation.py`) charges AP + mental fatigue (via
   the declarative cost on the `Action` base) and calls `search_room`, which rolls the
   seeded **Search** CheckType (Perception+Investigation) against each hidden clue's
-  difficulty and acquires the ones spotted. All three rolls of a search (a clue, a trap, someone
-  hidden) are made only when something is hidden, so each is silent and a miss leaves no sign of
-  it (#5618). A roll that finds something is no secret any more: `settle_silent_find`
-  (`checks/services.py`) records its Legend and its long odds and spends the once-only
-  conditions that helped, as for any roll.
+  difficulty and acquires the ones spotted.
+- **One check for everything hidden (#6300, ADR-6300).** A search also looks for concealed people
+  and things, secret exits (`search_room_exits`) and traps (`search_room_traps`). Each of them,
+  and each clue, is one roll of `search_finds` (`checks/services.py`): the Search CheckType with
+  the searcher's gathered modifiers, against that thing's own difficulty. Anything new that a
+  search can find rolls there too. The roll is made only when something is hidden, so it is
+  silent and a miss leaves no sign of it (#5618). A find is no secret any more:
+  `settle_silent_find` records its Legend and its long odds and spends the once-only conditions
+  that helped, as for any roll. The result names everything found. The web room panel's "Search
+  the room" button sends the same `search`.
 - **Trigger (passive, room):** `ClueTrigger` anchors a clue to a room; `maybe_grant_clue_triggers`
   fires from `Character.at_post_move` (alongside the mission ROOM_TRIGGER dispatch) and
   grants eligible, not-yet-held clues with no roll — the world reveals it because of who you

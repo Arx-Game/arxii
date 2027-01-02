@@ -34,6 +34,7 @@ from world.areas.models import Area
 from world.areas.public_rooms import open_rooms
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
 #: The group name for rooms that already stand on the shared map.
@@ -369,6 +370,17 @@ def _building_doors(
     ]
 
 
+def _public_ways(exits: QuerySet) -> list[ObjectDB]:
+    """``exits`` less both directions of any way that is secret from either side (#6300)."""
+    secret = exits.filter(exit_profile__search_level__isnull=False)
+    hidden = set(map(frozenset, secret.values_list("db_location_id", "db_destination_id")))
+    return [
+        each
+        for each in exits
+        if frozenset((each.db_location_id, each.db_destination_id)) not in hidden
+    ]
+
+
 def player_map_payload(area: Area) -> dict | None:
     """The city map players see from ``area`` (#6062); None where there is no city.
 
@@ -386,7 +398,7 @@ def player_map_payload(area: Area) -> dict | None:
     indoors: dict[int, RoomProfile] = {
         p.pk: p for p in open_rooms().filter(area__parent__in=areas, area__level=AreaLevel.BUILDING)
     }
-    exits = list(exits_from_rooms(set(on_map)).exclude(db_destination=None).order_by("pk"))
+    exits = _public_ways(exits_from_rooms(set(on_map)).exclude(db_destination=None).order_by("pk"))
     inside = _inside_squares(streets, on_map.keys() - streets.keys(), exits)
     squares = {pk: pk for pk in streets} | inside
     ways_in = {

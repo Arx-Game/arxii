@@ -5,10 +5,11 @@
  * loose phrasing; verified against `actions/definitions/world_builder.py`)
  * fires only when the name actually changed, and `staff_set_exit_detail`
  * always fires. It carries the aliases, the kind only when it was changed (an
- * exit nobody has set keeps reading as its rooms say, #6091), and openness only
- * for a window.
+ * exit nobody has set keeps reading as its rooms say, #6091), openness only
+ * for a window, and the search level only when it was changed: with one, this
+ * side of the exit is secret (#6300).
  *
- * Lock/secrecy/watcher render as selects but stay permanently disabled with
+ * Lock/watcher render as selects but stay permanently disabled with
  * `title="wired when the backing systems land"` — the backing models exist
  * (per the brief) but no builder action does yet, so wiring them up here
  * would mean inventing an action that isn't real. Honest stub, not a cut
@@ -51,6 +52,7 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
   const [aliases, setAliases] = useState('');
   const [kind, setKind] = useState('door');
   const [isOpen, setIsOpen] = useState(true);
+  const [searchLevel, setSearchLevel] = useState('');
 
   useEffect(() => {
     if (!open || !exit) return;
@@ -58,6 +60,7 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
     setAliases(exit.aliases.join(', '));
     setKind(exit.kind);
     setIsOpen(exit.is_open);
+    setSearchLevel(exit.search_level?.toString() ?? '');
   }, [open, exit]);
 
   if (!exit) return null;
@@ -73,10 +76,12 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
     if (trimmedName && trimmedName !== exit.name) {
       runAction('staff_rename_exit', { exit_id: exit.id, name: trimmedName });
     }
+    const newLevel = searchLevel === '' ? null : Number(searchLevel);
     runAction('staff_set_exit_detail', {
       exit_id: exit.id,
       ...(kind !== exit.kind && { kind }),
       ...(kind === 'window' && { is_open: isOpen }),
+      ...(newLevel !== exit.search_level && { search_level: newLevel }),
       aliases,
     });
     onOpenChange(false);
@@ -132,6 +137,20 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
               />
             </div>
           )}
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="exit-editor-secrecy">Search level</Label>
+            <Input
+              id="exit-editor-secrecy"
+              type="number"
+              min={0}
+              step={1}
+              className="w-40"
+              value={searchLevel}
+              onChange={(event) => setSearchLevel(event.target.value)}
+              placeholder="not secret"
+              data-testid="exit-editor-secrecy"
+            />
+          </div>
 
           <p className="mt-1 font-serif text-xs italic text-muted-foreground">
             The rest is sketched — the backing systems don't have a builder action yet.
@@ -146,20 +165,6 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
                 data-testid="exit-editor-lock"
               >
                 <SelectValue placeholder="none" />
-              </SelectTrigger>
-              <SelectContent />
-            </Select>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="exit-editor-secrecy">Secrecy</Label>
-            <Select disabled>
-              <SelectTrigger
-                id="exit-editor-secrecy"
-                className="w-40"
-                title={STUB_TITLE}
-                data-testid="exit-editor-secrecy"
-              >
-                <SelectValue placeholder="visible" />
               </SelectTrigger>
               <SelectContent />
             </Select>

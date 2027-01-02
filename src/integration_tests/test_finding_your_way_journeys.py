@@ -185,6 +185,17 @@ class TheMapAPlayerSees(_TownWithATavern):
         found = self.get("/api/areas/rooms/?search=den", self.ysmay)
         self.assertEqual(found["results"], [])
 
+    def test_a_way_that_is_secret_from_either_side_is_not_on_it(self) -> None:
+        """#6300: the door of the Hare, and then the way from the lane back to the gate."""
+        for room, name in ((self.yard, "hare"), (self.lane, "west")):
+            way = ObjectDB.objects.get(db_location=room.objectdb, db_key=name)
+            ExitProfile.objects.create(objectdb=way, search_level=2)
+        page = self.city_map(self.city)
+        self.assertEqual((len(page["rooms"]), len(page["exits"])), (5, 8))
+        ends = {(each["from_room_id"], each["to_room_id"]) for each in page["exits"]}
+        self.assertFalse(ends & {(self.gate.pk, self.lane.pk), (self.lane.pk, self.gate.pk)})
+        self.assertNotIn("Gilded Hare", str(page))
+
     def test_a_room_is_found_by_its_name_or_its_buildings(self) -> None:
         for words in ("taproom", "gilded"):
             found = self.get(f"/api/areas/rooms/?search={words}", self.ysmay)["results"]
@@ -293,6 +304,13 @@ class FollowingDirections(_TownWithATavern):
         door.exit_profile.save()
         self.telnet(self.ysmay, "south")
         self.assertGuided("Directions to Yard: east (2 rooms away).")
+
+    def test_no_directions_lead_through_a_secret_exit(self) -> None:
+        """#6300: they answer for the public ways, for its finders too."""
+        door = ObjectDB.objects.get(db_location=self.yard.objectdb, db_key="hare")
+        profile = ExitProfile.objects.create(objectdb=door, search_level=2)
+        profile.found_by.add(self.ysmay.sheet_data)
+        self.assertIn("no clear public path", self.telnet(self.ysmay, "directions taproom"))
 
     def test_no_directions_lead_to_a_closed_room_or_a_draft(self) -> None:
         self.assertIn("No public place", self.telnet(self.ysmay, "directions smugglers' cellar"))

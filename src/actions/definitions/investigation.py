@@ -174,11 +174,11 @@ class WantsResearch(Requirement):
 
 @dataclass
 class SearchAction(Action):
-    """Search the current room for hidden clues (#1154).
+    """Search the current room for whatever is hidden in it (#1154, #6300).
 
-    The thin action wrapper over ``world.clues.services.search_room``: charges the
-    declarative AP + mental-fatigue cost (base ``run()``), resolves the seeded Search
-    CheckType, and reports what the searcher turns up.
+    Clues, concealed people and things, secret exits and traps. Charges the declarative
+    AP + mental-fatigue cost (base ``run()``), resolves the seeded Search CheckType, and
+    reports what the searcher turns up.
     """
 
     key: str = "search"
@@ -198,6 +198,7 @@ class SearchAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+        from evennia_extensions.services.exits import search_room_exits  # noqa: PLC0415
         from world.checks.models import CheckType  # noqa: PLC0415
         from world.clues.services import search_room  # noqa: PLC0415
         from world.room_features.trap_services import search_room_traps  # noqa: PLC0415
@@ -214,31 +215,37 @@ class SearchAction(Action):
         except CheckType.DoesNotExist:
             return ActionResult(success=False, message="You can't search right now.")
 
-        found = search_room(actor, room_profile, search_check)
+        # One check for whatever is hidden here, each thing with its own difficulty (#6300).
+        clues = search_room(actor, room_profile, search_check)
+        concealed = self._find_concealed(actor, search_check)
+        exits = search_room_exits(actor, room, search_check)
+        traps = search_room_traps(actor, room_profile, search_check)
+        if concealed or exits:
+            # Neither would show in the room panel until its next natural refresh (#1225).
+            actor.send_room_state()
 
-        self._detect_concealed_characters(actor, search_check)
-
-        # #3011: traps carry their own per-trap check type/difficulty, so this
-        # is a sibling roll alongside the shared Search check above, not folded
-        # into search_room itself — see search_room_traps' docstring.
-        found_traps = search_room_traps(actor, room_profile)
-
-        if not found and not found_traps:
-            return ActionResult(success=True, message="You search but turn up nothing.")
+        people = [each for each in concealed if each.character_sheet is not None]
+        things = [each for each in concealed if each.character_sheet is None]
+        finds = (
+            ("You uncover something:", [f"{clue.name} - {clue.description}" for clue in clues]),
+            ("You spot someone hidden:", [each.get_display_name(actor) for each in people]),
+            ("You spot something hidden:", [each.get_display_name(actor) for each in things]),
+            ("You find a secret exit:", [each.get_display_name(actor) for each in exits]),
+            ("You spot a trap:", [trap.name for trap in traps]),
+        )
         lines = []
-        if found:
-            lines.append("You uncover something:")
-            lines += [f"  {clue.name} - {clue.description}" for clue in found]
-        if found_traps:
-            lines.append("You spot a trap:")
-            lines += [f"  {trap.name}" for trap in found_traps]
-        return ActionResult(success=True, message="\n".join(lines))
+        for heading, names in finds:
+            if names:
+                lines += [heading, *(f"  {name}" for name in names)]
+        return ActionResult(
+            success=True, message="\n".join(lines) or "You search but turn up nothing."
+        )
 
-    def _detect_concealed_characters(self, actor: ObjectDB, search_check: CheckType) -> None:
-        """Roll the same Search check against every concealed character present,
-        registering detection on success (#1225). Per-observer: does not affect
-        other characters' ability to perceive the same target."""
-        from world.checks.services import perform_check, settle_silent_find  # noqa: PLC0415
+    def _find_concealed(self, actor: ObjectDB, search_check: CheckType) -> list[ObjectDB]:
+        """Search for everyone and everything concealed here; those found (#1225).
+
+        Per-observer: does not affect other characters' ability to perceive the same target."""
+        from world.checks.services import search_finds  # noqa: PLC0415
         from world.conditions.services import (  # noqa: PLC0415
             active_concealments,
             can_perceive,
@@ -247,28 +254,19 @@ class SearchAction(Action):
 
         actor_sheet = actor.character_sheet
         if actor_sheet is None or actor.location is None:
-            return
-        detected_any = False
+            return []
+        found = []
         for candidate in actor.location.contents:
             if candidate == actor or can_perceive(actor, candidate):
                 continue
             concealments = active_concealments(candidate)
             if not concealments.exists():
                 continue
-            result = perform_check(
-                actor,
-                search_check,
-                target_difficulty=_concealed_difficulty(candidate, concealments, search_check),
-                silent=True,
-            )
-            if result.outcome is not None and result.outcome.success_level >= 0:
-                settle_silent_find(actor, result)
+            difficulty = _concealed_difficulty(candidate, concealments, search_check)
+            if search_finds(actor, search_check, difficulty):
                 register_detection(actor_sheet, candidate)
-                detected_any = True
-        if detected_any and hasattr(actor, "send_room_state"):
-            # A newly-detected character won't appear in the actor's room-occupant
-            # list until the next natural refresh — push one now (#1225).
-            actor.send_room_state()
+                found.append(candidate)
+        return found
 
 
 @dataclass

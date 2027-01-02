@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
+from evennia_extensions.services.exits import is_secret
 from world.npc_services.models import AssignmentRole, ExpulsionBar
 
 if TYPE_CHECKING:
@@ -106,7 +107,8 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
     if barred_sheet is None:
         return False, "That's not someone who can be barred."
 
-    exits = sorted(room.exits, key=lambda each: (not _leaves_building(each), each.db_key))
+    ways_out = [each for each in room.exits if not is_secret(each)]
+    exits = sorted(ways_out, key=lambda each: (not _leaves_building(each), each.db_key))
     if not exits:
         return False, "There's no way to show them out."
     destination = exits[0].destination

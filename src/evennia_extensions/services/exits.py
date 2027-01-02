@@ -5,11 +5,15 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from django.db.models import prefetch_related_objects
+
 from evennia_extensions.constants import ExitKind, RoomEnclosure
 from evennia_extensions.models import ExitProfile
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
+
+    from world.checks.models import CheckType
 
 
 #: Map a base room enclosure to the next-less-sheltered level when a window is open.
@@ -108,6 +112,98 @@ def set_locked(exit_obj: ObjectDB, locked: bool) -> None:
     profile.is_locked = locked
     profile.save(update_fields=["is_locked"])
     exit_obj.attributes.remove("locked")
+
+
+def is_secret(exit_obj: ObjectDB) -> bool:
+    """Whether staff have hidden this side of the way, whoever has found it since (#6300)."""
+    profile = profile_of(exit_obj)
+    return profile is not None and profile.search_level is not None
+
+
+def unfound_secret_exits(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - any room
+    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever looks, with a sheet or not
+) -> list[ObjectDB]:
+    """The secret exits of ``room`` that ``viewer`` has not found (#6300).
+
+    Staff and a GM running a scene miss none. No query for a room with no secret exit, once its
+    exits have been read.
+    """
+    from world.scenes.name_search import finds_by_real_name  # noqa: PLC0415
+
+    exits = room.contents_get(content_type="exit")
+    prefetch_related_objects(exits, "exit_profile")
+    secret = [each for each in exits if is_secret(each)]
+    if not secret or finds_by_real_name(viewer):
+        return []
+    found = set(
+        ExitProfile.found_by.through.objects.filter(
+            exitprofile_id__in=[each.pk for each in secret], charactersheet_id=viewer.pk
+        ).values_list("exitprofile_id", flat=True)
+    )
+    return [each for each in secret if each.pk not in found]
+
+
+def is_unfound_secret(
+    exit_obj: ObjectDB,
+    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever looks, with a sheet or not
+) -> bool:
+    """Whether ``exit_obj`` is a secret exit ``viewer`` has not found (#6300)."""
+    if not is_secret(exit_obj) or exit_obj.location is None:
+        return False
+    return exit_obj in unfound_secret_exits(exit_obj.location, viewer)
+
+
+def learn_exit(
+    exit_obj: ObjectDB,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever found it, with a sheet or not
+) -> None:
+    """``character`` knows this secret exit from now on. Nothing to learn of any other exit."""
+    sheet = character.character_sheet
+    if sheet is not None and is_secret(exit_obj):
+        exit_obj.exit_profile.found_by.add(sheet)
+
+
+def learn_way_back(
+    exit_obj: ObjectDB,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever walked, with a sheet or not
+) -> None:
+    """Whoever came out through a secret exit knows it from the side they stand on (#6300)."""
+    from world.buildings.room_services import exit_pair  # noqa: PLC0415
+
+    for back in exit_pair(exit_obj)[1:]:
+        if back.location == character.location:  # a flow may have sent them elsewhere
+            learn_exit(back, character)
+
+
+def search_room_exits(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the searcher
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - any room
+    search_check_type: CheckType,
+) -> list[ObjectDB]:
+    """Roll the room search against each secret exit not found yet; the ones found (#6300).
+
+    An exit into a room that is not open to the searcher stays unsaid: they could not see it
+    or go through it.
+    """
+    from flows.service_functions.serializers.room_state import (  # noqa: PLC0415
+        exit_hidden_from_viewer,
+    )
+    from world.checks.services import difficulty_points, search_finds  # noqa: PLC0415
+
+    if character.character_sheet is None:
+        return []
+    found = [
+        each
+        for each in unfound_secret_exits(room, character)
+        if not exit_hidden_from_viewer(each, character)
+        and search_finds(
+            character, search_check_type, difficulty_points(each.exit_profile.search_level)
+        )
+    ]
+    for each in found:
+        learn_exit(each, character)
+    return found
 
 
 def effective_enclosure_for_room(room_obj: ObjectDB) -> RoomEnclosure:

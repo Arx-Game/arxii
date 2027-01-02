@@ -232,6 +232,8 @@ class WorldBuilderExitDetailSerializer(serializers.Serializer):
     can_open = serializers.BooleanField()
     kind = serializers.CharField()
     is_open = serializers.BooleanField()
+    # #6300: blank for an ordinary exit; with a level, the exit is secret.
+    search_level = serializers.IntegerField(allow_null=True)
     aliases = serializers.ListField(child=serializers.CharField())
     # #3860: no exit leads back; the document's chip carries a one-way tag.
     one_way = serializers.BooleanField()

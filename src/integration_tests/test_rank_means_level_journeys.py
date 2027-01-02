@@ -328,7 +328,7 @@ LOCK_RANK = 8
 class ALockAuthoredAtLevelEightIsRolledAtItsLevelsRank(JourneyCase):
     """A hidden trap authored at ``detect_difficulty_level=8`` with no owner (#5093).
 
-    Mira types ``search``: the Search action rolls the trap's own check type against it. The
+    Mira types ``search``: the Search action rolls the one room search against it. The
     lock has a level and no points, so it asks the strength of level 8
     (its baseline plus the level-6 tier), and a level-8 searcher whose skill is half of the
     baseline rolls on the even chart.
@@ -352,8 +352,7 @@ class ALockAuthoredAtLevelEightIsRolledAtItsLevelsRank(JourneyCase):
         search_skill = SkillTraitFactory(name="Search")
         # Half the baseline is her level term; the skill makes the other half, one point each.
         CharacterTraitValueFactory(character=sheet, trait=search_skill, value=LOCK_BASELINE // 2)
-        CheckTypeFactory(name=SEARCH_CHECK_TYPE_NAME)  # the room search's own check, no clues here
-        self.search = CheckTypeFactory(name="Search the Vault")
+        self.search = CheckTypeFactory(name=SEARCH_CHECK_TYPE_NAME)  # every search rolls it (#6300)
         CheckTypeTraitFactory(check_type=self.search, trait=search_skill, weight=1)
         self.lock = TrapFactory(
             room_profile=room.room_profile,

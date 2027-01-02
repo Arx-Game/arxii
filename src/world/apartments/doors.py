@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 from django.utils import timezone
 
-from evennia_extensions.services.exits import profile_of
+from evennia_extensions.services.exits import profile_of, unfound_secret_exits
 from world.apartments.models import ApartmentHall, ApartmentRoom
 from world.apartments.types import ResidentRoomControls
 
@@ -399,13 +399,24 @@ def hidden_door_ids(
 ) -> set[int]:
     """The doors in ``room`` that ``viewer`` neither sees, names nor walks through.
 
-    In a hall: the doors of residents who are away, except the viewer's own and those
-    they hold a key to. One query for a hall, none for any other room once read.
+    Any room's secret exits that the viewer has not found (#6300). In a hall, also the
+    doors of residents who are away, except the viewer's own and those they hold a key to.
+    One query for a hall, none for a room with neither once read.
     """
-    from world.locations.models import LocationTenancy  # noqa: PLC0415
-
     if room is None or viewer is None or viewer.is_story_runner:
         return set()
+    return {each.pk for each in unfound_secret_exits(room, viewer)} | _absent_residents_doors(
+        room, viewer
+    )
+
+
+def _absent_residents_doors(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - any room, a hall or not
+    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM - the looking character
+) -> set[int]:
+    """The doors of this hall that stay unseen while their residents are away (#5819)."""
+    from world.locations.models import LocationTenancy  # noqa: PLC0415
+
     profile = room.room_profile_or_none
     if profile is None:
         return set()

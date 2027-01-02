@@ -14,10 +14,10 @@ visited. Batching collapses that to one query per BFS *level*.
 from __future__ import annotations
 
 from django.conf import settings
-from django.core.exceptions import ObjectDoesNotExist
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.models import room_is_publicly_listed
+from evennia_extensions.services.exits import is_locked, is_secret
 
 
 def _is_usable_waypoint(dest: ObjectDB, visited: set[int]) -> bool:
@@ -38,12 +38,9 @@ def _is_usable_waypoint(dest: ObjectDB, visited: set[int]) -> bool:
     return room_is_publicly_listed(dest) and dest.room_profile.published_at is not None
 
 
-def _is_locked(exit_obj: ObjectDB) -> bool:
-    """Whether only the owner and tenants pass this exit (#6062)."""
-    try:
-        return exit_obj.exit_profile.is_locked
-    except ObjectDoesNotExist:
-        return False
+def _is_no_public_way(exit_obj: ObjectDB) -> bool:
+    """Whether only some pass this exit: the owner and tenants (#6062), or its finders (#6300)."""
+    return is_locked(exit_obj) or is_secret(exit_obj)
 
 
 def find_route(origin_room: ObjectDB, destination_room: ObjectDB) -> list[ObjectDB] | None:
@@ -96,7 +93,7 @@ def find_route(origin_room: ObjectDB, destination_room: ObjectDB) -> list[Object
         next_frontier: set[int] = set()
         for exit_obj in exits:
             dest = exit_obj.db_destination
-            if not _is_usable_waypoint(dest, visited) or _is_locked(exit_obj):
+            if not _is_usable_waypoint(dest, visited) or _is_no_public_way(exit_obj):
                 continue
 
             predecessor[dest.id] = (exit_obj, exit_obj.db_location_id)

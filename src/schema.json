@@ -110388,6 +110388,9 @@ components:
           type: string
         is_open:
           type: boolean
+        search_level:
+          type: integer
+          nullable: true
         aliases:
           type: array
           items:
@@ -110402,6 +110405,7 @@ components:
       - kind
       - name
       - one_way
+      - search_level
       - to_room_id
       - to_room_name
     WorldBuilderGrant:

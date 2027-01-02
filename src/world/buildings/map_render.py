@@ -27,15 +27,16 @@ def _room_label(profile: RoomProfile) -> str:
 
 
 def _exit_pairs(room_ids: set[int]) -> set[tuple[int, int]]:
-    """Canonical (low, high) id pairs for exits between the given rooms."""
+    """Canonical (low, high) id pairs for exits between these rooms, less any secret way."""
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
     rows = ObjectDB.objects.filter(
         db_typeclass_path="typeclasses.exits.Exit",
         db_location_id__in=list(room_ids),
         db_destination_id__in=list(room_ids),
-    ).values_list("db_location_id", "db_destination_id")
-    return {(min(a, b), max(a, b)) for a, b in rows}
+    ).values_list("db_location_id", "db_destination_id", "exit_profile__search_level")
+    secret = {(min(a, b), max(a, b)) for a, b, level in rows if level is not None}
+    return {(min(a, b), max(a, b)) for a, b, _level in rows} - secret
 
 
 class _Canvas:

@@ -20,9 +20,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.db import models, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
-from evennia_extensions.models import RoomProfile, RoomSizeTier
+from evennia_extensions.models import ExitProfile, RoomProfile, RoomSizeTier
 from evennia_extensions.seeds import DEFAULT_ROOM_SIZE_NAME
 from world.areas.grid_services import (
     GridServiceError,
@@ -35,8 +35,10 @@ from world.areas.grid_services import (
 )
 from world.buildings.models import Building
 from world.buildings.room_constants import DIRECTIONS, UNFINISHED_ROOM_DESC
+from world.scenes.name_search import finds_by_real_name
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
     from evennia.objects.objects import DefaultObject
 
     from world.scenes.models import Persona
@@ -261,12 +263,28 @@ def resize_room(*, persona: Persona, room: DefaultObject, size: RoomSizeTier) ->
     return profile
 
 
-def building_exits(building: Building) -> list[DefaultObject]:
-    """All Exit objects whose source room is in this building."""
+def building_exits(
+    building: Building,
+    *,
+    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever looks, staff and a GM included
+) -> list[DefaultObject]:
+    """The exits between this building's rooms, less the secret ones ``viewer`` has not found.
+
+    An owner is shown none before finding it, in their own house either. Staff and a GM see
+    them all (#6300).
+    """
     room_ids = set(
         RoomProfile.objects.filter(area=building.area).values_list("objectdb_id", flat=True)
     )
-    return list(_grid_exits_for_rooms(room_ids))
+    exits = _grid_exits_for_rooms(room_ids)
+    if finds_by_real_name(viewer):
+        return list(exits)
+    found = ExitProfile.found_by.through.objects.filter(charactersheet_id=viewer.pk)
+    return list(
+        exits.filter(
+            Q(exit_profile__search_level__isnull=True) | Q(pk__in=found.values("exitprofile_id"))
+        )
+    )
 
 
 def _stranded_rooms(

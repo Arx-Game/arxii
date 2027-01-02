@@ -39,7 +39,7 @@ from actions.target_menu_types import MenuTargetKind
 from actions.types import ActionContext, ActionResult, TargetType
 from core.message_text import as_written
 from evennia_extensions.models import ExitProfile
-from evennia_extensions.services.exits import is_locked, is_open_way, set_locked
+from evennia_extensions.services.exits import is_locked, is_open_way, is_secret, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from flows.service_functions.perception_registry import resolve_broadcast_exclusions
@@ -110,14 +110,21 @@ KNOCK_WHERE_MESSAGE = "Knock at one of the exits in this room."
 
 
 def _door_words(exit_obj: ObjectDB | None) -> str:
-    """How a knock names a door: by its exit, or not at all when its resident is away."""
-    if exit_obj is None or door_is_withheld(exit_obj):
+    """How a knock names a door: by its exit, or not at all.
+
+    Not when the exit is secret (#6300), nor when its resident is away."""
+    if exit_obj is None or is_secret(exit_obj) or door_is_withheld(exit_obj):
         return _UNNAMED_DOOR
     if apartment_left_by(exit_obj) is not None:
         return "the door"
     if apartment_behind(exit_obj) is not None:
         return f"{exit_obj.key}'s door"
     return f"the door ({exit_obj.key})"
+
+
+def _named_to_the_room(exit_obj: ObjectDB) -> ObjectDB | str:
+    """What a line the whole room reads calls an exit: some there may not have found it."""
+    return _UNNAMED_DOOR if is_secret(exit_obj) else exit_obj
 
 
 def _heard_inside(exit_obj: ObjectDB, room: ObjectDB) -> None:
@@ -424,7 +431,7 @@ class PickLockAction(Action):
             message_location(
                 actor_state,
                 "$You() $conj(pick) the lock on {target}.",
-                mapping={"target": exit_obj},
+                mapping={"target": _named_to_the_room(exit_obj)},
             )
             success = True
             message = f"You pick the lock on {exit_obj.key}."
@@ -432,7 +439,7 @@ class PickLockAction(Action):
             message_location(
                 actor_state,
                 "$You() $conj(fumble) with the lock on {target}.",
-                mapping={"target": exit_obj},
+                mapping={"target": _named_to_the_room(exit_obj)},
             )
             success = False
             message = f"You fail to pick the lock on {exit_obj.key}."
@@ -511,7 +518,7 @@ class BreakExitAction(Action):
             message_location(
                 actor_state,
                 "$You() $conj(batter) {target} and it holds. A loud crack echoes through the area.",
-                mapping={"target": exit_obj},
+                mapping={"target": _named_to_the_room(exit_obj)},
             )
             return ActionResult(success=True, message=f"You batter {exit_obj.key} and it holds.")
 
@@ -528,7 +535,7 @@ class BreakExitAction(Action):
         message_location(
             actor_state,
             "$You() $conj(break) through {target}! A loud crack echoes through the area.",
-            mapping={"target": exit_obj},
+            mapping={"target": _named_to_the_room(exit_obj)},
         )
 
         _record_breakin_deed(

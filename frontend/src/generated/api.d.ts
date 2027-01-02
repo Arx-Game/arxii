@@ -60347,6 +60347,7 @@ export interface components {
       can_open: boolean;
       kind: string;
       is_open: boolean;
+      search_level: number | null;
       aliases: string[];
       one_way: boolean;
     };

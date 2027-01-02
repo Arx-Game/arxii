@@ -48,6 +48,7 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionResult, PersonInput, TargetType
+from evennia_extensions.services.exits import is_unfound_secret, unfound_secret_exits
 from world.locations.constants import RoomListing
 
 _NOT_PART_OF_BUILDING_MESSAGE = "This room isn't part of a building."
@@ -266,7 +267,9 @@ class RoomInBuilding(Shape):
 
 @dataclass(frozen=True)
 class ExitHere(Shape):
-    """An exit out of the room she works on, by name (or the start of one) or by number."""
+    """An exit out of the room she works on, by name (or the start of one) or by number.
+
+    A secret exit she has not found is answered as if it were not there (#6300)."""
 
     @property
     def reads(self) -> tuple[str, ...]:
@@ -279,20 +282,27 @@ class ExitHere(Shape):
             and room is not None
             and value.db_typeclass_path == EXIT_TYPECLASS
             and value.db_location_id == room.pk
+            and not is_unfound_secret(value, actor)
         )
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         room = _anchor(actor, bound)
         if room is None:
             return []
-        exits = ObjectDB.objects.filter(db_typeclass_path=EXIT_TYPECLASS, db_location=room)
+        unfound = unfound_secret_exits(room, actor)
+        exits = [
+            each
+            for each in ObjectDB.objects.filter(db_typeclass_path=EXIT_TYPECLASS, db_location=room)
+            if each not in unfound
+        ]
         return best_named(text, exits, lambda each: [each.db_key])
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         exit_id = id_kwarg(raw_id)
         if exit_id is None:
             return None
-        return ObjectDB.objects.filter(pk=exit_id, db_typeclass_path=EXIT_TYPECLASS).first()
+        found = ObjectDB.objects.filter(pk=exit_id, db_typeclass_path=EXIT_TYPECLASS).first()
+        return None if found is None or is_unfound_secret(found, actor) else found
 
 
 @dataclass(frozen=True)

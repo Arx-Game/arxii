@@ -675,6 +675,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
                     **_way_to(exit_obj.db_destination, covered),
                     "kind": exit_kind_of(exit_obj, set_back[exit_obj.db_destination_id]),
                     "is_open": exit_profile.is_open if exit_profile else False,
+                    "search_level": exit_profile.search_level if exit_profile else None,
                     "aliases": sorted(exit_obj.aliases.all()),
                     "one_way": exit_obj.pk in one_way,
                 }

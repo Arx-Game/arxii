@@ -61,10 +61,11 @@ from world.checks.factories import (
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
+from world.checks.models import CheckType
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.checks.types import ResolutionContext
-from world.clues.constants import ClueResolution
+from world.clues.constants import SEARCH_CHECK_TYPE_NAME, ClueResolution
 from world.clues.factories import ClueFactory, ClueTriggerFactory, RoomClueFactory
 from world.clues.models import CharacterClue
 from world.codex.factories import CodexEntryFactory
@@ -144,7 +145,6 @@ from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import TaggedCheck
 from world.room_features.factories import TrapFactory
-from world.room_features.models import Trap
 from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import (
     SceneFactory,
@@ -750,7 +750,7 @@ class RevelationKindles(PrimalMomentsScenario):
         )
         ConditionCheckModifierFactory(
             condition=steadied.condition,
-            check_type=Trap.objects.get().detect_check_type,
+            check_type=CheckType.objects.get(name=SEARCH_CHECK_TYPE_NAME),
             modifier_value=3,
         )
 

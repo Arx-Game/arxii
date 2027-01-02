@@ -170,7 +170,7 @@ class BuildingManagerViewSet(ActingPersonaMixin, viewsets.ViewSet):
                     "from_room_id": e.db_location_id,
                     "to_room_id": e.db_destination_id,
                 }
-                for e in building_exits(building)
+                for e in building_exits(building, viewer=persona.character_sheet.character)
             ],
         }
         return Response(BuildingManagerSerializer(payload).data)
