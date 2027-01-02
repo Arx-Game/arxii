@@ -21,6 +21,7 @@ import {
   Map,
   MessageSquare,
   PlusCircle,
+  ScrollText,
   Shield,
   Siren,
   Sparkles,
@@ -118,6 +119,12 @@ export function AccountMenuContent({ account }: ProfileDropdownProps) {
         <Link to="/bug-report" className="flex items-center gap-2">
           <Bug className="h-4 w-4" />
           Report a Bug
+        </Link>
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild>
+        <Link to="/patch-notes" className="flex items-center gap-2">
+          <ScrollText className="h-4 w-4" />
+          Patch Notes
         </Link>
       </DropdownMenuItem>
       <DropdownMenuItem asChild>

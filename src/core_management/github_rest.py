@@ -1,10 +1,9 @@
-"""Shared authenticated client for the GitHub REST API (#3018).
+"""Shared client for the GitHub REST API (#3018).
 
-One HTTP client, not two: both ``content_session.py`` (opening the row-export
-session's pull request) and ``world/player_submissions/github_issues.py``
-(staff-filed bug/error issues) route their calls through ``github_request``
-here rather than each hand-rolling ``requests`` calls with their own auth
-headers.
+One HTTP client: ``content_session.py`` (opening the row-export session's pull
+request), ``world/player_submissions/github_issues.py`` (staff-filed bug/error
+issues) and ``web/patch_notes.py`` (the public patch notes) route their calls
+through ``github_request`` here rather than each hand-rolling ``requests`` calls.
 
 Error messages never carry the response body - only the HTTP status code.
 GitHub error bodies can echo back request details (including a private repo
@@ -53,8 +52,12 @@ def github_request(
     *,
     payload: dict | None = None,
     expected_status: int | None = None,
+    public: bool = False,
 ) -> dict | list:
-    """One authenticated call to api.github.com; raises GitHubRestError.
+    """One call to api.github.com; raises GitHubRestError.
+
+    ``public`` sends no token, so GitHub answers only what any visitor may read and a
+    server without a token can still ask.
 
     Token from settings.GITHUB_ISSUE_TOKEN (falls back to GH_TOKEN in settings);
     headers Bearer + application/vnd.github+json + X-GitHub-Api-Version
@@ -65,16 +68,17 @@ def github_request(
     ONLY (the body may echo a private repo name and error text travels into
     admin flashes).
     """
-    token = _auth_token()
-    if not token:
-        raise GitHubRestError(
-            "GitHub is not configured on this server (set GITHUB_ISSUE_TOKEN or GH_TOKEN)."
-        )
     headers = {
-        "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
+    if not public:
+        token = _auth_token()
+        if not token:
+            raise GitHubRestError(
+                "GitHub is not configured on this server (set GITHUB_ISSUE_TOKEN or GH_TOKEN)."
+            )
+        headers["Authorization"] = f"Bearer {token}"
     url = f"{_GITHUB_API}{path}"
     try:
         if method == _METHOD_GET:

@@ -28,6 +28,14 @@ class PageBackgroundSerializer(serializers.Serializer):
         return obj.art.cloudinary_url if obj.art_id else None
 
 
+class PatchNoteSerializer(serializers.Serializer):
+    """One released version on the public patch notes page (#6241)."""
+
+    version = serializers.CharField()
+    published_at = serializers.DateTimeField()
+    text = serializers.CharField()
+
+
 class PersonaPayloadSerializer(serializers.ModelSerializer):
     """Persona entry inside the account payload's available_characters."""
 

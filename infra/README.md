@@ -23,11 +23,11 @@ file parses as YAML before handing it to Ansible — already a transitive depend
 
 - **Apply-only and safe to re-run.** It never runs `tofu destroy`, never restores data, never
   re-initialises an existing database. Pressing it twice is a no-op, not a reset.
-- **It deploys `main` unless told otherwise.** The `ref` input (branch, tag or commit SHA;
-  one path segment, since it also names `/opt/arxii/releases/<ref>`) exists for two cases:
-  rolling back to a tag, and recovering a database the migration generation guard refused
-  (ADR-0276) - see "Recovering a guard-refused database" below. A SHA works but forgoes the
-  shallow clone (Ansible only shallow-clones branches and tags) and logs a warning.
+- **It deploys the newest release unless told otherwise** (#6241, "Releasing a version" below).
+  The `ref` input starts at `latest`. It also takes a version (`v0.4.0`), `main` for an urgent
+  fix, or a commit SHA to recover a database the migration generation guard refused (ADR-0276) -
+  see "Recovering a guard-refused database" below. A SHA works but forgoes the shallow clone
+  (Ansible only shallow-clones branches and tags) and logs a warning.
 - **It reloads, except when the Portal has to load the change.** `evennia reload` restarts
   only the Server; the Portal keeps the code it booted with. The deploy fingerprints the
   Portal-loaded files in the release (`src/server/portal/**` and the Portal-read
@@ -65,6 +65,28 @@ file parses as YAML before handing it to Ansible — already a transitive depend
   same state can corrupt it. Treat the GitHub Actions button as the one true entry point; use
   the local fallback only when you know the button isn't running (its `concurrency` group
   serializes runs of itself, but cannot see a local run).
+
+## Releasing a version
+
+1. On GitHub open Releases, then "Draft a new release". Type the next version as a new tag
+   (`v0.4.0`) and press "Generate release notes". GitHub lists the merged pull requests under
+   "What's Changed".
+2. Write what players should read **above** that heading. Only that text reaches the site's
+   `/patch-notes` page; a release with nothing above the heading is left off it. Keep the
+   heading as GitHub wrote it, because the page cuts the text there.
+3. Publish the release, then press the button. Publish just before pressing it: the page shows
+   the notes within five minutes of publishing, deployed or not. Notes can still be edited after.
+
+- **Numbers:** the first stays 0 during alpha and becomes 1 when the game opens; the second
+  goes up for an ordinary release; the third goes up for an urgent fix between releases.
+- **`latest` is GitHub's own "latest" release.** Drafts and releases ticked "Pre-release" are
+  never it, and never on the page. Until a first release is published, `latest` deploys `main`.
+- **After pressing `main` for an urgent fix, publish a release that contains it.** Otherwise the
+  next ordinary press puts the older release back.
+- **Going back to an older version returns the code, never the database.** The older code then
+  runs on the newer tables, which works only if nothing it reads was dropped.
+- **What is deployed now** is the "Deployed version" note on the last green run's page. The
+  run's own commit is only the branch it was started from.
 
 ## Human prerequisites checklist (do these once, before pressing the button)
 
@@ -301,8 +323,9 @@ change does not by itself update running containers or restart clients.
 The deploy is idempotent: re-runs are safe and mostly no-ops. Per release,
 after the box itself is provisioned, the app_deploy role runs (in order):
 
-1. **Git checkout** the release ref (the `ref` input, `main` by default) into
-   `/opt/arxii/releases/<ref>`.
+1. **Git checkout** the release ref (the `ref` input, the newest release by default) into
+   `/opt/arxii/releases/main`. Every version uses that one folder, whatever its name says: a
+   reload keeps the old Portal, whose pidfile and code path stay in the folder it started in.
 2. **`uv sync --frozen --no-dev`** — rebuild the project venv from the
    locked `uv.lock` (no implicit resolution drift). Idempotent: a no-op
    if nothing changed.
@@ -331,7 +354,7 @@ after the box itself is provisioned, the app_deploy role runs (in order):
    On a fresh box both conditions hold, so the launcher cannot run the very
    commands that would resolve them. Do not "simplify" these back to
    `evennia <command>`; `acceptance.sh` fails the build if you do.
-6. **Atomic symlink** `/opt/arxii/current → /opt/arxii/releases/<ref>` — done
+6. **Atomic symlink** `/opt/arxii/current → /opt/arxii/releases/main` — done
    **last** among the release-prep steps, only after the venv, frontend
    build, migrations, and static collection all succeed against the new
    release directory. A failure at any earlier step leaves `current`
@@ -381,7 +404,7 @@ the button is the only migrate there is. Recovery is two presses:
 1. Press the button with `ref` = the commit the guard names (`COMMITS[N]` in
    `src/world/migrations/_generations.py`, the last commit of the previous
    generation). That deploy applies the missing migrations at the old chain.
-2. Press it again with `ref` = `main`. The previous generation is now fully
+2. Press it again with the version (or `main`) you meant to deploy. The previous generation is now fully
    recorded, Django's `replaces` handling marks the new one applied, and the
    deploy lands.
 

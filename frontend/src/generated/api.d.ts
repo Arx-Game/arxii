@@ -20826,6 +20826,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/patch-notes/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Return what each released version changed for players, newest first. */
+    get: operations['patch_notes_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/personas/': {
     parameters: {
       query?: never;
@@ -48858,6 +48875,13 @@ export interface components {
      * @enum {string}
      */
     PartySideRoleEnum: 'attacker' | 'defender';
+    /** @description One released version on the public patch notes page (#6241). */
+    PatchNote: {
+      version: string;
+      /** Format: date-time */
+      published_at: string;
+      text: string;
+    };
     /** @description The account's own security switches (#3591). One field for now. */
     PatchedAccountSecuritySettingsRequest: {
       block_telnet_login_with_2fa?: boolean;
@@ -88763,6 +88787,25 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PactCard'];
+        };
+      };
+    };
+  };
+  patch_notes_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PatchNote'][];
         };
       };
     };

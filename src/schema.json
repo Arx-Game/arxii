@@ -33281,6 +33281,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/PactCard'
           description: ''
+  /api/patch-notes/:
+    get:
+      operationId: patch_notes_list
+      description: Return what each released version changed for players, newest first.
+      tags:
+      - patch-notes
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatchNote'
+          description: ''
   /api/personas/:
     get:
       operationId: personas_list
@@ -86826,6 +86844,21 @@ components:
       description: |-
         * `attacker` - Attacker
         * `defender` - Defender
+    PatchNote:
+      type: object
+      description: One released version on the public patch notes page (#6241).
+      properties:
+        version:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        text:
+          type: string
+      required:
+      - published_at
+      - text
+      - version
     PatchedAccountSecuritySettingsRequest:
       type: object
       description: The account's own security switches (#3591). One field for now.

@@ -124,7 +124,8 @@ back from the creating command's own stdout.
   with every migration-bearing PR by construction: rerun `just
   regenerate-migrations` in a fresh worktree from the tip of `main` and
   force-push; never rebase it. **Cut it only from a commit production has
-  already deployed** (the last green "Stand up infra" run's SHA): a migration
+  already deployed** (the version in the last green "Stand up infra" run's
+  "Deployed version" note): a migration
   production has not recorded leaves the outgoing generation partially recorded
   and the `migrate` guard refuses the next deploy (2026-09-06; recovery is two
   presses of the button's `ref` input, `infra/README.md`). Since

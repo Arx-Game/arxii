@@ -65,8 +65,9 @@ jobs:
 
           Recipe (\`docs/evennia-quirks.md\` and ADR-0276 have the detail):
 
-          1. Cut the branch from a commit production has **already deployed** (the last
-             green "Stand up infra" run's SHA), in a fresh worktree. Never rebase it.
+          1. Cut the branch from a commit production has **already deployed** (the
+             version in the last green "Stand up infra" run's "Deployed version" note), in a
+             fresh worktree. Never rebase it.
           2. \`just regenerate-migrations\`
           3. \`just verify-regeneration\`: replays the new chain into a scratch database,
              asserts the partition, and diffs it against the model-built schema. It must

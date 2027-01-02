@@ -230,6 +230,8 @@ chk   "standup.yml invokes the shared script" "grep -q 'infra/scripts/standup.sh
 chk   "standup.yml exposes a deploy ref input"        "grep -q '^      ref:' .github/workflows/standup.yml"
 chk   "standup.yml hands the ref to standup.sh"       "grep -q 'ARXII_APP_REF: \${{ inputs.ref }}' .github/workflows/standup.yml"
 chk   "standup.sh writes app_ref into group_vars"     "grep -q '^app_ref: \"\${APP_REF}\"' infra/scripts/standup.sh"
+# #6241: a folder per version strands the running Portal's pidfile (see the default's comment).
+chk   "every ref deploys into the one releases/main folder" "grep -q '^app_release_dir: \"{{ app_releases_dir }}/main\"' infra/ansible/roles/app_deploy/defaults/main.yml"
 chk   "standup.sh shape-checks the ref (one path segment)" "grep -q 'APP_REF.*=~' infra/scripts/standup.sh"
 
 echo "== #2236 cross-file CONTRACT checks (regression guards) =="

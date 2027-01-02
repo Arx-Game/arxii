@@ -27,12 +27,10 @@ app_migrate_async_timeout: 10800
 # GIT_TERMINAL_PROMPT guard on the checkout task.
 app_repo: "https://github.com/Arx-Game/arxii.git"  # public; no credential needed
 # Release ref to deploy: branch, tag or commit SHA. The button overrides it
-# through standup.yml's `ref` input (standup.sh writes it into the
-# generated group_vars, shape-checked to one path segment because it also
-# names /opt/arxii/releases/<ref>). Anything but main is for recovering a
-# database the migration generation guard refused (ADR-0276) or rolling
-# back to a tag; a SHA forgoes the shallow clone (Ansible only shallow-
-# clones branches and tags) and warns, which is harmless.
+# through standup.yml's `ref` input, which names the newest release unless
+# somebody types a version, main or a SHA (standup.sh writes it into the
+# generated group_vars). A SHA forgoes the shallow clone (Ansible only
+# shallow-clones branches and tags) and warns, which is harmless.
 app_ref: main
 app_service: arxii
 # Evennia is a forking Twisted daemon; it writes its PID file relative to
@@ -47,10 +45,15 @@ app_portal_pidfile: /opt/arxii/current/src/server/portal.pid
 # build, migrate, collectstatic) must run against the RELEASE directory,
 # NOT `current`/app_gamedir — the symlink hasn't been flipped to this
 # release yet, so a failure here must not touch what's already live.
-# Mirrors app_current/app_gamedir one level down (app_ref-scoped instead of
-# `current`-scoped).
-app_release_dir: "{{ app_releases_dir }}/{{ app_ref }}"
-app_release_gamedir: "{{ app_releases_dir }}/{{ app_ref }}/src"
+# Mirrors app_current/app_gamedir one level down.
+#
+# ONE folder for every ref (#6241), and it keeps the name production's running
+# game was started in. A reload keeps the old Portal, and with a folder per
+# version that Portal's pidfile would stay in the previous one: the watchdog
+# would call the Portal dead and restart the game, and the Portal would start the
+# new Server from its own, older folder. acceptance.sh pins this.
+app_release_dir: "{{ app_releases_dir }}/main"
+app_release_gamedir: "{{ app_release_dir }}/src"
 # Where django_hardening rendered the production settings overlay. MUST equal
 # roles/django_hardening/defaults/main.yml's dh_settings_path — the tasks here
 # only symlink it into the release being built, they never render it.

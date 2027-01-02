@@ -63,7 +63,7 @@ by ADR-4250. A regeneration PR is
 regenerated on the tip of `main` in a fresh worktree before it is enqueued, never
 rebased: a migration that lands after the branch was cut would depend on a node
 the branch deleted. **That tip must already be deployed to production** (the
-last successful "Stand up infra" run's SHA is at or past it): the snapshot of
+version the last successful "Stand up infra" run deployed is at or past it): the snapshot of
 the outgoing generation is every migration on `main` at the cut, and any of
 them production has not yet recorded leaves it partially recorded, which the
 guard refuses. Generation 2 was cut on 2026-09-06 from a tip one migration past
