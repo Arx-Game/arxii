@@ -59,7 +59,7 @@ function TimePlate() {
           </p>
           <p className="text-muted-foreground">
             <LabelParts>
-              {`${capitalize(clock.season)}, ${capitalize(clock.phase)}`}
+              {`${capitalize(clock.season)}, ${capitalize(conditions?.phase ?? clock.phase)}`}
               {clock.paused && 'Paused'}
             </LabelParts>
           </p>

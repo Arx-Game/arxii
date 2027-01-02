@@ -30,7 +30,7 @@ from world.locations.services import effective_values_for_rooms
 from world.narrative.constants import NarrativeCategory
 from world.narrative.models import AmbientEmit
 from world.narrative.services import send_narrative_message
-from world.weather.services import get_held_season
+from world.weather.services import get_held_phase, get_held_season
 
 if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
@@ -132,16 +132,15 @@ def select_ambient_emit(
 
     Resolves the room's most-specific non-empty scope pool (room > area > generic, Decision
     2), filters to rows flagged for the current IC season *and* phase (like
-    ``select_weather_emit``; a season the room's area is held in beats the calendar's and
-    ``season``, #6056), excludes rows still in cooldown, excludes rows whose
-    ``gate_stat_key`` doesn't clear against the room's cascade-resolved value (Decision 3 —
-    this is the whole "risk telegraph" mechanism, no second model), then weighted-random picks
+    ``select_weather_emit``; a season or time of day the room's area is held in beats
+    the calendar's, ``season`` and ``phase``, #6056, #6267), excludes rows still in
+    cooldown, excludes rows whose ``gate_stat_key`` doesn't clear against the room's
+    cascade-resolved value (Decision 3 — this is the whole "risk telegraph" mechanism, no second model), then weighted-random picks
     among what's left. Returns None on no IC clock or no eligible row — best-effort, quiet.
     """
     area = room.room_profile_or_none.area if room.room_profile_or_none is not None else None
     season = get_held_season(area) or season or get_ic_season()
-    if phase is None:
-        phase = get_ic_phase()
+    phase = get_held_phase(area) or phase or get_ic_phase()
     if season is None or phase is None:
         return None
     if now is None:

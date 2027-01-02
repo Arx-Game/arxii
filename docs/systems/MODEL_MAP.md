@@ -13478,6 +13478,7 @@
 - `eligible_weather_types(area: 'Area | None') -> 'list[WeatherType]' - Automated, active weather types whose temperature band fits the region's climate (#1522).`
 - `get_effective_climate(area: 'Area | None') -> 'Climate | None' - Walk up the area hierarchy to the nearest climate assignment (#1522).`
 - `get_effective_weather(area: 'Area | None') -> 'RegionWeatherState | None' - Walk up the area hierarchy to the nearest current-weather state (#1522).`
+- `get_held_phase(area: 'Area | None') -> 'TimePhase | None' - The time of day staff hold ``area`` at, from the nearest area that sets one (#6267).`
 - `get_held_season(area: 'Area | None') -> 'Season | None' - The season staff hold ``area`` in, from the nearest area that sets one (#6056).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_ic_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.TimePhase | None - Return the current time-of-day phase, or None if no clock exists.`

@@ -31,6 +31,7 @@ from world.species.sun_constants import (
     SUN_MITIGATION_TARGET_NAME,
     SUN_PROTECTION_PER_REGION,
 )
+from world.weather.services import get_held_phase
 
 
 class SunExposure(NamedTuple):
@@ -79,10 +80,11 @@ def _base_sunlight(room) -> int:
     *authored* ROOFED/SEALED enclosure blocks direct sun (a covered veranda).
     The unauthored WALLED default on an outdoor room is contradictory data and
     deliberately does NOT block — most outdoor grid rooms never set enclosure.
+    An area held at a time of day has that one's sun, whatever the hour (#6267).
     """
     if not _sky_exposed(room):
         return 0
-    phase = get_ic_phase()
+    phase = get_held_phase(room.room_profile.area) or get_ic_phase()
     if phase == TimePhase.DAY:
         return BASE_SUN_DAY
     if phase in (TimePhase.DAWN, TimePhase.DUSK):

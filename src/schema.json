@@ -110036,6 +110036,9 @@ components:
         season:
           type: string
           readOnly: true
+        phase:
+          type: string
+          readOnly: true
         drawn_with:
           type: integer
           readOnly: true
@@ -110098,6 +110101,7 @@ components:
       - origin
       - parent
       - permit_eligibility
+      - phase
       - realm
       - season
       - slug
@@ -110190,6 +110194,10 @@ components:
           type: array
           items:
             type: string
+        phases:
+          type: array
+          items:
+            type: string
         cities:
           type: array
           items:
@@ -110236,6 +110244,7 @@ components:
       - feature_kinds
       - npc_roles
       - permit_options
+      - phases
       - realms
       - resonances
       - seasons

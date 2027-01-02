@@ -73,7 +73,7 @@ canonical definition, for the full distinction).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `Area` (SharedMemoryModel) | A spatial hierarchy node at a specific level | `name`, `level` (AreaLevel), `parent` (self-FK), `realm` (FK to `realms.Realm`), `description`, `grid_x`/`grid_y` (nullable, parent-local rendering coordinates, #2223), `is_capital` (bool, one per realm, #3983 Plan B — see "Capital" below), `slug` (unique, the natural key) and `origin` (`GridOrigin`), `art`, `climate`, `season` (held all year; blank follows the calendar, see [weather.md](weather.md), #6056), `dominant_society` |
+| `Area` (SharedMemoryModel) | A spatial hierarchy node at a specific level | `name`, `level` (AreaLevel), `parent` (self-FK), `realm` (FK to `realms.Realm`), `description`, `grid_x`/`grid_y` (nullable, parent-local rendering coordinates, #2223), `is_capital` (bool, one per realm, #3983 Plan B — see "Capital" below), `slug` (unique, the natural key) and `origin` (`GridOrigin`), `art`, `climate`, `season` (held all year; blank follows the calendar, see [weather.md](weather.md), #6056), `phase` (held at one time of day; blank follows the clock, #6267), `dominant_society` |
 | `AreaClosure` | Read-only materialized view for transitive closure | `ancestor` (FK), `descendant` (FK), `depth` |
 | `AreaElevationRequirement` | Authored config: what a declarer must hold/pay to elevate an area to `to_level` (#696 gap 3) | `to_level` (unique AreaLevel), `min_held_buildings`, `min_order_stat`, `cost_coppers` (all PLACEHOLDER) |
 
