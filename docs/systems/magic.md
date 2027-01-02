@@ -5011,7 +5011,7 @@ On the web a tab answers only the invitation of the character it plays (`acting_
 captures the initiator's active scene at draft time via the canonical `get_active_scene`
 resolver — never client-supplied. `RitualSessionFilterSet` exposes a `?scene=` `NumberFilter`
 (field `scene_id`) on the sessions list endpoint so a scene can surface its own
-PENDING/READY sessions (the web `RitualProposedChip` on `/game` and `/scenes/:id`, see
+PENDING/READY sessions (the web `RitualProposedChip` on `/scenes/:id`, see
 `frontend/src/rituals/CLAUDE.md`). Like the other `RitualSessionFilterSet` filters
 (`as_invitee`/`as_initiator`/`ritual`/`participation_rule`), `?scene=` doesn't appear in the
 generated OpenAPI schema — drf-spectacular can't introspect this viewset's request-dependent

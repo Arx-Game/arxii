@@ -128,6 +128,12 @@ function ParticipantRow({ participant }: { participant: RitualSessionDetail['par
   );
 }
 
+/** What the invited are asked, as the response dialog takes it. */
+export function askedOfParticipants(session: RitualSessionDetail): RitualInputSchema | null {
+  const fields = session.participant_fields as unknown as RitualInputSchema['fields'] | '';
+  return fields && fields.length > 0 ? { fields } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Inner page
 // ---------------------------------------------------------------------------
@@ -143,8 +149,7 @@ export function RitualSessionDetailInner({ sessionId, onDone }: DetailInnerProps
   // The character this tab acts as. Its id == CharacterSheet pk.
   const characterSheetId = useActiveCharacterId();
 
-  // Over another page the answer opens at once, and closing it closes the session too.
-  const [respondOpen, setRespondOpen] = useState(onDone !== undefined);
+  const [respondOpen, setRespondOpen] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
 
   const { data: session, isLoading, isError, error } = useRitualSessionDetail(sessionId);
@@ -306,17 +311,9 @@ export function RitualSessionDetailInner({ sessionId, onDone }: DetailInnerProps
             <RitualSessionResponseDialog
               session={session}
               participantId={characterSheetId}
-              participantFieldsSchema={
-                session.participant_fields &&
-                (session.participant_fields as unknown as RitualInputSchema['fields']).length > 0
-                  ? { fields: session.participant_fields as unknown as RitualInputSchema['fields'] }
-                  : null
-              }
+              participantFieldsSchema={askedOfParticipants(session)}
               open={respondOpen}
-              onOpenChange={(open) => {
-                setRespondOpen(open);
-                if (!open) onDone?.();
-              }}
+              onOpenChange={setRespondOpen}
               onSuccess={() => {
                 setRespondOpen(false);
               }}

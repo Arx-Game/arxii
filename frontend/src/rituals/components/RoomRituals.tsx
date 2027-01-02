@@ -8,8 +8,45 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, NO_DESCRIPTION } from '@/components/ui/dialog';
 import { useConveneDuranceMutation, useDuranceStatusQuery } from '@/progression/queries';
-import { RitualSessionDetailInner } from '../pages/RitualSessionDetailPage';
-import { useRitualSessionsForCharacter } from '../queries';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { askedOfParticipants, RitualSessionDetailInner } from '../pages/RitualSessionDetailPage';
+import { useRitualSessionDetail, useRitualSessionsForCharacter } from '../queries';
+import { RitualSessionResponseDialog } from './RitualSessionResponseDialog';
+
+interface OpenRitualProps {
+  sessionId: number;
+  characterId: number;
+  onDone: () => void;
+}
+
+/** The invitation to answer, or the session the character leads or has joined. */
+function OpenRitual({ sessionId, characterId, onDone }: OpenRitualProps) {
+  const { data: session, error } = useRitualSessionDetail(sessionId);
+  const mine = session?.participants.filter((p) => p.character_sheet_id === characterId) ?? [];
+  const invited = mine.length > 0 && mine.every((p) => p.state === 'INVITED');
+
+  // Nothing until it is read, so that an invitation never opens as a session first.
+  if (!session && !error) return null;
+  if (session && invited) {
+    return (
+      <RitualSessionResponseDialog
+        session={session}
+        participantId={characterId}
+        participantFieldsSchema={askedOfParticipants(session)}
+        open
+        onOpenChange={(open) => !open && onDone()}
+      />
+    );
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onDone()}>
+      <DialogContent {...NO_DESCRIPTION}>
+        <DialogTitle className="sr-only">Ritual</DialogTitle>
+        <RitualSessionDetailInner sessionId={sessionId} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 interface RoomRitualsProps {
   characterId: number;
@@ -55,14 +92,11 @@ export function RoomRituals({ characterId, roomId }: RoomRitualsProps) {
           Convene the Durance
         </Button>
       )}
-      <Dialog open={openId !== null} onOpenChange={(open) => !open && setOpenId(null)}>
-        <DialogContent {...NO_DESCRIPTION}>
-          <DialogTitle className="sr-only">Ritual</DialogTitle>
-          {openId !== null && (
-            <RitualSessionDetailInner sessionId={openId} onDone={() => setOpenId(null)} />
-          )}
-        </DialogContent>
-      </Dialog>
+      {openId !== null && (
+        <ErrorBoundary>
+          <OpenRitual sessionId={openId} characterId={characterId} onDone={() => setOpenId(null)} />
+        </ErrorBoundary>
+      )}
     </div>
   );
 }
