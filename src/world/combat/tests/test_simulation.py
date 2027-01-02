@@ -541,7 +541,10 @@ class SimulationFightersTests(TestCase):
 
         def watch(encounter: CombatEncounter) -> None:
             fighter = encounter.participants.get().character_sheet.character
-            worn = sorted(fighter.conditions.active(), key=lambda row: row.pk)
+            # Hers first: the database returns the two wards in either order.
+            worn = sorted(
+                fighter.conditions.active(), key=lambda row: row.source_character != fighter
+            )
             casters.append(
                 [(row.source_character == fighter, _anima(row.source_character)) for row in worn]
             )
