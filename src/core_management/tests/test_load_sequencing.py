@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
 from core_management.content_export import export_to_content_repo
@@ -142,8 +142,9 @@ class LoadWorldContentSequencingTests(TestCase):
 class GateKindHubRoomTests(TestCase):
     """A portal kind, its hub room and its anchors, loaded into an empty database."""
 
+    @tag("regression")
     def test_gate_kind_naming_a_hub_room_loads_with_its_anchors(self) -> None:
-        """A kind needs its hub room and its anchors need the kind (#6274)."""
+        """Regression for #6274. A kind needs its hub room, and its anchors need the kind."""
         grid = build_sample_grid()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -25,6 +25,8 @@ from world.areas.grid_services import create_room
 from world.areas.models import Area
 from world.character_creation.factories import BeginningsFactory
 from world.character_sheets.models import CharacterSheet
+from world.conditions.factories import ConditionStageFactory, SoulfrayTemplateFactory
+from world.conditions.models import ConditionInstance
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -33,6 +35,7 @@ from world.magic.factories import (
     PortalAnchorFactory,
     PortalAnchorKindFactory,
     TechniqueFactory,
+    ensure_soulfray_config,
 )
 from world.magic.models import CharacterAnima, PortalAnchor
 from world.roster.models import TenureDisplaySettings
@@ -470,15 +473,43 @@ class ThroughACityGate(_TownWithATavern):
         self.assertTrue(RoomProfile.objects.filter(pk=empty.pk).exists())
 
     def test_lack_of_anima_brings_soulfray_and_never_a_refusal(self) -> None:
+        soulfray = SoulfrayTemplateFactory()
+        ConditionStageFactory(condition=soulfray, stage_order=1, severity_threshold=1)
+        ensure_soulfray_config()
         anima = CharacterAnima.objects.get(character=self.ysmay.sheet_data)
         anima.current = 0
         anima.save()
-        with patch("world.magic.services.soulfray.accumulate_soulfray") as soulfray:
-            result = self.web(self.ysmay, "travel_to", target=self.taproom.pk).detail
+        suffered = ConditionInstance.objects.filter(target=self.ysmay, condition=soulfray)
+        self.assertFalse(suffered.exists())
+
+        result = self.web(self.ysmay, "travel_to", target=self.taproom.pk).detail
+
         self.assertTrue(result.success, result.message)
         self.assertEqual(self.ysmay.location, self.taproom.objectdb)
-        self.assertEqual(soulfray.call_args.kwargs["deficit"], 1)
-        self.assertFalse(soulfray.call_args.kwargs["lethal"])
+        self.assertEqual(self.anima(), 0)
+        self.assertGreater(suffered.get().severity, 0)
+
+    def test_the_gates_cost_stands_for_one_who_knows_a_technique(self) -> None:
+        CharacterTechniqueFactory(
+            character=self.ysmay.sheet_data,
+            technique=TechniqueFactory(travel_anchor_kind=self.kind, anima_cost=2),
+        )
+        self.telnet(self.ysmay, "portal to taproom")
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.assertEqual(self.anima(), 1)
+
+    def test_the_gifted_still_need_a_technique_for_any_other_portal(self) -> None:
+        mirror = PortalAnchorKindFactory(name="Mirror")
+        for room in (self.gate, self.yard):
+            PortalAnchorFactory(room_profile=room, kind=mirror, name="a mirror")
+        self.assertIn("No portal of yours", self.telnet(self.ysmay, "portal to yard"))
+        CharacterTechniqueFactory(
+            character=self.ysmay.sheet_data,
+            technique=TechniqueFactory(travel_anchor_kind=mirror, anima_cost=2),
+        )
+        self.telnet(self.ysmay, "portal to yard")
+        self.assertEqual(self.ysmay.location, self.yard.objectdb)
+        self.assertEqual(self.anima(), 0)
 
     def test_even_the_owner_of_the_room_neither_installs_nor_dissolves_one(self) -> None:
         LocationOwnershipFactory(

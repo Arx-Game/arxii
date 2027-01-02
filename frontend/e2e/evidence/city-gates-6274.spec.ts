@@ -51,6 +51,21 @@ test('a city gate leads to the hub from its own room', async ({ page }, info) =>
     .poll(() => sent)
     .toEqual([{ ref: { backend: 'registry', registry_key: 'travel_to' }, kwargs: { target: 21 } }]);
 
+  reachable = [
+    {
+      ...HUB,
+      anchor_id: 2,
+      room_id: 11,
+      room_name: 'Harbor Square',
+      anchor_name: 'the harbor gate',
+    },
+    { ...HUB, anchor_id: 3, room_id: 31, room_name: 'Far Square', anchor_name: 'the far gate' },
+  ];
+  stand(21, 'Hub Square');
+  await expect(portals).toContainText('Far Square');
+  await expect(portals).toContainText('Harbor Square');
+  await page.screenshot({ path: info.outputPath('at-the-hub.png'), animations: 'disabled' });
+
   reachable = [];
   stand(12, 'Old Street');
   await expect(portals).toHaveCount(0);
