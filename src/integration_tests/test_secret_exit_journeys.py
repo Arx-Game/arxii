@@ -245,6 +245,17 @@ class SecretExits(JourneyCase):
         names = [call.check_type.name for call in rolls.calls]
         self.assertEqual(names, [SEARCH_CHECK_TYPE_NAME] * 3)
 
+    def test_a_trap_walked_into_rolls_its_own_check(self) -> None:
+        TrapFactory(
+            room_profile=self.ward.room_profile,
+            name="<a tripwire>",
+            detect_check_type=CheckTypeFactory(name="Notice Wires"),
+        )
+        with force_every_check_outcome(CheckOutcome.objects.get(pk=self.found_pk)) as rolls:
+            told = self.telnet(self.bram, "up")
+        self.assertIn("<a tripwire>", told)
+        self.assertEqual([call.check_type.name for call in rolls.calls], ["Notice Wires"])
+
     # -- staff ------------------------------------------------------------------------
 
     def set_level(self, staff: ObjectDB, level: int | None) -> str:
