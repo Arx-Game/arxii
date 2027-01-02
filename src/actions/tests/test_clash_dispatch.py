@@ -14,6 +14,8 @@ from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionBackend, ActionRef
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import seed_doubling_ladder
+from world.classes.factories import PathFactory
 from world.combat.constants import ClashActionSlot, ClashStatus
 from world.combat.factories import (
     ClashConfigFactory,
@@ -22,7 +24,19 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.combat.models import ClashContributionDeclaration
-from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.services import apply_condition
+from world.magic.factories import (
+    CharacterTechniqueFactory,
+    StyleCapabilityRequirementFactory,
+    TechniqueFactory,
+    TechniqueStyleFactory,
+)
+from world.progression.factories import CharacterPathHistoryFactory
 from world.scenes.constants import RoundStatus
 
 
@@ -141,3 +155,34 @@ class ClashContributionDispatchTests(TestCase):
         self.assertFalse(
             ClashContributionDeclaration.objects.filter(participant=participant).exists()
         )
+
+    def test_technique_the_character_cannot_perform_now_raises_unknown_action_ref(self) -> None:
+        """A silenced Incantation caster cannot put a known technique into a clash (ADR-0167)."""
+        seed_doubling_ladder()
+        speech = CapabilityTypeFactory(name="speech", innate_level_tenths=10)
+        incantation = TechniqueStyleFactory(name="Incantation")
+        StyleCapabilityRequirementFactory(style=incantation, capability=speech)
+        encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
+        sheet = CharacterSheetFactory()
+        CharacterPathHistoryFactory(character=sheet, path=PathFactory(style=incantation))
+        participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)
+        clash = ClashFactory(encounter=encounter, status=ClashStatus.ACTIVE)
+        technique = TechniqueFactory(action_template=ActionTemplateFactory())
+        CharacterTechniqueFactory(character=sheet, technique=technique)
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT,
+            clash_id=clash.pk,
+            clash_action_slot=ClashActionSlot.FOCUSED,
+        )
+        declared = ClashContributionDeclaration.objects.filter(participant=participant)
+
+        gag = ConditionTemplateFactory(name="Silenced")
+        ConditionCapabilityEffectFactory(condition=gag, capability=speech, level_tenths=-100)
+        apply_condition(sheet.character, gag)
+
+        with self.assertRaises(ActionDispatchError) as ctx:
+            dispatch_player_action(
+                character=sheet.character, ref=ref, kwargs={"technique_id": technique.pk}
+            )
+        self.assertEqual(ctx.exception.code, ActionDispatchError.UNKNOWN_ACTION_REF)
+        self.assertFalse(declared.exists())

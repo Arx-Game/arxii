@@ -1542,7 +1542,7 @@ def _dispatch_clash_contribution(
         ActionDispatchError: With ``UNKNOWN_ACTION_REF`` if ``technique_id`` is
             missing from ``kwargs``, ``ctx`` is not a ``CombatRoundContext``,
             either the ``Clash`` or ``Technique`` pk does not exist, or the technique
-            is not one ``_combat_techniques`` offers this character.
+            is not one of the character's own combat techniques that they can perform now.
         ActionDispatchError: With ``PULL_ALREADY_COMMITTED`` when the player has
             already committed a pull this round.
         ActionDispatchError: With ``PULL_INVALID`` when the pull declaration is
@@ -1573,11 +1573,14 @@ def _dispatch_clash_contribution(
     except Technique.DoesNotExist as exc:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF) from exc
 
-    # Only one of the character's own combat techniques goes into a clash: one they know
-    # that is built for combat, or this Audere's readied ultimate. The fight panel starts
-    # from the same list, then also hides a technique that cannot be performed now.
+    # Only what the fight panel offers goes into a clash: one of the character's own combat
+    # techniques, or this Audere's readied ultimate, that can be performed now (ADR-0167).
+    from world.magic.services.capability_requirements import (  # noqa: PLC0415
+        technique_performable,
+    )
+
     sheet = ctx.participant.character_sheet
-    if technique not in _combat_techniques(sheet)[1]:
+    if technique not in _combat_techniques(sheet)[1] or not technique_performable(sheet, technique):
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
     # Commit an optional thread pull at declaration time.  The pull bonus is
