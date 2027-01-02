@@ -112,18 +112,31 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(self._card_names(response.json()), ["Keen Eyes", "Old Debts"])
 
         # In review, then sent back: still readable, and a revision shows at once.
-        claim = staff.post(f"/api/character-creation/applications/{application.pk}/claim/")
+        queue = "/api/character-creation/applications/"
+        in_progress = f"{queue}?status__in=submitted,in_review,revisions_requested"
+        self.assertEqual(staff.get(f"{queue}pending-count/").json(), {"count": 1})
+        claim = staff.post(f"{queue}{application.pk}/claim/")
         self.assertEqual(claim.status_code, 200, claim.content)
         self.assertEqual(
             self.player.get(_sheet_url(self.draft.pk)).json()["awaiting"]["status"],
             ApplicationStatus.IN_REVIEW,
         )
+        # A claimed application still waits on staff: it keeps the alert up and the list.
+        self.assertEqual(staff.get(f"{queue}pending-count/").json(), {"count": 1})
+        self.assertEqual(
+            [row["id"] for row in staff.get(in_progress).json()["results"]], [application.pk]
+        )
         sent_back = staff.post(
-            f"/api/character-creation/applications/{application.pk}/request-revisions/",
+            f"{queue}{application.pk}/request-revisions/",
             {"comment": "Let one of these go."},
             format="json",
         )
         self.assertEqual(sent_back.status_code, 200, sent_back.content)
+        # Sent back, it waits on the player: off the alert, still in the default list.
+        self.assertEqual(staff.get(f"{queue}pending-count/").json(), {"count": 0})
+        self.assertEqual(
+            [row["id"] for row in staff.get(in_progress).json()["results"]], [application.pk]
+        )
         removed = self._sync(self.kept)
         self.assertEqual(removed.status_code, 200, removed.content)
         response = self.player.get(_sheet_url(self.draft.pk))

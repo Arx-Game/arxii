@@ -3,11 +3,12 @@
 from datetime import UTC, datetime
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import RoomDescVariantFactory, RoomProfileFactory
 from evennia_extensions.models import RoomDescVariant
 from evennia_extensions.services.room_desc_variants import resolve_room_description
+from world.areas.factories import AreaFactory
 
 _WINTER_NIGHT = datetime(1, 1, 10, 2, 0, tzinfo=UTC)  # month=1 -> WINTER; hour=2 -> NIGHT
 _WINTER_DAY = datetime(1, 1, 10, 12, 0, tzinfo=UTC)  # month=1 -> WINTER; hour=12 -> DAY
@@ -101,3 +102,12 @@ class ResolveRoomDescriptionTests(TestCase):
         )
         assert resolve_room_description(self.profile, _SUMMER_DAY) == "Bright noon."
         assert resolve_room_description(self.profile, _SUMMER_NIGHT) == "Warm dark."
+
+    @tag("regression")
+    def test_a_held_season_beats_the_calendars(self) -> None:
+        """Regression for #6267. A room in an area held in spring (#6056) looked wintry."""
+        self.profile.area = AreaFactory(season="spring")
+        self.profile.save()
+        for season in ("winter", "spring"):
+            RoomDescVariantFactory(room_profile=self.profile, season=season, description=season)
+        assert resolve_room_description(self.profile, _WINTER_NIGHT) == "spring"

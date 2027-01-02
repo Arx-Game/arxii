@@ -97,6 +97,7 @@ class GridImportTests(TestCase):
         self.assertEqual(city.realm.name, "Arx")
         self.assertEqual(city.climate.name, "Temperate")
         self.assertEqual(city.season, "autumn")
+        self.assertEqual(city.phase, "night")
         self.assertEqual(city.dominant_society.name, "The Compact")
         self.assertEqual(
             list(city.allowed_building_kinds.values_list("name", flat=True)), ["Tavern"]

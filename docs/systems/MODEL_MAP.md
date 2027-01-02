@@ -1799,7 +1799,6 @@
 - `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None', base_species: 'Species | None' = None) -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
 - `approve_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str' = '') -> 'None' - Approve an application and finalize the character.`
 - `asked_glimpse_tags(draft: 'CharacterDraft') -> 'list[GlimpseTag]' - The draft's Glimpse answers that count: asked in its memory state, one for each part.`
-- `assemble_origin_prose(sheet: 'CharacterSheet') -> 'str' - Compose the frame narrative + slot answers into prose.`
 - `assign_route(draft: 'CharacterDraft') -> 'None' - Point the draft at its beginning's route, clearing what hung on the old one (#4395).`
 - `beat_marks(draft: 'CharacterDraft') -> 'BeatMarks' - The secret picks, covers and figure names on the draft's beats (#4872).`
 - `calculate_weight(height_inches: 'int', build: 'Build') -> 'int' - Calculate weight in pounds from height and build.`
@@ -13478,6 +13477,7 @@
 - `eligible_weather_types(area: 'Area | None') -> 'list[WeatherType]' - Automated, active weather types whose temperature band fits the region's climate (#1522).`
 - `get_effective_climate(area: 'Area | None') -> 'Climate | None' - Walk up the area hierarchy to the nearest climate assignment (#1522).`
 - `get_effective_weather(area: 'Area | None') -> 'RegionWeatherState | None' - Walk up the area hierarchy to the nearest current-weather state (#1522).`
+- `get_held_phase(area: 'Area | None') -> 'TimePhase | None' - The time of day staff hold ``area`` at, from the nearest area that sets one (#6267).`
 - `get_held_season(area: 'Area | None') -> 'Season | None' - The season staff hold ``area`` in, from the nearest area that sets one (#6056).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_ic_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.TimePhase | None - Return the current time-of-day phase, or None if no clock exists.`

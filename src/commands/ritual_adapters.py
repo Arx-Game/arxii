@@ -266,14 +266,17 @@ class OrganizationInductionAdapter(RitualDraftAdapter):
 # ---------------------------------------------------------------------------
 
 _DURANCE_SERVICE_PATH = "world.progression.services.advancement.advance_class_level_via_session"
+_DURANCE_REGISTRATION_SERVICE_PATH = (
+    "world.progression.services.durance_registration.register_durance_via_session"
+)
 
 
 class DuranceAdapter(RitualDraftAdapter):
-    """Adapter for the Ritual of the Durance (class-level advancement session).
+    """Adapter for the two Rituals of the Durance: registration and gaining a level.
 
     parse_join translates the inductee's ``testament=`` (oration) and ``path=<name>``
     (the level-3 Potential semi-crossing target, #1579) into participant_kwargs the
-    advancement service reads. The officiant supplies nothing at draft.
+    services read. The officiant supplies nothing at draft.
     """
 
     def parse_join(self, *, kwargs: dict[str, str], caller: Any) -> JoinParse:
@@ -343,6 +346,7 @@ _REGISTRY: dict[str, RitualDraftAdapter] = {
     _COVENANT_INDUCTION_SERVICE_PATH: CovenantInductionAdapter(),
     _BANNER_CALL_SERVICE_PATH: BannerCallAdapter(),
     _DURANCE_SERVICE_PATH: DuranceAdapter(),
+    _DURANCE_REGISTRATION_SERVICE_PATH: DuranceAdapter(),
     _ORGANIZATION_INDUCTION_SERVICE_PATH: OrganizationInductionAdapter(),
 }
 _DEFAULT_ADAPTER = RitualDraftAdapter()

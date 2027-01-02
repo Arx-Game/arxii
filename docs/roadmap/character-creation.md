@@ -417,8 +417,7 @@ doors, with an italic placeholder saying the text is listed as the character's B
 on the sheet. It saves as `draft_data.background` (4000 characters), the Review stage quotes
 it, and finalize writes it to `Profile.background` word for word. Nothing the game composes
 from the picks is added to it any more, so a player who writes nothing has an empty
-Background; the composed prose (`assemble_origin_prose`) is still what the Durance testament
-reads. A second face keeps its own Background box inside its door. The draft serializer
+Background. A second face keeps its own Background box inside its door. The draft serializer
 refuses the retired `stage_descriptions` and `recent_history` keys and drops them from a
 saved draft on its next save; `CharacterOriginSlot.life_stage` is removed (migrations 0450
 and 0451). Decision record: ADR-5178.

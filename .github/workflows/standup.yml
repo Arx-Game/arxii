@@ -152,6 +152,9 @@ jobs:
           # addresses separated by commas. A secret because they are personal.
           # Empty/unset means no staff mail; not in REQUIRED_ARXII.
           ARXII_STAFF_NOTIFICATION_EMAILS: ${{ secrets.ARXII_STAFF_NOTIFICATION_EMAILS }}
+          # Optional (#6242): the Discord webhook for urgent staff alerts.
+          # Empty/unset means no alerts; not in REQUIRED_ARXII.
+          ARXII_STAFF_ALERT_DISCORD_WEBHOOK: ${{ secrets.ARXII_STAFF_ALERT_DISCORD_WEBHOOK }}
           # Optional — the gated agent-ops PUBLIC key (a Variable, not a
           # secret: the private half never leaves the operator's machine).
           # Empty/unset means roles/ops_access writes an EMPTY arxops

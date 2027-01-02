@@ -63,6 +63,7 @@ def _serialize_area(area) -> dict:
         "realm": area.realm.name if area.realm_id else None,
         "climate": area.climate.name if area.climate_id else None,
         "season": area.season,
+        "phase": area.phase,
         "drawn_with": area.drawn_with.slug if area.drawn_with_id else None,
         "dominant_society": area.dominant_society.name if area.dominant_society_id else None,
         "description": area.description,

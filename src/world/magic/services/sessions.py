@@ -320,6 +320,42 @@ def accept_session(
             )
 
 
+def join_session(
+    *,
+    participant: RitualSessionParticipant,
+    participant_kwargs: dict,
+    references: Sequence[RitualSessionReferenceSpec],
+) -> bool:
+    """Accept the invitation, and perform the rite at once where its officiant is an NPC.
+
+    True when the rite was performed. A rite that is refused takes the acceptance back with
+    it, because nobody could perform that session later.
+    """
+    from commands.ritual_adapters import get_adapter  # noqa: PLC0415
+
+    session = participant.session
+    try:
+        with transaction.atomic():
+            accept_session(
+                participant=participant,
+                participant_kwargs=participant_kwargs,
+                references=references,
+            )
+            if not get_adapter(session.ritual).should_auto_fire(session=session):
+                return False
+            try:
+                fire_session(session=session)
+            except ThresholdNotMetError:
+                return False
+            return True
+    except SESSION_REFUSALS:
+        # The shared row still holds what was rolled back, and a refresh reads the same row.
+        # The session keeps that row too, in the list the web view filled.
+        participant.flush_from_cache(force=True)
+        session.__dict__.pop("participants_cached", None)
+        raise
+
+
 def decline_session(*, participant: RitualSessionParticipant) -> None:
     """Transition participant INVITED→DECLINED.
 

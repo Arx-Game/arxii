@@ -59,4 +59,21 @@ describe('MarkingsEditor', () => {
     expect(asked()).toContainEqual(characterCreationKeys.draftCGPoints(7));
     expect(asked()).not.toContainEqual(distinctionKeys.draftDistinctions(7));
   });
+
+  // Regression for #6265.
+  it('opens a half-written marking again after the player looks at another stage', async () => {
+    const user = userEvent.setup();
+    const draft = createMockDraft({ id: 7 });
+    const first = renderWithCharacterCreationProviders(<MarkingsEditor draft={draft} />);
+    await user.click(screen.getByRole('button', { name: 'Add marking' }));
+    await user.type(screen.getByLabelText('Description'), 'A burn');
+    first.unmount();
+
+    const second = renderWithCharacterCreationProviders(<MarkingsEditor draft={draft} />);
+    expect(screen.getByLabelText('Description')).toHaveValue('A burn');
+    await user.click(screen.getByRole('button', { name: 'Close the new marking' }));
+    second.unmount();
+    renderWithCharacterCreationProviders(<MarkingsEditor draft={draft} />);
+    expect(screen.getByRole('button', { name: 'Add marking' })).toBeInTheDocument();
+  });
 });

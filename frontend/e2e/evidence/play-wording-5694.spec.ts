@@ -81,7 +81,7 @@ test.describe('the play page', () => {
     );
     await reachReadySession(page);
     const clock = page.getByLabel('The world clock');
-    const tooltip = 'the 12th of the Month of Thawing, Year 1247, 14:05 (Day)';
+    const tooltip = 'the 12th of the Month of Thawing, Year 1247, 14:05';
     await expect(clock).toHaveAttribute('title', tooltip);
     // The browser draws a title outside the page, so a picture cannot hold it. Print it on the
     // page for the picture only.

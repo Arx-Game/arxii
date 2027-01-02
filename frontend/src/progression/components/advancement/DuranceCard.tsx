@@ -1,5 +1,5 @@
 /**
- * DuranceCard (#3045) — the Ritual of the Durance readiness hub + convene/join flow.
+ * DuranceCard (#3045) — the Ritual of the Durance readiness hub.
  *
  * Status: GET /api/progression/durance/status/ (DuranceStatusView) — mirrors
  * telnet `durance status` exactly (same selectors/services), no wider read
@@ -13,28 +13,14 @@
  * query (see `world/progression/selectors.py`'s `eligible_advanced_paths_for`
  * vs `next_path_options`).
  *
- * Convene: POST /api/progression/durance/convene/ (DuranceConveneView) — a
- * plain service call over `convene_durance_at_site`, mirroring telnet
- * `durance convene`.
- *
- * Join: POST /api/magic/rituals/sessions/{id}/accept/ — auto-fires for a
- * site-convened session (#3045 backend fix to `RitualSessionViewSet.accept`,
- * matching telnet's `ritual join` auto-fire — there is no live initiator for
- * the player to separately `fire`).
+ * The rite itself is opened and played in the room (`RoomRituals`).
  */
 
-import { useState } from 'react';
-import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
 import { useClearPathIntent, useDeclarePathIntent, usePathIntent } from '@/magic/queries';
-import {
-  useConveneDuranceMutation,
-  useDuranceStatusQuery,
-  useJoinDuranceSessionMutation,
-} from '@/progression/queries';
+import { useDuranceStatusQuery } from '@/progression/queries';
 
 interface DuranceCardProps {
   characterId: number;
@@ -45,40 +31,6 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
   const { data: intentData } = usePathIntent(characterId);
   const declareIntent = useDeclarePathIntent();
   const clearIntent = useClearPathIntent();
-  const convene = useConveneDuranceMutation();
-  const join = useJoinDuranceSessionMutation();
-
-  const [openSessionId, setOpenSessionId] = useState<number | null>(null);
-  const [testament, setTestament] = useState('');
-
-  function handleConvene() {
-    convene.mutate(undefined, {
-      onSuccess: (result) => {
-        setOpenSessionId(result.session_id);
-        toast.success('Durance convened. Speak your testament to join.');
-      },
-      onError: (err: unknown) =>
-        toast.error(err instanceof Error ? err.message : 'Could not convene the Durance.'),
-    });
-  }
-
-  function handleJoin() {
-    if (openSessionId === null || testament.trim() === '') return;
-    join.mutate(
-      { sessionId: openSessionId, participantKwargs: { testament: testament.trim() } },
-      {
-        onSuccess: (result) => {
-          toast.success(
-            result.fired ? 'Your level has advanced.' : 'You have joined the Durance session.'
-          );
-          setOpenSessionId(null);
-          setTestament('');
-        },
-        onError: (err: unknown) =>
-          toast.error(err instanceof Error ? err.message : 'Could not join the Durance.'),
-      }
-    );
-  }
 
   const declaredPathId = intentData?.intent?.intended_path.id ?? null;
   const gate = status?.unlock_gate ?? null;
@@ -187,36 +139,6 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
             <p className="text-sm text-muted-foreground" data-testid="durance-site-status">
               {status.site_present ? 'A Durance training site is here.' : 'No training site here.'}
             </p>
-
-            {openSessionId === null ? (
-              <Button
-                disabled={!status.site_present || convene.isPending}
-                onClick={handleConvene}
-                data-testid="durance-convene-button"
-              >
-                {convene.isPending ? 'Convening…' : 'Convene the Durance'}
-              </Button>
-            ) : (
-              <div className="space-y-2 rounded-lg border border-dashed p-3">
-                <p className="text-sm">
-                  One stands before us in Durance. Speak thy name and testament.
-                </p>
-                <Textarea
-                  aria-label="Testament"
-                  value={testament}
-                  onChange={(e) => setTestament(e.target.value)}
-                  data-testid="durance-testament-input"
-                />
-                <Button
-                  size="sm"
-                  disabled={testament.trim() === '' || join.isPending}
-                  onClick={handleJoin}
-                  data-testid="durance-join-button"
-                >
-                  {join.isPending ? 'Speaking…' : 'Speak & Join'}
-                </Button>
-              </div>
-            )}
           </>
         )}
       </CardContent>

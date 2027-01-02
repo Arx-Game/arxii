@@ -21,6 +21,7 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 from django.test import TestCase
+from django.utils import timezone
 
 from commands.durance import CmdDurance
 from commands.ritual import CmdRitual
@@ -34,7 +35,6 @@ from world.classes.factories import (
 from world.classes.models import PathStage
 from world.magic.constants import ParticipationRule, TargetKind
 from world.magic.factories import (
-    CharacterAuraFactory,
     GiftFactory,
     ResonanceFactory,
     RitualFactory,
@@ -243,15 +243,19 @@ class SiteDuranceTelnetTests(TestCase):
         # Shared room for co-location and site lookup.
         self.room = ObjectDBFactory()
 
-        # Trainer (site officiant): level 10, same path. Does NOT need to be online.
+        # Trainer (site officiant): an NPC in the room, level 10, same path.
         self.trainer_sheet = CharacterSheetFactory()
+        self.trainer_sheet.character.location = self.room
+        self.trainer_sheet.character.save()
         trainer_class = CharacterClassFactory()
         _set_primary_level(self.trainer_sheet, character_class=trainer_class, level=10)
         _wire_path(self.trainer_sheet, self.path)
 
         # Inductee: level 2, in the room.
         self.inductee = CharacterFactory(db_key="SiteInductee")
-        self.inductee_sheet = CharacterSheetFactory(character=self.inductee)
+        self.inductee_sheet = CharacterSheetFactory(
+            character=self.inductee, durance_entered_at=timezone.now()
+        )
         self.inductee_class = CharacterClassFactory()
         _set_primary_level(self.inductee_sheet, character_class=self.inductee_class, level=2)
         _wire_path(self.inductee_sheet, self.path)
@@ -379,8 +383,8 @@ def _heard(character) -> str:
 class DuranceRegistrationTelnetTests(TestCase):
     """Intake rite through CmdRitual: draft -> join with NO testament -> fire (#4743).
 
-    An empty testament makes the rite compose one from the Glimpse story. A friend in the
-    room hears what the room is told.
+    The pose is then the name line alone (#6262). A friend in the room hears what the room
+    is told.
     """
 
     def setUp(self) -> None:
@@ -423,20 +427,7 @@ class DuranceRegistrationTelnetTests(TestCase):
             scene=self.scene, persona=self.inductee_sheet.primary_persona
         ).content
 
-    def test_the_testament_carries_the_glimpse_story(self) -> None:
-        """The posted testament carries the Glimpse story; the room is sent no code word."""
-        CharacterAuraFactory(
-            character=self.inductee_sheet, glimpse_story="A lamp lit itself in my hands."
-        )
-
-        self._register_with_empty_testament()
-
-        self.assertEqual(
-            self._testament(), "I am IntakeInductee.\n\nA lamp lit itself in my hands."
-        )
-        self.assertNotIn("durance_antiphon", _heard(self.friend))
-
-    def test_no_aura(self) -> None:
+    def test_the_name_line_alone(self) -> None:
         """The testament is the name line alone."""
         self._register_with_empty_testament()
 
@@ -457,7 +448,9 @@ class DuranceErrorTelnetTests(TestCase):
         self.room = ObjectDBFactory()
 
         self.inductee = CharacterFactory(db_key="ErrorInductee")
-        self.inductee_sheet = CharacterSheetFactory(character=self.inductee)
+        self.inductee_sheet = CharacterSheetFactory(
+            character=self.inductee, durance_entered_at=timezone.now()
+        )
         self.inductee_class = CharacterClassFactory()
         _set_primary_level(self.inductee_sheet, character_class=self.inductee_class, level=2)
         _wire_path(self.inductee_sheet, self.path)

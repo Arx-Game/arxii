@@ -206,6 +206,12 @@ disables the feature, never refuses the converge — `secrets_vault`'s
   Set it as a secret and not as a Variable, because the addresses are
   personal and the repository is public. A changed value reaches the server
   on the next press of the button. Leave it unset to send no staff mail.
+- `ARXII_STAFF_ALERT_DISCORD_WEBHOOK` — the Discord webhook for urgent staff
+  alerts (#6242, [submissions.md](../docs/systems/submissions.md)). In Discord:
+  the channel's settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.
+  The downtime notices come from the outside monitor behind
+  `ARXII_OFFBOX_ALERT_TOKEN`, so they need no webhook here; the two may share a
+  channel. Anybody who has the address can post there, so store it as a secret.
 
 **Pre-stored by the operator — ansible-step-only, never written to the app's
 own EnvironmentFile (#3153; a third category alongside "on-box runtime"

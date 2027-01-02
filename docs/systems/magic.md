@@ -4972,7 +4972,9 @@ inductee's current Path). PC or academy NPC. Validated by `assert_can_officiate`
 
 **Testament.** The inductee's `participant_kwargs["testament"]` string is their player-composed
 oration. The service appends a citation of their qualifying `LegendEntry` deeds (up to 3,
-by `base_value`) and posts the combined text as a POSE in the active scene via `_post_testament`.
+by `base_value`) and posts the combined text as a POSE in the active scene via `_post_testament`,
+or in the room itself when no scene runs there (#6264). On the web the invitation to either Durance
+rite has an optional Testament box (`ritual_form._ASKED_OF_THE_INVITED`).
 The pose is sent live to whoever may read the stored one, after the session commits, both here
 and at the registration rite (#5827). The registration rite (`register_durance_via_session`) refuses a character who
 is registered already ("Corvin is already registered for the Durance."), and it sends the room
@@ -5009,11 +5011,17 @@ On the web a tab answers only the invitation of the character it plays (`acting_
 captures the initiator's active scene at draft time via the canonical `get_active_scene`
 resolver — never client-supplied. `RitualSessionFilterSet` exposes a `?scene=` `NumberFilter`
 (field `scene_id`) on the sessions list endpoint so a scene can surface its own
-PENDING/READY sessions (the web `RitualProposedChip` on `/game` and `/scenes/:id`, see
+PENDING/READY sessions (the web `RitualProposedChip` on `/scenes/:id`, see
 `frontend/src/rituals/CLAUDE.md`). Like the other `RitualSessionFilterSet` filters
 (`as_invitee`/`as_initiator`/`ritual`/`participation_rule`), `?scene=` doesn't appear in the
 generated OpenAPI schema — drf-spectacular can't introspect this viewset's request-dependent
 filterset (pre-existing gap).
+
+**In the room.** `RoomRituals` (`frontend/src/rituals/components/`, mounted in the `/game`
+`RoomPanel`) has a button for each pending ritual the active character leads or was asked to, with
+or without a scene (`?character=`, the reader's own characters only). It opens over the room: the
+invited get the answer box, everyone else the session with its Perform button. Where a Durance
+trainer teaches it also has "Convene the Durance".
 
 ---
 

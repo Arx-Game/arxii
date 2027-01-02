@@ -604,11 +604,9 @@ class DuranceStatusAction(Action):
         if actor.location is None:
             return [NOT_IN_ROOM_MESSAGE]
 
-        from world.areas.services import get_room_profile  # noqa: PLC0415
-        from world.progression.models import DuranceTrainingSite  # noqa: PLC0415
+        from world.progression.services.advancement import durance_sites_in  # noqa: PLC0415
 
-        profile = get_room_profile(actor.location)
-        if DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True).exists():
+        if durance_sites_in(actor.location).exists():
             return ["A Durance training site is here."]
         return ["No training site here."]
 
@@ -636,6 +634,8 @@ class ConveneDuranceAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_NO_CHARACTER_SHEET)
         try:
+            # Registration takes no Path.
+            path = " path=<name>" if sheet.durance_entered_at else ""
             session = convene_durance_at_site(inductee_sheet=sheet, room=actor.location)
         except ClassLevelAdvancementError as exc:
             if isinstance(exc, AdvancementRequirementsNotMet) and exc.failed:
@@ -644,7 +644,6 @@ class ConveneDuranceAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"One stands before us in Durance. Speak thy name and testament.\n"
-                f"Speak it with: ritual join {session.pk} testament=<oration> path=<name>"
+                f"Speak your testament with: ritual join {session.pk} testament=<oration>{path}"
             ),
         )

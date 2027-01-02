@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core import mail
@@ -266,6 +267,19 @@ class TheRoadToARosterCharacter(JourneyCase):
         self.assertIn(f"{SITE}/staff/roster-applications/{first.pk}", staff_mail)
         # Words written by a person read as typed, not as HTML codes.
         self.assertIn(APPLICATION_TEXT, staff_mail)
+
+    def test_staff_hear_about_an_application_on_discord(self) -> None:
+        with (
+            override_settings(STAFF_ALERT_DISCORD_WEBHOOK="https://discord.test/hook"),
+            patch("world.staff_inbox.alerts.requests.post") as post,
+        ):
+            application = self._applied(self.corin, self._on_offer("Ysmay"))
+
+        (sent,) = post.call_args_list
+        self.assertEqual(
+            sent.kwargs["json"]["content"],
+            f"New roster application: Ysmay\n<{SITE}/staff/roster-applications/{application.pk}>",
+        )
 
     # -- the player -----------------------------------------------------------
 

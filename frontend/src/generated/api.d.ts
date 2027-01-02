@@ -3262,7 +3262,12 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Get the count of pending applications. */
+    /**
+     * @description Count the applications waiting on staff: submitted, and claimed but not decided.
+     *
+     *     A claimed application still counts, so one a reviewer took and left keeps the staff
+     *     alert up. One sent back for revisions waits on its player and does not count.
+     */
     get: operations['character_creation_applications_pending_count_retrieve'];
     put?: never;
     post?: never;
@@ -16957,14 +16962,8 @@ export interface paths {
     /**
      * @description Accept invitation, supplying participant_kwargs + references.
      *
-     *     Mirrors telnet's ``ritual join`` auto-fire behavior (#3045): a
-     *     site-convened session (e.g. a Durance opened via ``durance convene`` /
-     *     ``DuranceConveneView``) has no live initiator to issue a separate
-     *     ``fire`` call, so this checks the same
-     *     ``adapter.should_auto_fire(session=...)`` telnet's ``_maybe_auto_fire``
-     *     does and fires immediately when true. Every other adapter's
-     *     ``should_auto_fire`` returns False, so this is a no-op for ordinary
-     *     (non-Durance, non-site-convened) sessions.
+     *     A session opened at a training site is performed at once, as telnet's ``ritual join``
+     *     does (``join_session``, #3045): its NPC officiant cannot call ``fire``.
      */
     post: operations['magic_rituals_sessions_accept_create'];
     delete?: never;
@@ -60242,6 +60241,7 @@ export interface components {
       readonly realm: string | null;
       readonly climate: string | null;
       readonly season: string;
+      readonly phase: string;
       /**
        * Drawn on the map of
        * @description A city whose map this place's outdoor rooms are drawn on, though it is no part of that city (#6062). Only the drawing follows it: laws, ownership, weather and the area path go by the parent.
@@ -60286,6 +60286,7 @@ export interface components {
       realms: string[];
       climates: string[];
       seasons: string[];
+      phases: string[];
       cities: components['schemas']['WorldBuilderIdName'][];
       societies: string[];
       permit_options: string[];
@@ -64826,6 +64827,8 @@ export interface operations {
          */
         status?:
           'approved' | 'denied' | 'in_review' | 'revisions_requested' | 'submitted' | 'withdrawn';
+        /** @description Multiple values may be separated by commas. */
+        status__in?: string[];
       };
       header?: never;
       path?: never;
@@ -82520,6 +82523,7 @@ export interface operations {
       query?: {
         as_initiator?: string;
         as_invitee?: string;
+        character?: number;
         /**
          * @description * `SINGLE_ACTOR` - Single Actor
          *     * `FORMATION` - Formation (all must accept, ≥2)
@@ -92154,6 +92158,7 @@ export interface operations {
   roster_applications_list: {
     parameters: {
       query?: {
+        all?: boolean;
         /** @description A page number within the paginated result set. */
         page?: number;
         /**

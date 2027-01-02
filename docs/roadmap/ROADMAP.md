@@ -359,7 +359,7 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
   `home/`). Review fold-in: the new clock readout initially duplicated
   `WeatherWidget`'s existing `hh:mm` (both trace to `game_clock`'s `get_ic_now`) —
   narrowed to show only what weather lacks (season + paused indicator), full
-  date/time/phase moved into the tooltip; `WeatherWidget` itself untouched. The
+  date and time moved into the tooltip (the phase is `WeatherWidget`'s alone); `WeatherWidget` itself untouched. The
   composer-consolidation item from #3412's original scope was verified rather than
   rebuilt: one shared `CommandInput` has served every composer since #2156/#2166,
   and #2197 already folded the standalone `CombatScenePage` into `SceneDetailPage`

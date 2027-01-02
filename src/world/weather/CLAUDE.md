@@ -93,7 +93,7 @@ Services (`world.weather.services`):
 
 - **Cron** (`world.weather.tasks.roll_and_echo_weather`, registered in `game_clock` as
   `weather.roll`, checked every 5 minutes and acting only when the IC time-of-day phase
-  changes): rerolls the weather of each area with a climate or a held season, then
+  changes): rerolls the weather of each area with a climate, a held season or a held time of day, then
   echoes one emit, from the nearest such area, to each **online** character as a `NarrativeCategory.WEATHER`
   message (its own category, so the frontend routes it to a weather tab and players squelch it
   precisely; offline players skip it — no stale catch-up flood).

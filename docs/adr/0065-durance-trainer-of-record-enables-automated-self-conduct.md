@@ -23,3 +23,7 @@ and ADR-0063 (the level-3 semi-crossing that site-convened sessions may trigger 
 > `convene_durance_at_site` + `NoDuranceSiteError` in `world/progression/services/advancement.py`,
 > `DuranceAdapter` in `commands/ritual_adapters.py`, `CmdDurance` in `commands/durance.py`;
 > proven by `integration_tests/pipeline/test_durance_telnet_e2e.py`.
+>
+> Amended 2027-01-02: the trainer stands in the room. The maintainer ruled that everyone in the
+> rite is in a room together and that the officiant can be an NPC, so a trainer of record who is
+> elsewhere can no longer lead it. The same trainer also leads the registration rite.

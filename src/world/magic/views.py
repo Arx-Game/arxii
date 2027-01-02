@@ -3463,26 +3463,17 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def accept(self, request: Request, pk: int | None = None) -> Response:
         """Accept invitation, supplying participant_kwargs + references.
 
-        Mirrors telnet's ``ritual join`` auto-fire behavior (#3045): a
-        site-convened session (e.g. a Durance opened via ``durance convene`` /
-        ``DuranceConveneView``) has no live initiator to issue a separate
-        ``fire`` call, so this checks the same
-        ``adapter.should_auto_fire(session=...)`` telnet's ``_maybe_auto_fire``
-        does and fires immediately when true. Every other adapter's
-        ``should_auto_fire`` returns False, so this is a no-op for ordinary
-        (non-Durance, non-site-convened) sessions.
+        A session opened at a training site is performed at once, as telnet's ``ritual join``
+        does (``join_session``, #3045): its NPC officiant cannot call ``fire``.
         """
-        from commands.ritual_adapters import get_adapter  # noqa: PLC0415
-        from world.magic.exceptions import RitualSessionError, ThresholdNotMetError  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionAcceptSerializer,
             RitualSessionDetailSerializer,
         )
         from world.magic.services.sessions import (  # noqa: PLC0415
             SESSION_REFUSALS,
-            accept_session,
-            fire_session,
             invitation_to_answer,
+            join_session,
         )
 
         session = self.get_object()
@@ -3496,30 +3487,18 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         try:
-            accept_session(
+            performed = join_session(
                 participant=participant,
                 participant_kwargs=data.get("participant_kwargs", {}),
                 references=data.get("references", []),
             )
-        except RitualSessionError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-
-        if get_adapter(session.ritual).should_auto_fire(session=session):
-            try:
-                fire_session(session=session)
-            except ThresholdNotMetError:
-                # Still waiting on other participants — session survives; fall through
-                # to the normal accepted-state response below.
-                pass
-            except SESSION_REFUSALS as exc:
-                return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-            else:
-                # fire_session deletes the session row on success — nothing left to
-                # refresh/serialize (mirrors telnet's "the rite is complete" message).
-                return Response(
-                    {"detail": "The rite is complete.", "fired": True},
-                    status=status.HTTP_200_OK,
-                )
+        if performed:
+            # The session's row is gone, so there is nothing left to serialize.
+            return Response(
+                {"detail": "The rite is complete.", "fired": True}, status=status.HTTP_200_OK
+            )
 
         session.refresh_from_db()
         out = RitualSessionDetailSerializer(session, context={"request": request, "view": self})

@@ -10,7 +10,6 @@ import {
   fetchCharacterXpLedger,
   fetchDuranceStatus,
   fetchProgressionUnlocks,
-  joinDuranceSession,
   purchaseProgressionUnlock,
 } from './api';
 import { useAccount } from '@/store/hooks';
@@ -80,35 +79,21 @@ export function usePurchaseUnlockMutation() {
 // Durance readiness hub (#3045)
 // ---------------------------------------------------------------------------
 
-export function useDuranceStatusQuery() {
+/** `at` is where the character stands, so that a move reads the training site again. */
+export function useDuranceStatusQuery(at?: { characterId: number; roomId: number }) {
   const account = useAccount();
   return useQuery({
-    queryKey: ['durance-status'],
+    queryKey: at ? ['durance-status', at] : ['durance-status'],
     queryFn: fetchDuranceStatus,
     enabled: !!account,
   });
 }
 
 export function useConveneDuranceMutation() {
-  return useMutation({
-    mutationFn: conveneDurance,
-  });
-}
-
-export function useJoinDuranceSessionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      sessionId,
-      participantKwargs,
-    }: {
-      sessionId: number;
-      participantKwargs: { testament: string; path_id?: number };
-    }) => joinDuranceSession(sessionId, participantKwargs),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['durance-status'] });
-      queryClient.invalidateQueries({ queryKey: ['account-progression'] });
-    },
+    mutationFn: conveneDurance,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ritual-sessions'] }),
   });
 }
 

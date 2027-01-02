@@ -41,7 +41,7 @@ from world.character_creation.offers import (
     youngest_age_for_points,
 )
 from world.character_creation.serializers import CharacterDraftSerializer
-from world.character_creation.services import assemble_origin_prose, finalize_character
+from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.distinctions.factories import DistinctionFactory
@@ -745,11 +745,6 @@ class FinalizeBeatsTest(FinalizationTestMixin, TestCase):
         self.assertEqual(held.source_description, "The household")
         # The Background is the player's own text (#5178); none was written here.
         self.assertEqual(sheet.true_profile.background, "")
-        # The composed lines are still what the Durance testament reads.
-        told = assemble_origin_prose(sheet)
-        self.assertIn("Childhood: The household", told)
-        self.assertIn("A line about the house.", told)
-        self.assertNotIn("The first rule", told)
         # Age is experience through beats, not banked points (#4124).
         self.assertEqual(sheet.maturation_floor, 25)
         self.assertEqual(available_points(sheet), 0)
