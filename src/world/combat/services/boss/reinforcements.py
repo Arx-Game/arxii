@@ -19,7 +19,10 @@ from world.combat.services.encounter.behavior_conditions import (
 def _spawn_reinforcements(encounter: CombatEncounter, phase: BossPhase) -> None:
     """Spawn reinforcement adds on phase entry.
 
-    Each add takes its creature template's level, else the scene's (#5405).
+    Each add takes its creature template's level, else the scene's (#5405). Its health and
+    the rest of its stats come from its tier through ``add_opponent``'s scaling, as a GM's
+    spawn does, for the party as it stands at the phase change. Its tier needs its
+    ``OpponentTierTemplate`` row.
     """
     if phase.reinforcement_template_id is None or phase.reinforcement_count <= 0:
         return
@@ -29,7 +32,6 @@ def _spawn_reinforcements(encounter: CombatEncounter, phase: BossPhase) -> None:
             name=phase.reinforcement_template.name,
             tier=phase.reinforcement_template.tier,
             threat_pool=phase.reinforcement_template.threat_pool,
-            max_health=20,
             auto_phases=False,
             creature_template=phase.reinforcement_template,
         )

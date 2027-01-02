@@ -1047,6 +1047,8 @@ class BossFightScenarioFactory:
         )
 
         pool_p2 = ThreatPoolFactory(name="Boss Threat Pool - Phase 2+")
+        # The adds take their tier's health when phase 2 spawns them, so the tier has its row.
+        ensure_tier_template(OpponentTier.MOOK)
         add_template = CreatureTemplate.objects.create(
             name="Boss Fight Add",
             tier=OpponentTier.MOOK,

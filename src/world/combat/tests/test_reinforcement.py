@@ -1,20 +1,26 @@
 """Tests for NPC reinforcement spawning and break-bar reset at phase transitions."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from evennia.utils.idmapper.models import flush_cache
 
 from world.combat.constants import OpponentTier
 from world.combat.factories import (
     BossPhaseFactory,
     CombatEncounterFactory,
     CombatOpponentFactory,
+    CreatureTemplateFactory,
+    OpponentTierTemplateFactory,
     ThreatPoolFactory,
+    ensure_tier_template,
 )
 from world.combat.models import CombatOpponent, CreatureTemplate
 from world.combat.services import check_and_advance_boss_phase
+from world.vitals.models import LevelHealth
 
 
 class ReinforcementTests(TestCase):
     def test_phase_transition_spawns_reinforcements(self):
+        ensure_tier_template(OpponentTier.MOOK)
         encounter = CombatEncounterFactory()
         pool = ThreatPoolFactory()
         add_template = CreatureTemplate.objects.create(
@@ -66,6 +72,71 @@ class ReinforcementTests(TestCase):
         check_and_advance_boss_phase(opp)
 
         self.assertEqual(CombatOpponent.objects.filter(encounter=encounter).count(), 1)
+
+
+class ReinforcementHealthTests(TestCase):
+    """A boss's adds take their tier's health, as every other scaled opponent does.
+
+    One situation, built once: a boss about to cross its phase 2 trigger, whose phase 2
+    brings two level 5 mooks. Nobody has joined the fight and no risk multiplier is
+    authored, so the party and risk multipliers are both 1 and an add's health is the
+    authored number itself.
+    """
+
+    MOOK_BASE_HEALTH = 45
+    ADD_LEVEL = 5
+    TYPED_MOOK_HEALTH_AT_ADD_LEVEL = 70
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        OpponentTierTemplateFactory(tier=OpponentTier.MOOK, base_health=cls.MOOK_BASE_HEALTH)
+        add_template = CreatureTemplateFactory(
+            name="Scaled Add",
+            tier=OpponentTier.MOOK,
+            level=cls.ADD_LEVEL,
+            threat_pool=ThreatPoolFactory(),
+        )
+        boss = CombatOpponentFactory(
+            encounter=CombatEncounterFactory(),
+            tier=OpponentTier.BOSS,
+            max_health=100,
+            health=66,
+            current_phase=1,
+        )
+        BossPhaseFactory(
+            opponent=boss,
+            phase_number=2,
+            health_trigger_percentage=0.67,
+            reinforcement_template=add_template,
+            reinforcement_count=2,
+        )
+        cls.boss_pk = boss.pk
+        # The class holds keys only; nothing built above may be handed to a test warm.
+        flush_cache()
+
+    def _health_of_spawned_adds(self) -> list[tuple[int, int]]:
+        boss = CombatOpponent.objects.get(pk=self.boss_pk)
+        check_and_advance_boss_phase(boss)
+        adds = CombatOpponent.objects.filter(encounter=boss.encounter, tier=OpponentTier.MOOK)
+        return [(add.max_health, add.health) for add in adds]
+
+    @tag("regression")
+    def test_adds_arrive_with_their_tiers_base_health(self) -> None:
+        """Regression for #6233. An add's health is its tier's base health, not a fixed 20."""
+        self.assertEqual(
+            self._health_of_spawned_adds(),
+            [(self.MOOK_BASE_HEALTH, self.MOOK_BASE_HEALTH)] * 2,
+        )
+
+    @tag("regression")
+    def test_adds_arrive_with_the_health_staff_typed_for_their_level(self) -> None:
+        """Regression for #6233. Health typed for the add's tier and level is what it gets."""
+        LevelHealth.objects.create(level=self.ADD_LEVEL, mook=self.TYPED_MOOK_HEALTH_AT_ADD_LEVEL)
+
+        self.assertEqual(
+            self._health_of_spawned_adds(),
+            [(self.TYPED_MOOK_HEALTH_AT_ADD_LEVEL, self.TYPED_MOOK_HEALTH_AT_ADD_LEVEL)] * 2,
+        )
 
 
 class BreakBarPhaseResetTests(TestCase):
