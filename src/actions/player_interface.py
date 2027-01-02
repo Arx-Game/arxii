@@ -83,6 +83,7 @@ from actions.constants import (
 from actions.errors import ActionDispatchError, InputRefused, cooldown_refusal
 from actions.inputs.binding import bind_inputs
 from actions.inputs.kinds import ShapedInput
+from actions.kwarg_parsing import id_kwarg
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
 from actions.target_resolution import (
@@ -1553,7 +1554,7 @@ def _dispatch_clash_contribution(
     from world.combat.services import declare_clash_contribution  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
-    technique_id = kwargs.get("technique_id")
+    technique_id = id_kwarg(kwargs.get("technique_id"))
     if technique_id is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
