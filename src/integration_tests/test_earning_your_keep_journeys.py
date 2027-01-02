@@ -15,7 +15,7 @@ import re
 
 from allauth.account.models import EmailAddress
 from django.core import mail
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 
@@ -133,6 +133,40 @@ class KeepingAJournal(JourneyCase):
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
         self.hobb = self.make_player("Hobb", room=self.lantern)
 
+    @tag("regression")
+    def test_others_entries_are_found_and_read_at_the_command_line(self) -> None:
+        """Regression for #6284. ``journal`` listed the reader's own titles and no others."""
+        for line in (
+            "journal/public write title=The Long Road body=Nine days of mud.",
+            "journal write title=Nobody Must Know body=I took the ring.",
+        ):
+            self.telnet(self.ysmay, line)
+        open_entry, private = JournalEntry.objects.filter(author=self.ysmay.sheet_data).order_by(
+            "pk"
+        )
+        self.telnet(
+            self.hobb, f"journal respond {open_entry.pk}=praise title=Well Said body=Quite so."
+        )
+        self.telnet(self.hobb, "journal/public write title=Small Beer body=Too thin.")
+
+        listed = strip_ansi(self.telnet(self.hobb, "journal browse"))
+        self.assertIn(f"[#{open_entry.pk}] The Long Road by Ysmay", listed)
+        self.assertIn("Small Beer by Hobb", listed)
+        self.assertNotIn("Nobody Must Know", listed)
+        hers = strip_ansi(self.telnet(self.hobb, "journal browse by=Ysmay"))
+        self.assertIn("The Long Road", hers)
+        self.assertNotIn("Small Beer", hers)
+
+        read = strip_ansi(self.telnet(self.hobb, f"journal read {open_entry.pk}"))
+        self.assertIn("Nine days of mud.", read)
+        self.assertIn("Well Said by Hobb", read)
+        refused = self.telnet(self.hobb, f"journal read {private.pk}")
+        self.assertIn("That journal entry was not found.", refused)
+        self.assertIn("I took the ring.", self.telnet(self.ysmay, f"journal read {private.pk}"))
+
+        self.telnet(self.hobb, "mute Ysmay")
+        self.assertNotIn("The Long Road", self.telnet(self.hobb, "journal browse"))
+
     def test_an_entry_is_written_revised_and_answered(self) -> None:
         self.assertIn("You have written no journal entries.", self.telnet(self.ysmay, "journal"))
 
@@ -153,7 +187,7 @@ class KeepingAJournal(JourneyCase):
 
         listed = strip_ansi(self.telnet(self.ysmay, "journal list"))
         self.assertIn(f"[#{entry.pk}] A Courtly Observation", listed)
-        self.assertIn("Use 'journal edit <entry>' to revise one.", listed)
+        self.assertIn("'journal edit <entry>' to revise it.", listed)
 
         self.assertIn(
             "You revise 'A Courtly Remark'.",

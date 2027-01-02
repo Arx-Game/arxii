@@ -24,6 +24,7 @@ from django.test import TestCase
 from commands.ritual import CmdRitual
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.covenants.factories import CovenantFactory
 from world.magic.constants import ParticipantState
 from world.magic.factories import RenewTheOathRitualFactory
 from world.magic.models.sessions import RitualSession
@@ -63,10 +64,12 @@ class RitualSessionTelnetE2ETests(TestCase):
         self.uninvited_sheet = CharacterSheetFactory(character=self.uninvited)
 
         self.ritual = RenewTheOathRitualFactory()
+        self.covenant = CovenantFactory(name="The Hall Oath")
 
     def _draft(self) -> int:
-        """Run 'ritual draft Renew the Oath invite=SessionParticipant'; return session pk."""
-        cmd = _run(CmdRitual, self.initiator, f"draft {self.ritual.name} invite=SessionParticipant")
+        """Draft Renew the Oath for SessionParticipant and the covenant; return session pk."""
+        line = f"draft {self.ritual.name} invite=SessionParticipant covenant={self.covenant.name}"
+        cmd = _run(CmdRitual, self.initiator, line)
         cmd.func()
         return RitualSession.objects.get(ritual=self.ritual).pk
 

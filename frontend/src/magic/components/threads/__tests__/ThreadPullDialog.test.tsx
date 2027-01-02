@@ -357,6 +357,10 @@ describe('ThreadPullDialog', () => {
       await waitFor(() =>
         expect(screen.getByTestId('payer-8-9')).toHaveAttribute('aria-checked', 'true')
       );
+      // The dialog learns the starting payer a render after the row shows it, then asks again.
+      await waitFor(() =>
+        expect(previewPull).toHaveBeenLastCalledWith(expect.objectContaining({ payers: { 8: 9 } }))
+      );
       await waitFor(() => expect(screen.getByTestId('commit-pull-btn')).not.toBeDisabled());
       fireEvent.click(screen.getByTestId('commit-pull-btn'));
       expect(onSelect).toHaveBeenCalledWith(

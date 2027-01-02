@@ -30,11 +30,10 @@ from world.journals.serializers import (
 from world.journals.services import (
     annotate_can_retort,
     base_entries_queryset,
+    entries_readable_by,
     entry_visible_via_bequest,
-    exclude_blocked_and_muted_authors,
     journal_settings,
     mark_journals_visited,
-    visible_entries_q,
 )
 
 _REFLECTION_LINE = "reflection_line"
@@ -149,10 +148,9 @@ class JournalEntryViewSet(ActingPersonaMixin, viewsets.GenericViewSet):
         rather than one per row.
         """
         sheet = self.get_character_sheet(self.request)
-        queryset = self._get_base_queryset().filter(
-            visible_entries_q(viewer_sheet=sheet, is_staff=self.request.user.is_staff)
+        queryset = entries_readable_by(
+            self._get_base_queryset(), viewer_sheet=sheet, viewer_account=self.request.user
         )
-        queryset = exclude_blocked_and_muted_authors(queryset, viewer_account=self.request.user)
         return annotate_can_retort(queryset, sheet)
 
     def list(self, request: Request) -> Response:

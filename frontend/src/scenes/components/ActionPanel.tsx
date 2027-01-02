@@ -737,7 +737,7 @@ export function ActionPanel({ sceneId }: Props) {
         }}
       >
         <PopoverTrigger asChild>
-          <Button size="icon" className="h-12 w-12 rounded-full shadow-lg">
+          <Button size="icon" className="h-12 w-12 rounded-full shadow-lg" aria-label="Actions">
             <Swords className="h-5 w-5" />
           </Button>
         </PopoverTrigger>

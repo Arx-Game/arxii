@@ -153,6 +153,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `break_exit` | `actions.definitions.doors.BreakExitAction` | locations / self | `src/actions/tests/test_base.py`, `src/integration_tests/test_keeping_a_house_journeys.py` |
 | `break_free` | `actions.definitions.conditions.BreakFreeAction` | condition / self | `src/actions/tests/test_base.py`, `src/actions/tests/test_break_free_actions.py`, `src/integration_tests/test_charged_rooms_journeys.py`, `src/integration_tests/test_web_payload_contract_journeys.py` |
 | `browse_battle_catalog` | `actions.definitions.battles.BrowseBattleCatalogAction` | battle / self | `src/actions/tests/test_base.py`, `src/actions/tests/test_battle_staging_actions.py` |
+| `browse_journals` | `actions.definitions.journals.BrowseJournalsAction` | journals / self | `src/actions/tests/test_base.py`, `src/integration_tests/test_earning_your_keep_journeys.py` |
 | `bump_tie_minus` | `actions.definitions.relationships.BumpTieMinusAction` | relationships / single | `src/actions/tests/test_base.py` |
 | `bump_tie_plus` | `actions.definitions.relationships.BumpTiePlusAction` | relationships / single | `src/actions/tests/test_base.py` |
 | `buy_thread_perk` | `actions.definitions.thread_perks.BuyThreadPerkAction` | magic / self | `src/actions/tests/test_base.py`, `src/integration_tests/test_thread_perk_fit_journeys.py`, `src/integration_tests/test_thread_perk_journeys.py`, `src/integration_tests/test_thread_perk_roll_journeys.py` |
@@ -682,6 +683,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `react_to_window` | `actions.definitions.scene_reactions.ReactToWindowAction` | social / self | `src/actions/tests/test_base.py` |
 | `react_witness` | `actions.definitions.scene_reactions.ReactWitnessAction` | social / self | `src/actions/tests/test_base.py` |
 | `read_board_post` | `actions.definitions.boards.ReadBoardPostAction` | social / self | `src/actions/tests/test_base.py` |
+| `read_journal_entry` | `actions.definitions.journals.ReadJournalEntryAction` | journals / self | `src/actions/tests/test_base.py`, `src/integration_tests/test_earning_your_keep_journeys.py` |
 | `read_missive` | `actions.definitions.missives.ReadMissiveAction` | social / self | `frontend/src/missives/components/__tests__/MissiveList.test.tsx`, `src/actions/tests/test_base.py`, `src/integration_tests/test_missives_journeys.py` |
 | `record_like` | `actions.definitions.quirks.ListLikeRecordAction` | quirks / self | `src/actions/tests/test_base.py` |
 | `record_quirk` | `actions.definitions.quirks.ListQuirkRecordAction` | quirks / self | `src/actions/tests/test_base.py` |

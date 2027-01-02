@@ -487,6 +487,50 @@ class SwearingACovenant(_SeededRituals):
             {self.ysmay.sheet_data.pk: "Shield", self.corvin.sheet_data.pk: "Blade"},
         )
 
+    @tag("regression")
+    def test_a_covenant_is_founded_at_the_command_line(self) -> None:
+        """Regression for #6284. No words gave the name, the type, the oath or the vows."""
+        draft = "ritual draft Covenant Formation invite=Corvin"
+        self.assertIn("name=, type=, oath=", self.telnet(self.ysmay, draft))
+        # A court needs a leader, which no founding rite names, so it could never fire.
+        court = f"{draft} name=The Iron Court type=court oath=Kneel."
+        self.assertIn("type= must be one of: durance, battle.", self.telnet(self.ysmay, court))
+        battle = f"{draft} name=The Iron Muster type=battle oath=Hold the pass."
+        self.assertIn(
+            "binding= must be one of: standing, campaign.", self.telnet(self.ysmay, battle)
+        )
+        draft += " name=The Lantern Oath type=durance oath=Keep the light."
+        self.assertIn("Vows: Blade,", self.telnet(self.ysmay, draft))
+        self.telnet(self.ysmay, f"{draft} role=Shield")
+        session = RitualSession.objects.get().pk
+        self.telnet(self.corvin, f"ritual join {session} role=Blade")
+        self.telnet(self.ysmay, f"ritual fire {session}")
+        self.assertEqual(
+            self._roles(Covenant.objects.get(name="The Lantern Oath")),
+            {self.ysmay.sheet_data.pk: "Shield", self.corvin.sheet_data.pk: "Blade"},
+        )
+
+    @tag("regression")
+    def test_a_member_who_vouches_is_asked_for_no_vow(self) -> None:
+        """Regression for #6284. A full member was asked for a vow they already have."""
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        self._level(odalys := self.make_player("Odalys", room=self.room), 4)
+        session = self.ysmay_page.begin(
+            "Covenant Induction", odalys, self.corvin, covenant=covenant
+        )
+
+        def asked(character: Any) -> list[str]:
+            page = self.api_as(character).get(f"{SESSIONS_URL}{session}/")
+            self.assertEqual(page.status_code, 200, page.content)
+            return [field["name"] for field in page.json()["participant_fields"]]
+
+        self.assertEqual(asked(self.corvin), [])
+        self.assertEqual(asked(odalys), ["chosen_covenant_role"])
+        self.telnet(self.corvin, f"ritual join {session}")
+        self.telnet(odalys, f"ritual join {session} role=Blade")
+        self.telnet(self.ysmay, f"ritual fire {session}")
+        self.assertEqual(self._roles(covenant)[odalys.sheet_data.pk], "Blade")
+
     def test_a_battle_covenant_is_founded_with_its_binding(self) -> None:
         banner = CovenantRoleFactory(name="Banner", covenant_type=CovenantType.BATTLE)
         form = self.ysmay_page.ritual("Covenant Formation")["input_schema"]
@@ -657,7 +701,7 @@ class SwearingACovenant(_SeededRituals):
     def test_a_member_cannot_be_inducted_again(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
         session = self.ysmay_page.begin("Covenant Induction", self.corvin, covenant=covenant)
-        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        self.corvin_page.accept(session)
         self._refused(
             session,
             "Only someone who is not yet a full member can be inducted. "
@@ -671,14 +715,12 @@ class SwearingACovenant(_SeededRituals):
         session = self.ysmay_page.begin(
             "Covenant Induction", self.corvin, odalys, covenant=covenant
         )
-        # The page asks everyone who was invited for a role, a member too.
-        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        self.corvin_page.accept(session)
         ThePage(self, odalys).accept(session, {"chosen_covenant_role": self.shield.pk})
         self.ysmay_page.finish(session)
         roles = self._roles(covenant)
         self.assertEqual(roles[odalys.sheet_data.pk], "Shield")
         self.assertEqual(len(roles), 3)
-        self.assertNotEqual(roles[self.corvin.sheet_data.pk], "Blade")
 
     def test_an_induction_does_not_take_two_new_people(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)

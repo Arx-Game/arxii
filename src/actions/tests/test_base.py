@@ -1085,6 +1085,8 @@ class ActionRegistryTests(TestCase):
             # journals
             "set_journal_entry_disposition",
             "list_journal_entries",
+            "browse_journals",
+            "read_journal_entry",
             # journal reflection
             "reflect_in_journal",
             "org_appeal_list",

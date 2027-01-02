@@ -86,5 +86,5 @@ class CovenantTreasuryTests(TestCase):
             withdraw_covenant_funds(membership=member, amount=100)
         self.assertEqual(
             ctx.exception.user_message,
-            "The covenant treasury transfer could not be completed.",
+            "There is not enough coin for that.",
         )

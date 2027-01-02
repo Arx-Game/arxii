@@ -4307,6 +4307,7 @@
 - `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', unseen_by: 'frozenset[int]' = frozenset(), company_in: 'ObjectDB | None' = None) -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
 - `rise_battle_covenant_via_session(*, session: 'RitualSession') -> 'Covenant' - Dispatched on a 'call the banners' rise ritual fire.`
 - `secondary_vow_config() -> 'SecondaryVowConfig' - Lazy-create and return the SecondaryVowConfig singleton (pk=1, #2641).`
+- `session_covenant(session: 'RitualSession') -> 'Covenant | None' - The covenant a ritual session is about: its session-level COVENANT reference.`
 - `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False, unsaid: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
 - `set_member_rank(*, membership: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Put a member on a rank of their own covenant; the write behind ``assign_rank``.`
 - `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None, can_request_gm: 'bool | None' = None, name: 'str | None' = None) -> 'CovenantRank' - Update the name and the capability flags of a rank. Requires can_manage_ranks.`
@@ -4320,6 +4321,7 @@
 - `sworn_name(covenant: 'Covenant', sheet: 'CharacterSheet') -> 'str' - The name a covenant knows a member by: the face they swore as (#5403).`
 - `transfer_top(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', new_top_membership: 'CharacterCovenantRole') -> 'None' - Transfer the top rank (tier=1) from the actor to ``new_top_membership``.`
 - `validate_secondary_engage_rules(membership: 'CharacterCovenantRole') -> 'None' - Raise when ``membership`` may not be engaged as a secondary vow (#2641).`
+- `vouches_in_session(session: 'RitualSession', sheet: 'CharacterSheet | None') -> 'bool' - Whether ``sheet`` is a full member already, so an induction asks them for no vow.`
 - `worn_name(sheet: 'CharacterSheet') -> 'str' - The name of the face this character wears: what others see them called (#5403).`
 
 
@@ -6450,6 +6452,7 @@
 - `create_journal_entry(*, author: 'CharacterSheet', title: 'str', body: 'str', is_public: 'bool', tags: 'list[str] | None' = None, posthumous_override: 'str' = PosthumousOverride.INHERIT, award_weekly_xp: 'bool' = True, kind: 'str' = JournalKind.ENTRY, about: 'Persona | None' = None) -> 'JournalEntry' - Create a journal entry, optionally awarding weekly XP.`
 - `create_journal_response(*, author: 'CharacterSheet', parent: 'JournalEntry', response_type: 'ResponseType', title: 'str', body: 'str') -> 'JournalEntry' - Create a praise or retort response to a journal entry.`
 - `edit_journal_entry(*, entry: 'JournalEntry', title: 'str | None' = None, body: 'str | None' = None, posthumous_override: 'str | None' = None, about: 'Persona | None' = None, clear_about: 'bool' = False) -> 'JournalEntry' - Edit an existing journal entry. Sets edited_at timestamp for title/body edits.`
+- `entries_readable_by(queryset: 'QuerySet[JournalEntry]', *, viewer_sheet: 'CharacterSheet | None', viewer_account: 'Any') -> 'QuerySet[JournalEntry]' - ``queryset`` cut to what this reader may list: visible, and by nobody blocked or muted.`
 - `entry_visible_via_bequest(entry: 'JournalEntry', viewer_sheet: 'CharacterSheet | None') -> 'bool' - Whether ``viewer_sheet`` may read ``entry`` under a bequest grant (retrieve path).`
 - `exclude_blocked_and_muted_authors(queryset: 'QuerySet[JournalEntry]', *, viewer_account: 'Any') -> 'QuerySet[JournalEntry]' - Exclude blocked/muted authors' entries from a journal feed queryset (#2996 Decision 2).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`

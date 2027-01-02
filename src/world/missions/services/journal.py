@@ -92,7 +92,7 @@ def journal_for(character: ObjectDB) -> list[JournalEntry]:
     participant_counts = _participant_counts(instance_ids)
     project_grants = _project_grants_by_instance(instance_ids)
     tales_by_instance = _tales_by_instance(instance_ids, character)
-    report_to = _report_to_by_instance([p.instance for p in participations])
+    report_to = report_to_by_instance([p.instance for p in participations])
 
     return [
         _journal_entry_for(
@@ -233,7 +233,7 @@ def _tales_by_instance(instance_ids: list[int], character: ObjectDB) -> dict[int
     return dict(rows)
 
 
-def _report_to_by_instance(instances: list[MissionInstance]) -> dict[int, tuple[str, ...]]:
+def report_to_by_instance(instances: list[MissionInstance]) -> dict[int, tuple[str, ...]]:
     """Who takes the report of each RESOLVED run, and where (one query for the whole journal)."""
     from world.missions.services.report import report_to_role_for  # noqa: PLC0415
     from world.npc_services.models import Functionary  # noqa: PLC0415

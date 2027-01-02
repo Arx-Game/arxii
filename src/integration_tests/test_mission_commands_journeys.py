@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 from django.db import connection
 from django.test import tag
 from django.test.utils import CaptureQueriesContext
+from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
@@ -170,6 +171,35 @@ class ThePlayersMissions(JourneyCase):
         )
         self.assertEqual(paid.status_code, 200, paid.content)
         self.assertEqual(paid.json()["money"], 25)
+
+    @tag("regression")
+    def test_the_command_line_names_who_pays_and_how_much(self) -> None:
+        """Regression for #6284. Only the browser said who pays a run that is over."""
+        clerk = FunctionaryFactory(
+            role=NPCRoleFactory(name="Clerk"),
+            name_override="Old Marta",
+            room=self.ysmay.location.room_profile,
+        )
+        self.run.template.report_to_role = clerk.role
+        self.run.template.save()
+        MissionDeedRewardLineFactory(
+            deed=MissionDeedRecordFactory(instance=self.run, actor=self.ysmay.sheet_data),
+            recipient=self.ysmay.sheet_data,
+            kind=DeedRewardKind.IMMEDIATE,
+            sink=DeedRewardSink.MONEY,
+            amount=25,
+        )
+        self.assertNotIn("report to", self.telnet(self.ysmay, "mission"))
+        self.run.status = MissionStatus.RESOLVED
+        self.run.save()
+        listed = strip_ansi(self.telnet(self.ysmay, "mission"))
+        self.assertIn(
+            f"report to Old Marta in The Square and type 'mission report {self.run.pk} "
+            "style=<humble|accurate|mostly_accurate|embellished>'",
+            listed,
+        )
+        told = self.telnet(self.ysmay, f"mission report {self.run.pk} style=accurate")
+        self.assertIn("You are paid 2s 5c.", told)
 
     @tag("regression")
     def test_a_mission_that_waits_for_its_report_is_not_offered_again(self) -> None:

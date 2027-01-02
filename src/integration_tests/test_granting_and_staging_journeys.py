@@ -35,14 +35,15 @@ from world.relationships.factories import GrievanceOptionFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterEntry
 from world.scenes.constants import PersonaType
-from world.scenes.factories import PersonaFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.secrets.factories import SecretFactory, SecretVictimFactory
 from world.secrets.services import grant_secret_knowledge
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.models import DomainHolding, HoldingKind, HouseStature, StatureBand
 from world.societies.houses.services import create_domain
 from world.societies.models import OrganizationOffice
-from world.traits.factories import ensure_level_ladder
+from world.traits.constants import TraitCategory, TraitType
+from world.traits.factories import TraitFactory, ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities
 
 
@@ -187,6 +188,43 @@ class SettingTheStage(JourneyCase):
         told = self.telnet(self.ysmay, "stage positions")
         self.assertIn("No positions are set in this room yet.", told)
         self.assertIn(f"Default blueprint here: Tight Alley (pk {self.tight_alley.pk})", told)
+
+
+class RewardingAPlayer(JourneyCase):
+    """Ravenna, a GM, rewards Ysmay, who stands in the same room."""
+
+    @tag("regression")
+    def test_the_player_hears_of_each_award(self) -> None:
+        """Regression for #6284. An award changed the character and told the player nothing."""
+        hall = self.make_room("The Long Hall")
+        ravenna = self.make_player("Ravenna", room=hall)
+        ysmay = self.make_player("Ysmay", room=hall)
+        gm(self, ravenna, GMLevel.SENIOR)
+        TraitFactory(name="Poise", trait_type=TraitType.SKILL, category=TraitCategory.SOCIAL)
+        TraitFactory(name="Grit", trait_type=TraitType.STAT, category=TraitCategory.PHYSICAL)
+        OrganizationFactory(name="The Lamplighters")
+        self.connect_telnet(ysmay)
+        self.watch(ysmay)
+        scene = SceneFactory(room=hall, is_active=True)
+        SceneParticipationFactory(
+            scene=scene, account=self.account_of(ravenna), is_gm=True, is_owner=True
+        )
+        self.assertIn(
+            "Awarded 5 XP to Ysmay.",
+            self.telnet(ravenna, "gm award Ysmay xp=5 reason=You held the bridge."),
+        )
+        self.assertTold(ysmay, "You receive 5 XP. You held the bridge.")
+        for typed, told in (
+            ("dev=Poise amount=2 reason=Well held.", "2 development points in Poise. Well held."),
+            ("stat=Grit reason=You endured.", "a point of Grit. You endured."),
+            (
+                "hare=The Lamplighters reason=A debt.",
+                "a Golden Hare from The Lamplighters. A debt.",
+            ),
+        ):
+            self.telnet(ravenna, f"gm award Ysmay {typed}")
+            self.assertTold(ysmay, f"You receive {told}")
+        self.assertIn("Ysmay is already here.", self.telnet(ravenna, "gm summon Ysmay"))
 
 
 class AwardingADistinction(JourneyCase):

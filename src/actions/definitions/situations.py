@@ -87,7 +87,7 @@ class SetSituationAction(Action):
                 message="This room isn't set up to hold that situation's traps.",
             )
 
-        return ActionResult(success=True)
+        return ActionResult(success=True, message=f"{template.name} is now part of this room.")
 
 
 @dataclass

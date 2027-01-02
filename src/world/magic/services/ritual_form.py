@@ -103,6 +103,7 @@ _ASKED_OF_THE_INVITED: dict[str, list[dict[str, Any]]] = {
 _HIDDEN = "hidden"
 _PERSON_SEARCH = "character_search"
 _COVENANT_PICKER = "covenant_picker"
+_VOW_PICKER = "covenant_role_picker"
 _SELECT = "select"
 #: Fields whose answer reads as words; the rest hold a row's number.
 _SHOWN_AS_WORDS = frozenset({"text", "textarea", _SELECT})
@@ -235,7 +236,8 @@ def _drawable(field: dict[str, Any], *, path: str = "") -> dict[str, Any]:
     """One authored field with a label, its choices spelled out and its known values read."""
     name = field["name"]
     known = _KNOWN_VALUES.get(path, {})
-    drawn = {**field, "label": field.get("label") or _words(name)}
+    fallback = "Vow" if field["type"] == _VOW_PICKER else _words(name)
+    drawn = {**field, "label": field.get("label") or fallback}
     if name in _REQUIRED_WHEN_SHOWN.get(path, ()):
         drawn["required"] = True
     if not isinstance(drawn.get(_SHOW_IF), dict):

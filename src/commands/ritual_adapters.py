@@ -17,7 +17,9 @@ from commands.exceptions import CommandError
 from world.magic.types.sessions import RitualSessionReferenceSpec
 
 if TYPE_CHECKING:
+    from world.covenants.models import Covenant
     from world.magic.models.rituals import Ritual
+    from world.magic.models.sessions import RitualSession
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +60,9 @@ class RitualDraftAdapter:
         """Translate flat kwargs into a ``DraftParse``. Default: empty."""
         return DraftParse()
 
-    def parse_join(self, *, kwargs: dict[str, str], caller: Any) -> JoinParse:
+    def parse_join(
+        self, *, kwargs: dict[str, str], caller: Any, session: RitualSession | None = None
+    ) -> JoinParse:
         """Translate flat kwargs into a ``JoinParse``. Default: empty."""
         return JoinParse()
 
@@ -154,7 +158,9 @@ class SoulTetherAdapter(RitualDraftAdapter):
             initiator_references=[],
         )
 
-    def parse_join(self, *, kwargs: dict[str, str], caller: Any) -> JoinParse:
+    def parse_join(
+        self, *, kwargs: dict[str, str], caller: Any, session: RitualSession | None = None
+    ) -> JoinParse:
         """Resolve role and the Sinner's resonance into a participant-level dict."""
         from world.magic.services.soul_tether import SINNER_RESONANCE_KEY  # noqa: PLC0415
 
@@ -171,6 +177,7 @@ class SoulTetherAdapter(RitualDraftAdapter):
 # Covenant induction adapter
 # ---------------------------------------------------------------------------
 
+_COVENANT_FORMATION_SERVICE_PATH = "world.covenants.services.create_covenant_via_session"
 _COVENANT_INDUCTION_SERVICE_PATH = "world.covenants.services.induct_member_via_session"
 
 
@@ -194,33 +201,97 @@ def _covenant_session_reference_draft(kwargs: dict[str, str]) -> DraftParse:
     )
 
 
+def _vow_reference(name: str, covenant_type: str | None) -> RitualSessionReferenceSpec:
+    """The COVENANT_ROLE reference for the vow ``name``, refused with the vows to pick from."""
+    from world.covenants.models import CovenantRole  # noqa: PLC0415
+    from world.magic.constants import ReferenceKind  # noqa: PLC0415
+
+    vows = CovenantRole.objects.order_by("name")
+    if covenant_type:
+        vows = vows.filter(covenant_type=covenant_type)
+    vow = vows.filter(name__iexact=name.strip()).first()
+    if vow is None:
+        options = ", ".join(vows.values_list("name", flat=True)) or "none yet"
+        asked = f"No vow is named '{name}'." if name.strip() else "Pick your vow with role=<vow>."
+        msg = f"{asked} Vows: {options}."
+        raise CommandError(msg)
+    return RitualSessionReferenceSpec(kind=ReferenceKind.COVENANT_ROLE, ref_covenant_role=vow)
+
+
+def _pick(word: str, typed: str, choices: list[str]) -> str:
+    """``typed`` as one of the stored values ``choices``, refused with the values there are."""
+    value = typed.strip().lower()
+    if value not in choices:
+        msg = f"{word}= must be one of: {', '.join(choices)}."
+        raise CommandError(msg)
+    return value
+
+
+class CovenantFormationAdapter(RitualDraftAdapter):
+    """Adapter for founding a covenant.
+
+    Draft takes ``name=``, ``type=``, ``oath=``, ``binding=`` (a battle covenant only) and the
+    founder's own ``role=``. Each person who joins takes ``role=``. The same answers the web
+    form sends for ``create_covenant_via_session`` to read.
+    """
+
+    def parse_draft(self, *, kwargs: dict[str, str], caller: Any) -> DraftParse:
+        from world.covenants.constants import BattleBinding, CovenantType  # noqa: PLC0415
+
+        missing = [word for word in ("name", "type", "oath") if not kwargs.get(word, "").strip()]
+        if missing:
+            msg = f"A new covenant also needs {', '.join(f'{word}=' for word in missing)}."
+            raise CommandError(msg)
+        # A court is not founded this way: it needs a leader (``create_covenant``).
+        founded_here = [kind for kind in CovenantType.values if kind != CovenantType.COURT]
+        covenant_type = _pick("type", kwargs["type"], founded_here)
+        session_kwargs = {
+            "name": kwargs["name"].strip(),
+            "covenant_type": covenant_type,
+            "sworn_objective": kwargs["oath"].strip(),
+        }
+        if covenant_type == CovenantType.BATTLE:
+            session_kwargs["battle_binding"] = _pick(
+                "binding", kwargs.get("binding", ""), BattleBinding.values
+            )
+        return DraftParse(
+            session_kwargs=session_kwargs,
+            initiator_references=[_vow_reference(kwargs.get("role", ""), covenant_type)],
+        )
+
+    def parse_join(
+        self, *, kwargs: dict[str, str], caller: Any, session: RitualSession | None = None
+    ) -> JoinParse:
+        covenant_type = session.session_kwargs.get("covenant_type") if session else None
+        return JoinParse(references=[_vow_reference(kwargs.get("role", ""), covenant_type)])
+
+
 class CovenantInductionAdapter(RitualDraftAdapter):
     """Adapter for the covenant INDUCTION session ritual.
 
     Translates ``covenant=`` (draft) and ``role=`` (join) tokens into the
     ``RitualSessionReferenceSpec`` rows that ``induct_member_via_session`` and
-    ``assert_initiator_can_induct`` expect.
+    ``assert_initiator_can_induct`` expect. A full member who vouches names no vow.
     """
 
     def parse_draft(self, *, kwargs: dict[str, str], caller: Any) -> DraftParse:
         """Resolve ``covenant=`` into a session-level COVENANT reference."""
         return _covenant_session_reference_draft(kwargs)
 
-    def parse_join(self, *, kwargs: dict[str, str], caller: Any) -> JoinParse:
+    def parse_join(
+        self, *, kwargs: dict[str, str], caller: Any, session: RitualSession | None = None
+    ) -> JoinParse:
         """Resolve ``role=`` into a participant-level COVENANT_ROLE reference."""
-        from world.covenants.models import CovenantRole  # noqa: PLC0415
-        from world.magic.constants import ReferenceKind  # noqa: PLC0415
-
-        role_name = kwargs.get("role", "").strip()
-        role = CovenantRole.objects.filter(name__iexact=role_name).first()
-        if role is None:
-            msg = f"No covenant role named '{role_name}'."
-            raise CommandError(msg)
-        return JoinParse(
-            references=[
-                RitualSessionReferenceSpec(kind=ReferenceKind.COVENANT_ROLE, ref_covenant_role=role)
-            ],
+        from world.covenants.services import (  # noqa: PLC0415
+            session_covenant,
+            vouches_in_session,
         )
+
+        if session is not None and vouches_in_session(session, caller.character_sheet):
+            return JoinParse()
+        covenant: Covenant | None = session_covenant(session) if session is not None else None
+        covenant_type = covenant.covenant_type if covenant is not None else None
+        return JoinParse(references=[_vow_reference(kwargs.get("role", ""), covenant_type)])
 
 
 # ---------------------------------------------------------------------------
@@ -279,7 +350,9 @@ class DuranceAdapter(RitualDraftAdapter):
     services read. The officiant supplies nothing at draft.
     """
 
-    def parse_join(self, *, kwargs: dict[str, str], caller: Any) -> JoinParse:
+    def parse_join(
+        self, *, kwargs: dict[str, str], caller: Any, session: RitualSession | None = None
+    ) -> JoinParse:
         from world.progression.selectors import resolve_advanced_path_by_name  # noqa: PLC0415
 
         participant_kwargs: dict[str, Any] = {}
@@ -316,20 +389,20 @@ class DuranceAdapter(RitualDraftAdapter):
 
 
 # ---------------------------------------------------------------------------
-# Banner-call (battle covenant rise) adapter
+# Rites that only name their covenant
 # ---------------------------------------------------------------------------
 
 _BANNER_CALL_SERVICE_PATH = "world.covenants.services.rise_battle_covenant_via_session"
+_COVENANT_RITE_SERVICE_PATH = "world.covenants.services.perform_covenant_rite"
+_MENTORS_VOW_SERVICE_PATH = "world.covenants.services.establish_mentor_bond_via_session"
 
 
-class BannerCallAdapter(RitualDraftAdapter):
-    """Adapter for the 'call the banners' battle-covenant rise ritual.
+class CovenantNamedAdapter(RitualDraftAdapter):
+    """Adapter for the rites that need only to know which covenant they are for.
 
-    Translates ``covenant=`` (draft) into a session-level COVENANT reference.
-    Join requires no additional tokens — members simply accept.
-
-    ``rise_battle_covenant_via_session`` reads only the session-level COVENANT
-    reference; it does not consume any ``session_kwargs``, so none are set here.
+    Calling the banners, renewing the oath and the Mentor's Vow. Translates ``covenant=``
+    (draft) into a session-level COVENANT reference. Join requires no additional tokens:
+    members simply accept.
     """
 
     def parse_draft(self, *, kwargs: dict[str, str], caller: Any) -> DraftParse:
@@ -344,7 +417,10 @@ class BannerCallAdapter(RitualDraftAdapter):
 _REGISTRY: dict[str, RitualDraftAdapter] = {
     _SOUL_TETHER_SERVICE_PATH: SoulTetherAdapter(),
     _COVENANT_INDUCTION_SERVICE_PATH: CovenantInductionAdapter(),
-    _BANNER_CALL_SERVICE_PATH: BannerCallAdapter(),
+    _COVENANT_FORMATION_SERVICE_PATH: CovenantFormationAdapter(),
+    _BANNER_CALL_SERVICE_PATH: CovenantNamedAdapter(),
+    _COVENANT_RITE_SERVICE_PATH: CovenantNamedAdapter(),
+    _MENTORS_VOW_SERVICE_PATH: CovenantNamedAdapter(),
     _DURANCE_SERVICE_PATH: DuranceAdapter(),
     _DURANCE_REGISTRATION_SERVICE_PATH: DuranceAdapter(),
     _ORGANIZATION_INDUCTION_SERVICE_PATH: OrganizationInductionAdapter(),

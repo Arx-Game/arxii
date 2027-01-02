@@ -22,6 +22,7 @@ from world.character_sheets.types import PosthumousJournalDisposition, RetortCon
 from world.journals.constants import PosthumousOverride, ResponseType
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from world.magic.types.marking import PendingMark
 
 
+_BROWSE_SIZE = 10
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
 _MSG_ENTRY_NOT_FOUND = "That journal entry was not found."
 _MSG_INVALID_DISPOSITION = "Choose reveal or seal."
@@ -602,7 +604,86 @@ class ListJournalEntriesAction(_BaseJournalAction):
             return ActionResult(success=True, message="You have written no journal entries.")
         lines = ["|wYour recent journal entries:|n"]
         lines.extend(f"  [#{e.pk}] {e.title}" for e in entries)
-        lines.append("Use 'journal edit <entry>' to revise one.")
+        lines.append(
+            "Use 'journal read <entry>' to read one or 'journal edit <entry>' to revise it."
+        )
+        return ActionResult(success=True, message="\n".join(lines))
+
+
+def _readable(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> QuerySet[JournalEntry]:
+    """The entries the actor may read, newest first: the same rule as the web's stream."""
+    from world.journals.services import base_entries_queryset, entries_readable_by  # noqa: PLC0415
+
+    return entries_readable_by(
+        base_entries_queryset(), viewer_sheet=_sheet_of(actor), viewer_account=actor.account
+    )
+
+
+def _heading(entry: JournalEntry) -> str:
+    about = f", about {entry.about_shown_name}" if entry.about_shown_name else ""
+    private = "" if entry.is_public or entry.revealed_at else " (private)"
+    return f"[#{entry.pk}] {entry.title} by {entry.author.character.db_key}{about}{private}"
+
+
+@dataclass
+class BrowseJournalsAction(_BaseJournalAction):
+    """The newest journal entries you may read, by anyone. A listing: it changes nothing."""
+
+    key: str = "browse_journals"
+    name: str = "Browse Journals"
+    icon: str = "feather"
+    category: str = "journals"
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "by": Text(optional=True),
+        "about": Target(KnownFace(FaceScope.RECORD), optional=True),
+    }
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        entries = _readable(actor).filter(parent__isnull=True)
+        if writer := str(kwargs.get("by") or "").strip():
+            entries = entries.filter(
+                author__character__db_key__icontains=writer  # noqa: PERSON_LOOKUP - the list prints it
+            )
+        if (about := kwargs.get("about")) is not None:
+            entries = entries.filter(about_persona=about.persona)
+        lines = [f"  {_heading(entry)}" for entry in entries[:_BROWSE_SIZE]]
+        if not lines:
+            return ActionResult(success=True, message="No journal entries found.")
+        return ActionResult(success=True, message="\n".join(["|wJournal entries:|n", *lines]))
+
+
+@dataclass
+class ReadJournalEntryAction(_BaseJournalAction):
+    """Read one journal entry and the titles of its responses. It changes nothing."""
+
+    key: str = "read_journal_entry"
+    name: str = "Read Journal Entry"
+    icon: str = "feather"
+    category: str = "journals"
+
+    inputs: ClassVar[dict[str, InputKind]] = {"entry": Record(JournalEntryByNumber())}
+
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        from world.journals.services import entry_visible_via_bequest  # noqa: PLC0415
+
+        entry: JournalEntry = kwargs["entry"]
+        readable = _readable(actor)
+        if not readable.filter(pk=entry.pk).exists() and not entry_visible_via_bequest(
+            entry, _sheet_of(actor)
+        ):
+            return ActionResult(success=False, message=_MSG_ENTRY_NOT_FOUND)
+        lines = [f"|w{_heading(entry)}|n", entry.body]
+        lines.extend(
+            f"  {answer.get_response_type_display()}: {_heading(answer)}"
+            for answer in readable.filter(parent=entry)
+        )
         return ActionResult(success=True, message="\n".join(lines))
 
 

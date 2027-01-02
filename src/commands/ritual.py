@@ -36,14 +36,14 @@ _PERFORM_LINE = (
 _DRAFT_LINE = (
     "<ritual> [invite=<invite>] [role=<role>] [resonance=<resonance>] "
     "[channel=<channel>] [covenant=<covenant>] "
-    "[organization=<organization>]"
+    "[organization=<organization>] [name=<name>] [type=<type>] [binding=<binding>] [oath=<oath>]"
 )
 
 
 class CmdRitual(ArxCommand):
     """Perform a magical ritual or manage a multi-participant ritual session.
 
-    `ritual <name>` performs a ritual alone. A ritual that asks for more takes it as words:
+    `ritual <name>` performs a ritual alone. A ritual that asks for more takes these typed words:
     `thread=<thread>`, `tradition=<tradition>`, `affinity=<affinity>`, `resonance=<resonance>`,
     `from=<resonance>` and `amount=<n>`. A retune names the resonance it moves a thread to, and
     leaving `resonance=` out lists where the thread can go. The Rite of Honors takes
@@ -58,7 +58,9 @@ class CmdRitual(ArxCommand):
 
     `ritual sessions` lists the sessions you lead or are invited to. `ritual draft <name>
     invite=<person>,<person>` drafts one and takes the setup words its ritual asks for, such as
-    `role=`, `resonance=`, `covenant=` or `organization=`. `ritual join <session>` accepts your
+    `role=`, `resonance=`, `covenant=` or `organization=`. A new covenant takes `name=`,
+    `type=durance` or `type=battle`, `oath=` and your own vow as `role=`, and a battle covenant
+    also takes `binding=standing` or `binding=campaign`. `ritual join <session>` accepts your
     invitation and takes `role=`, `resonance=`, `testament=` or `path=`, `ritual decline
     <session>` declines it, and `ritual fire <session>` and `ritual cancel <session>` are for
     its leader.

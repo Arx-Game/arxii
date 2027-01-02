@@ -16,6 +16,10 @@ from world.scenes.constants import PersonaType
 from world.scenes.models import Mute
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from evennia.objects.models import ObjectDB
+
     from evennia_extensions.models import PlayerData
     from world.scenes.models import Persona
 
@@ -56,6 +60,21 @@ def ic_muter_account_ids(*, persona: Persona) -> set[int]:
     repeated line makes no query. Only a mute naming the face counts, as for the OOC twin below.
     """
     return {mute.owner_id for mute in persona.cached_mutes if mute.mute_ic}
+
+
+def listeners_told_nothing_by(persona: Persona, listeners: Iterable[ObjectDB]) -> set[int]:
+    """The pks of ``listeners`` who read no words of ``persona``: blocked apart, or IC-muting it.
+
+    For a line of text, which a telnet player reads as it comes. The web gets the muted row as a
+    frame without its words instead (``interaction_services._send_to_objects``).
+    """
+    from world.scenes.block_services import listeners_kept_from  # noqa: PLC0415
+
+    listeners = list(listeners)
+    muters = ic_muter_account_ids(persona=persona)
+    return listeners_kept_from(persona, listeners) | {
+        obj.pk for obj in listeners if obj.db_account_id in muters
+    }
 
 
 def account_ids_hiding_ic_rows(persona: Persona) -> set[int]:
