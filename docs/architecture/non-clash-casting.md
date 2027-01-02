@@ -61,11 +61,10 @@ flowchart LR
   relationship-derived: SELF→caster only, ALLY/ENEMY→all others). A hostile AREA cast is refused
   outside a fight, as a hostile FILTERED_GROUP one is.
 - **Combat AREA/FILTERED_GROUP** — `CombatRoundActionTarget` join table (`world/combat/models.py`)
-  stores per-`CombatOpponent` target rows. AREA auto-expands to all active opponents
-  (status `ACTIVE`: one that was defeated, fled or was removed by a GM is passed over);
-  FILTERED_GROUP uses the stored/supplied subset, less any that is no longer active.
-  Per-target damage + conditions expand in `CombatTechniqueResolver`. SINGLE/SELF actions
-  continue to use `CombatRoundAction.focused_opponent_target`.
+  stores per-`CombatOpponent` target rows. AREA auto-expands to all active opponents;
+  FILTERED_GROUP uses the stored/supplied subset. Per-target damage + conditions expand in
+  `CombatTechniqueResolver`. SINGLE/SELF actions continue to use
+  `CombatRoundAction.focused_opponent_target`.
 
 ### Standalone condition application (#1321) [BUILT & WIRED]
 `apply_technique_conditions` (`world/magic/services/condition_application.py`) — extracted from

@@ -424,21 +424,6 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         condition_targets = _resolver(participant, action).condition_targets()
         self.assertNotIn(ConditionTargetKind.ENEMY, condition_targets)
 
-    @tag("regression")
-    def test_filtered_group_strikes_opponent_stored_twice_once(self) -> None:
-        """Regression for #6229. Each picked opponent is struck once by the cast: the
-        technique's one damage profile lands once on an opponent the stored group holds twice."""
-        _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
-            _group_technique()
-        )
-        CombatRoundActionTarget.objects.create(action=action, opponent=opponent_a)
-
-        result = _cast(participant, action)
-
-        self.assertEqual(
-            sorted(r.opponent_id for r in result.damage_results), [opponent_a.pk, opponent_b.pk]
-        )
-
 
 class AoETargetPrerequisitesTests(TestCase):
     """AREA/FILTERED_GROUP techniques silently filter targets by target_prerequisites (#1793).

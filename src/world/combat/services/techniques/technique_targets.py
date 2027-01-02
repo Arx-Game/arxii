@@ -266,8 +266,7 @@ def aoe_opponent_candidates(
       allegiance is ALLY_OF_CASTER (a summon or charmed NPC; Decision 4, #4091).
     - FILTERED_GROUP: the opponents stored in ``CombatRoundActionTarget``, falling back
       to the single ``focused_opponent_target`` when no join rows exist, minus the caster's
-      own body and any that is no longer ACTIVE. An opponent stored more than once is
-      one target.
+      own body and any that is no longer ACTIVE.
 
     An opponent that was defeated, fled or was removed by a GM keeps its row, its health and
     its position, so the status is the only thing that says it is out of the fight.
@@ -301,9 +300,8 @@ def aoe_opponent_candidates(
         else:
             primary = action.focused_opponent_target
             opponents = [primary] if primary is not None else []
-        # Keyed by pk: an opponent the stored group names twice is still one target.
-        active = {o.pk: o for o in opponents if o.status == OpponentStatus.ACTIVE}
-        return _filter_by_target_prerequisites(caster_od, technique, list(active.values()))
+        active = [o for o in opponents if o.status == OpponentStatus.ACTIVE]
+        return _filter_by_target_prerequisites(caster_od, technique, active)
     return []
 
 
