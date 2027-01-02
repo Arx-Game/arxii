@@ -210,7 +210,8 @@ def select_npc_actions(
     opponent (``ALLY_OF_CASTER``) targets ENEMY/TURNED opponents, a turned
     opponent (``TURNED``) targets its own former (stored-ENEMY) side, and a
     calmed opponent (``NEUTRAL``) holds and takes no action; an opponent left
-    with no valid targets skips the round.
+    with no valid targets skips the round. An opponent whose wind-up from an
+    earlier round has not landed picks nothing: the telegraph is its action.
 
     Every planned opponent also gets its one ``CombatOpponentMove`` plan for the
     round (#4607, ``plan_opponent_round``). Returns the attack rows only.
@@ -401,10 +402,10 @@ def plan_opponent_round(
     map (RETREAT) unless it is cornered; one hit by an attacker it cannot answer makes
     for cover (SHELTER) and still strikes what it reaches there; one with nobody in reach
     advances, bashes a wall in its way, or waits once for an opening. Writes no row at
-    all when the opponent is calmed (NEUTRAL holds by design, #1590) or holds on a
-    companion HOLD order (#1921), and no move row while it is winding up, including a
-    wind-up that lands this round (the telegraph is its action and standing still is
-    the tell).
+    all when the opponent is calmed (NEUTRAL holds by design, #1590), holds on a
+    companion HOLD order (#1921), or holds a wind-up from an earlier round that has not
+    landed, including one that lands this round (the telegraph is its action and standing
+    still is the tell). An opponent that declares a wind-up this round writes no move row.
 
     Attack rows go only at targets the opponent can strike THIS round: reachable from
     its position within ``speed_hops`` for the chosen entry's delivery, and from where it
@@ -439,6 +440,10 @@ def plan_opponent_round(
         return []
 
     if ctx.allegiances.get(opponent.pk, Allegiance.ENEMY) == Allegiance.NEUTRAL:
+        return []
+
+    # Winding up: the telegraph is its action until the blow lands (#4576 slice 2).
+    if opponent.pk in ctx.unmatured_windup_opponent_ids:
         return []
 
     resolved = _round_target_pool(opponent, ctx)
@@ -527,7 +532,7 @@ def plan_opponent_round(
         if shelter is not None:
             write_plan(opponent, ctx, kind=OpponentMoveKind.SHELTER, goal_position=shelter)
         else:
-            _write_advance_unless_winding_up(opponent, ctx)
+            write_move_plan(opponent, ctx.encounter.round_number)
     return actions
 
 
@@ -611,15 +616,4 @@ def _plan_with_no_one_in_reach(  # noqa: PLR0913 - the ladder's per-opponent inp
     else:
         # All on cooldown: close in on the nearest hostile's own position.
         goal = nearest_hostile_position(origin, target_pool, profile)
-        _write_advance_unless_winding_up(opponent, ctx, goal_position=goal)
-
-
-def _write_advance_unless_winding_up(
-    opponent: CombatOpponent,
-    ctx: NpcRoundContext,
-    *,
-    goal_position: Position | None = None,
-) -> None:
-    """Write the opponent's ADVANCE plan, unless it is winding up (then it stands still)."""
-    if opponent.pk not in ctx.unmatured_windup_opponent_ids:
-        write_move_plan(opponent, ctx.encounter.round_number, goal_position=goal_position)
+        write_move_plan(opponent, ctx.encounter.round_number, goal_position=goal)

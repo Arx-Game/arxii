@@ -59,7 +59,9 @@ SHADOW_CLEAR_THRESHOLD = 2
 ALLERGY_GRACE = 3
 
 # --- Condition stage thresholds (ConditionStage.severity_threshold values) ---
-# Below BURNING: impairment only (check penalties). At/above: radiant DoT.
+# Below BURNING: impairment only (check penalties). At/above: radiant DoT. SUN_SICK tells
+# the player it is getting worse before anything burns (#6280).
+SUN_SICK_SEVERITY_THRESHOLD = 4
 BURNING_SEVERITY_THRESHOLD = 6
 SEARING_SEVERITY_THRESHOLD = 10
 

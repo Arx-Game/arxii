@@ -879,6 +879,10 @@ class CombatRoundContext(RoundContext):
     ) -> list[CombatOpponent]:
         """Validate and order the AoE opponent id list against this encounter.
 
+        An id the list repeats is one target: it is kept once, where it first appears, so
+        one cast cannot strike the same opponent several times. The order is kept (a ``set``
+        would lose it) because the first opponent becomes the cast's focused target.
+
         Raises ActionDispatchError(UNKNOWN_ACTION_REF) if any id is not in this encounter.
         """
         resolved = list(
@@ -886,7 +890,7 @@ class CombatRoundContext(RoundContext):
         )
         resolved_map = {o.pk: o for o in resolved}
         ordered: list[CombatOpponent] = []
-        for oid in opponent_ids:
+        for oid in dict.fromkeys(opponent_ids):
             if oid not in resolved_map:
                 raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
             ordered.append(resolved_map[oid])

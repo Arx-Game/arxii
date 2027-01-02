@@ -2,19 +2,22 @@
 
 A character who KNOWS a portal-travel ``Technique`` (one with
 ``travel_anchor_kind`` set) and stands in a room carrying an active
-``PortalAnchor`` of that kind can travel instantly to any other room whose
+``PortalAnchor`` of that kind can travel instantly to another room whose
 matching anchor is open to the network (``is_network_open=True``) or where
 they hold owner/tenant standing. ``RoomProfile.is_public`` is never
 consulted (issue #2222 Decision 5b) — network reachability is governed
-entirely by the anchor's own openness/standing gate.
+entirely by the anchor's own openness/standing gate. A kind with a
+``gifted_anima_cost`` needs no technique: any Gifted character travels by it,
+and only staff place or remove its anchors (#6274). A kind with a ``hub_room``
+leads only to and from that room, and a closed anchor of it only leads out.
 
 Public functions:
 - ``travel_anchor_kinds_for(character)`` — the anchor kinds the character can
-  travel through (kinds of their known travel-mode techniques).
+  travel through (by a known technique, or as a Gifted character).
 - ``portal_destinations(character)`` — every reachable destination anchor,
   for discovery UIs.
 - ``portal_route(character, destination_room)`` — the eligible
-  (technique, origin anchor, destination anchor) triple for one specific
+  (anima cost, origin anchor, destination anchor) triple for one specific
   destination, or ``None``.
 - ``perform_portal_travel(character, route)`` — commits the travel: anima
   debit, departure/arrival broadcasts, the move itself, room-state push.
@@ -89,26 +92,28 @@ def _active_persona_for(character: ObjectDB) -> Persona | None:
         return None
 
 
-def _known_travel_technique_map(character: ObjectDB) -> dict[int, Technique]:
-    """``{travel_anchor_kind_id: a known Technique of that kind}`` for ``character``.
+def _travel_costs(character: ObjectDB) -> dict[int, int]:
+    """``{PortalAnchorKind id: anima cost}`` for every kind ``character`` can travel by.
 
-    One technique per kind (first by name) — enough to build a route; a
-    character who knows several techniques bound to the same anchor kind
-    still only needs one to travel through it.
+    A kind comes from a travel technique they know (the first by name sets the cost), or is
+    a gate open to any Gifted character (#6274). A gate's own cost wins over a technique's.
     """
+    from world.magic.services.resonance_environment import magical_profile  # noqa: PLC0415
+
     sheet = character.character_sheet
     if sheet is None:
         return {}
 
-    techniques = Technique.objects.filter(
+    costs: dict[int, int] = {}
+    for technique in Technique.objects.filter(
         character_grants__character=sheet,
         travel_anchor_kind__isnull=False,
-    ).order_by("travel_anchor_kind_id", "name")
-
-    result: dict[int, Technique] = {}
-    for technique in techniques:
-        result.setdefault(technique.travel_anchor_kind_id, technique)
-    return result
+    ).order_by("travel_anchor_kind_id", "name"):
+        costs.setdefault(technique.travel_anchor_kind_id, technique.anima_cost)
+    if magical_profile(sheet) is not None:
+        for gate in PortalAnchorKind.objects.filter(gifted_anima_cost__isnull=False):
+            costs[gate.pk] = gate.gifted_anima_cost
+    return costs
 
 
 def _anchor_reachable(anchor: PortalAnchor, persona: Persona | None) -> bool:
@@ -116,10 +121,11 @@ def _anchor_reachable(anchor: PortalAnchor, persona: Persona | None) -> bool:
 
     Never consults ``RoomProfile.is_public`` — only the anchor's own
     ``is_network_open`` flag, or owner/tenant standing at the anchor's room.
+    A closed city gate only leads out, whoever holds the room (#6274).
     """
     if anchor.is_network_open:
         return True
-    if persona is None:
+    if persona is None or anchor.kind.gifted_anima_cost is not None:
         return False
 
     from world.locations.constants import LocationRole  # noqa: PLC0415
@@ -135,106 +141,76 @@ def _anchor_reachable(anchor: PortalAnchor, persona: Persona | None) -> bool:
 
 
 def travel_anchor_kinds_for(character: ObjectDB) -> list[PortalAnchorKind]:
-    """The anchor kinds ``character`` can travel through.
+    """The anchor kinds ``character`` can travel through: by technique, or as a Gifted."""
+    return list(PortalAnchorKind.objects.filter(pk__in=_travel_costs(character)))
 
-    = the ``travel_anchor_kind`` of every ``Technique`` the character knows
-    (via ``CharacterTechnique``) that has one set.
+
+def _routes_from_here(character: ObjectDB) -> list[PortalRoute]:
+    """Every trip ``character`` could make right now from the room they stand in.
+
+    The room holds an active anchor of a kind they can travel by, and the far anchor is of
+    the same kind and open-or-standing. A kind with a ``hub_room`` joins that room to each
+    other anchor and never two others. Never consults ``RoomProfile.is_public``.
     """
-    kind_ids = _known_travel_technique_map(character).keys()
-    if not kind_ids:
+    origin_rp = _room_profile_for(character.location)
+    if origin_rp is None:
         return []
-    return list(PortalAnchorKind.objects.filter(pk__in=kind_ids))
+    costs = _travel_costs(character)
+    here = {
+        anchor.kind_id: anchor
+        for anchor in PortalAnchor.objects.active().filter(room_profile=origin_rp, kind__in=costs)
+    }
+    if not here:
+        return []
+
+    persona = _active_persona_for(character)
+    far_anchors = (
+        PortalAnchor.objects.active()
+        .filter(kind__in=here)
+        .exclude(room_profile=origin_rp)
+        .select_related("kind", "room_profile__objectdb")
+    )
+    return [
+        PortalRoute(
+            anima_cost=costs[far.kind_id],
+            origin_anchor=here[far.kind_id],
+            destination_anchor=far,
+        )
+        for far in far_anchors
+        if far.kind.hub_room_id in (None, origin_rp.pk, far.room_profile_id)
+        and _anchor_reachable(far, persona)
+    ]
 
 
 def portal_destinations(character: ObjectDB) -> list[PortalDestination]:
-    """Every active destination anchor ``character`` could travel to right now.
-
-    Anchor kinds are narrowed to the character's known travel techniques;
-    the current room's own anchors are excluded (that's not a destination);
-    a locked (``is_network_open=False``) anchor is visible only when the
-    character holds owner/tenant standing there. Ordered by destination
-    room name.
-    """
-    kind_map = _known_travel_technique_map(character)
-    if not kind_map:
-        return []
-
-    origin_rp = _room_profile_for(character.location)
-    persona = _active_persona_for(character)
-
-    anchors = (
-        PortalAnchor.objects.active()
-        .filter(kind_id__in=kind_map.keys())
-        .select_related("kind", "room_profile__objectdb")
-    )
-    if origin_rp is not None:
-        anchors = anchors.exclude(room_profile=origin_rp)
-
+    """Every anchor ``character`` could travel to right now, ordered by room name."""
+    anchors = [route.destination_anchor for route in _routes_from_here(character)]
     destinations = [
         PortalDestination(anchor=anchor, room=anchor.room_profile.objectdb, kind=anchor.kind)
         for anchor in anchors
-        if _anchor_reachable(anchor, persona)
     ]
     destinations.sort(key=lambda dest: dest.room.key)
     return destinations
 
 
 def portal_route(character: ObjectDB, destination_room: ObjectDB) -> PortalRoute | None:
-    """The eligible portal route from ``character``'s current room to ``destination_room``.
-
-    ``None`` unless: an active origin anchor of a known travel kind is in the
-    character's CURRENT room AND the destination room has an active anchor
-    of the SAME kind that is open-or-standing. Never consults
-    ``RoomProfile.is_public``.
-    """
-    kind_map = _known_travel_technique_map(character)
-    if not kind_map:
-        return None
-
-    origin_rp = _room_profile_for(character.location)
-    dest_rp = _room_profile_for(destination_room)
-    if origin_rp is None or dest_rp is None or origin_rp == dest_rp:
-        return None
-
-    origin_anchors = {
-        anchor.kind_id: anchor
-        for anchor in PortalAnchor.objects.active().filter(
-            room_profile=origin_rp, kind_id__in=kind_map.keys()
-        )
-    }
-    if not origin_anchors:
-        return None
-
-    persona = _active_persona_for(character)
-
-    destination_anchors = (
-        PortalAnchor.objects.active()
-        .filter(room_profile=dest_rp, kind_id__in=origin_anchors.keys())
-        .select_related("kind", "room_profile__objectdb")
+    """The trip from ``character``'s current room to ``destination_room``, or ``None``."""
+    return next(
+        (
+            route
+            for route in _routes_from_here(character)
+            if route.destination_anchor.room_profile_id == destination_room.pk
+        ),
+        None,
     )
-    for destination_anchor in destination_anchors:
-        if not _anchor_reachable(destination_anchor, persona):
-            continue
-        technique = kind_map.get(destination_anchor.kind_id)
-        if technique is None:
-            continue
-        return PortalRoute(
-            technique=technique,
-            origin_anchor=origin_anchors[destination_anchor.kind_id],
-            destination_anchor=destination_anchor,
-        )
-
-    return None
 
 
 @transaction.atomic
 def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
     """Commit an eligible portal travel: debit, broadcast, move, broadcast, push.
 
-    Anima debit goes through ``world.magic.services.anima.deduct_anima`` —
-    the same standalone debit primitive ``use_technique`` calls in the scene
-    cast pipeline (verified callable outside a scene cast; no-ops for
-    ``anima_cost <= 0``, which is every seeded travel technique today).
+    Lack of anima never refuses the trip (#5023): the charge is the cast's own
+    deduct-then-Soulfray path, and it can kill only in a lethal fight.
     Movement reuses ``move_object`` + the state-handle/``send_room_state``
     idiom ``HomeAction`` uses (``actions/definitions/movement.py``).
 
@@ -257,8 +233,9 @@ def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
     )
     from flows.service_functions.movement import move_object  # noqa: PLC0415
     from typeclasses.characters import ARRIVAL_ANNOUNCED_KWARG  # noqa: PLC0415
+    from world.combat.services import active_combat_engagement_for  # noqa: PLC0415
     from world.conditions.services import is_concealed  # noqa: PLC0415
-    from world.magic.services.anima import deduct_anima  # noqa: PLC0415
+    from world.magic.services.soulfray import charge_anima_with_soulfray  # noqa: PLC0415
     from world.npc_services.expulsion_services import active_bar_for  # noqa: PLC0415
 
     destination_room = route.destination_anchor.room_profile.objectdb
@@ -268,7 +245,13 @@ def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
         msg = "You are barred from entering there."
         raise CommandError(msg)
 
-    deduct_anima(character, route.technique.anima_cost)
+    if route.anima_cost > 0:
+        engagement = active_combat_engagement_for(character)
+        charge_anima_with_soulfray(
+            character,
+            route.anima_cost,
+            lethal=engagement is not None and engagement.source.is_lethal,
+        )
 
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(character)
@@ -381,6 +364,7 @@ def install_portal_anchor_as_staff(
     name: str,
     *,
     fixture_key: str | None = None,
+    is_network_open: bool = True,
 ) -> PortalAnchor:
     """Install a ``PortalAnchor`` from the staff world-builder canvas (#2451).
 
@@ -389,7 +373,8 @@ def install_portal_anchor_as_staff(
     debit entirely (staff authoring, not a player action; mirrors slice 2's
     budget-free staff sibling for ``dig_room``). Still enforces the one
     real data invariant: no two active anchors of the same ``kind`` in one room
-    (``PortalAnchorKindAlreadyInstalled``, same as the player path).
+    (``PortalAnchorKindAlreadyInstalled``, same as the player path). A dissolved
+    anchor gives up ``fixture_key``, so staff can put one back where it stood.
     """
     room_profile = _room_profile_for(room)
     if room_profile is None:
@@ -400,11 +385,17 @@ def install_portal_anchor_as_staff(
         msg = f"room_profile={room_profile.pk} already has an active anchor of kind={kind.pk}."
         raise PortalAnchorKindAlreadyInstalled(msg)
 
+    if fixture_key is not None:
+        for old in PortalAnchor.objects.filter(fixture_key=fixture_key, dissolved_at__isnull=False):
+            old.fixture_key = None
+            old.save(update_fields=["fixture_key"])
+
     return PortalAnchor.objects.create(
         room_profile=room_profile,
         kind=kind,
         name=name,
         fixture_key=fixture_key,
+        is_network_open=is_network_open,
     )
 
 

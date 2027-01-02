@@ -6,11 +6,10 @@
  * disabled without a character id and hits
  * `GET /api/locations/portal-destinations/` (Task 4). That
  * endpoint already applies the full leak-safe visibility contract server
- * side (kinds narrowed to the character's known travel techniques; a locked
- * anchor visible only with owner/tenant standing; the current room's own
- * anchors excluded) — this component adds no filtering of its own and
- * renders nothing when the query is disabled or the list is empty, so
- * players without the gift/without reachable anchors never see this block.
+ * side (only trips the character can make from this room; a locked anchor
+ * visible only with owner/tenant standing) — this component adds no filtering
+ * of its own and renders nothing when the query is disabled or the list is
+ * empty.
  *
  * "Travel" dispatches the `travel_to` registry action with the anchor's
  * `room_id`; the way through is chosen server-side, inside `TravelAction`.
@@ -26,10 +25,12 @@ import { isDispatchFailure } from '@/combat/types';
 interface PortalsBlockProps {
   /** The active puppet's ObjectDB/CharacterSheet pk, or null/undefined with none active. */
   characterId?: number | null;
+  /** The room the character stands in: portals lead out of it. */
+  roomId: number;
 }
 
-export function PortalsBlock({ characterId }: PortalsBlockProps) {
-  const { data: destinations = [] } = usePortalDestinationsQuery(characterId);
+export function PortalsBlock({ characterId, roomId }: PortalsBlockProps) {
+  const { data: destinations = [] } = usePortalDestinationsQuery(characterId, roomId);
   const { mutate, isPending } = useDispatchPlayerAction(characterId ?? 0);
 
   if (destinations.length === 0) {

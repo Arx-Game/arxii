@@ -95,7 +95,8 @@ class PortalDestinationsTests(TestCase):
     def test_locked_anchor_invisible_to_stranger(self) -> None:
         kind = PortalAnchorKindFactory()
         technique = TechniqueFactory(travel_anchor_kind=kind)
-        origin, _origin_rp = _make_room("Origin")
+        origin, origin_rp = _make_room("Origin")
+        PortalAnchorFactory(room_profile=origin_rp, kind=kind)
         _dest, dest_rp = _make_room("Locked Room")
         PortalAnchorFactory(room_profile=dest_rp, kind=kind, is_network_open=False)
         character, _sheet = _make_traveler(origin, technique=technique)
@@ -105,7 +106,8 @@ class PortalDestinationsTests(TestCase):
     def test_locked_anchor_visible_to_owner(self) -> None:
         kind = PortalAnchorKindFactory()
         technique = TechniqueFactory(travel_anchor_kind=kind)
-        origin, _origin_rp = _make_room("Origin")
+        origin, origin_rp = _make_room("Origin")
+        PortalAnchorFactory(room_profile=origin_rp, kind=kind)
         _dest, dest_rp = _make_room("Owned Room")
         anchor = PortalAnchorFactory(room_profile=dest_rp, kind=kind, is_network_open=False)
         character, sheet = _make_traveler(origin, technique=technique)
@@ -120,7 +122,8 @@ class PortalDestinationsTests(TestCase):
     def test_open_anchor_visible_to_stranger(self) -> None:
         kind = PortalAnchorKindFactory()
         technique = TechniqueFactory(travel_anchor_kind=kind)
-        origin, _origin_rp = _make_room("Origin")
+        origin, origin_rp = _make_room("Origin")
+        PortalAnchorFactory(room_profile=origin_rp, kind=kind)
         _dest, dest_rp = _make_room("Open Room")
         anchor = PortalAnchorFactory(room_profile=dest_rp, kind=kind, is_network_open=True)
         character, _sheet = _make_traveler(origin, technique=technique)
@@ -132,7 +135,8 @@ class PortalDestinationsTests(TestCase):
     def test_ordered_by_room_name(self) -> None:
         kind = PortalAnchorKindFactory()
         technique = TechniqueFactory(travel_anchor_kind=kind)
-        origin, _origin_rp = _make_room("Origin")
+        origin, origin_rp = _make_room("Origin")
+        PortalAnchorFactory(room_profile=origin_rp, kind=kind)
         _b_room, b_rp = _make_room("Bravo Hall")
         _a_room, a_rp = _make_room("Alpha Hall")
         PortalAnchorFactory(room_profile=b_rp, kind=kind, is_network_open=True)
@@ -213,7 +217,7 @@ class PortalRouteTests(TestCase):
         route = portal_route(character, dest)
 
         assert route is not None
-        self.assertEqual(route.technique, technique)
+        self.assertEqual(route.anima_cost, technique.anima_cost)
         self.assertEqual(route.origin_anchor, origin_anchor)
         self.assertEqual(route.destination_anchor, dest_anchor)
 
@@ -250,7 +254,9 @@ class PerformPortalTravelTests(TestCase):
         traveler, _sheet = _make_traveler(origin, technique=technique, anima=10)
 
         route = PortalRoute(
-            technique=technique, origin_anchor=origin_anchor, destination_anchor=dest_anchor
+            anima_cost=technique.anima_cost,
+            origin_anchor=origin_anchor,
+            destination_anchor=dest_anchor,
         )
         return traveler, route, origin, dest
 
@@ -304,7 +310,7 @@ class PerformPortalTravelTests(TestCase):
             _perform_portal_travel(traveler, route)
 
         anima = CharacterAnima.objects.get(character=traveler.sheet_data)
-        self.assertEqual(anima.current, 10 - route.technique.anima_cost)
+        self.assertEqual(anima.current, 10 - route.anima_cost)
 
 
 class PerformPortalTravelWardAlarmReactionTests(TestCase):
@@ -334,7 +340,9 @@ class PerformPortalTravelWardAlarmReactionTests(TestCase):
         RoomAlarmDetails.objects.create(room_profile=dest_rp)
 
         route = PortalRoute(
-            technique=technique, origin_anchor=origin_anchor, destination_anchor=dest_anchor
+            anima_cost=technique.anima_cost,
+            origin_anchor=origin_anchor,
+            destination_anchor=dest_anchor,
         )
 
         with patch.object(traveler, "msg"):
@@ -362,7 +370,9 @@ class PerformPortalTravelExpulsionBarTests(TestCase):
         technique = TechniqueFactory(travel_anchor_kind=kind, anima_cost=3)
         traveler, sheet = _make_traveler(origin, technique=technique, anima=10)
         route = PortalRoute(
-            technique=technique, origin_anchor=origin_anchor, destination_anchor=dest_anchor
+            anima_cost=technique.anima_cost,
+            origin_anchor=origin_anchor,
+            destination_anchor=dest_anchor,
         )
         return traveler, sheet, route, origin, dest, dest_rp
 

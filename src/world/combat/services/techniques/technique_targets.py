@@ -44,8 +44,8 @@ def _resolve_condition_target(
 ) -> ObjectDB | None:
     """Resolve a ConditionTargetKind value to a concrete ObjectDB.
 
-    Returns None when the named target is absent or ineligible (e.g. opponent
-    already DEFEATED).
+    Returns None when the named target is absent or ineligible (e.g. an opponent
+    that is no longer ACTIVE: defeated, fled or removed).
     """
     from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
 
@@ -56,10 +56,8 @@ def _resolve_condition_target(
         return ally.character_sheet.character if ally is not None else None
     if kind == ConditionTargetKind.ENEMY:
         opp = action.focused_opponent_target
-        if opp is not None:
-            opp.refresh_from_db()
-        active = opp is not None and opp.status != OpponentStatus.DEFEATED
-        return opp.objectdb if active else None
+        if opp is not None and opp.still_active():
+            return opp.objectdb
     return None
 
 
@@ -70,19 +68,17 @@ def _resolve_enemy_condition_targets(
 ) -> list[ObjectDB]:
     """Resolve the ENEMY condition target list for ``_apply_conditions``.
 
-    AREA / FILTERED_GROUP techniques expand ENEMY to ALL active (non-DEFEATED)
-    opponents in ``_resolved_opponent_targets()``; when there are no join-table
-    opponents, fall back to the single focused target.
+    AREA / FILTERED_GROUP techniques expand ENEMY to ALL ACTIVE opponents in
+    ``_resolved_opponent_targets()``; when there are no join-table opponents, fall
+    back to the single focused target. The status test is the one damage uses, so a
+    cast's conditions and its damage land on the same opponents.
     """
     from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
 
     if all_opponents:
-        enemy_objectdbs: list[ObjectDB] = []
-        for opp in all_opponents:
-            opp.refresh_from_db()
-            if opp.status != OpponentStatus.DEFEATED and opp.objectdb is not None:
-                enemy_objectdbs.append(opp.objectdb)
-        return enemy_objectdbs
+        return [
+            opp.objectdb for opp in all_opponents if opp.still_active() and opp.objectdb is not None
+        ]
     # No join-table opponents — fall back to the single focused target
     target = _resolve_condition_target(ConditionTargetKind.ENEMY, action, caster_od)
     return [target] if target is not None else []
@@ -241,12 +237,15 @@ def aoe_opponent_candidates(
 ) -> list[CombatOpponent]:
     """Opponents an AREA or FILTERED_GROUP technique would act on, before the reach filter.
 
-    - AREA: every non-DEFEATED opponent in the encounter (one query), minus the caster's own
+    - AREA: every ACTIVE opponent in the encounter, minus the caster's own
       body (a duel, or a cast at her, makes it an opponent) and any whose effective
       allegiance is ALLY_OF_CASTER (a summon or charmed NPC; Decision 4, #4091).
     - FILTERED_GROUP: the opponents stored in ``CombatRoundActionTarget``, falling back
       to the single ``focused_opponent_target`` when no join rows exist, minus the caster's
-      own body.
+      own body and any that is no longer ACTIVE.
+
+    An opponent that was defeated, fled or was removed by a GM keeps its row, its health and
+    its position, so the status is the only thing that says it is out of the fight.
 
     Both then run through the silent target_prerequisites filter (#1793). Any other
     target type returns an empty list.
@@ -255,12 +254,7 @@ def aoe_opponent_candidates(
     if technique.target_type == ActionTargetType.AREA:
         from world.npc_services.allegiance import effective_allegiances  # noqa: PLC0415
 
-        opponents = list(
-            CombatOpponent.objects.filter(encounter=participant.encounter)
-            .exclude(status=OpponentStatus.DEFEATED)
-            .exclude(objectdb=caster_od)
-            .order_by("pk")
-        )
+        opponents = participant.encounter.combat.active_opponents(excluding=caster_od)
         allegiances = effective_allegiances(opponents)
         opponents = [o for o in opponents if allegiances[o.pk] != Allegiance.ALLY_OF_CASTER]
         return _filter_by_target_prerequisites(caster_od, technique, opponents)
@@ -276,7 +270,8 @@ def aoe_opponent_candidates(
         else:
             primary = action.focused_opponent_target
             opponents = [primary] if primary is not None else []
-        return _filter_by_target_prerequisites(caster_od, technique, opponents)
+        active = [o for o in opponents if o.status == OpponentStatus.ACTIVE]
+        return _filter_by_target_prerequisites(caster_od, technique, active)
     return []
 
 

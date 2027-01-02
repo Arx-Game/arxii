@@ -17,6 +17,7 @@ from world.conditions.services import (
     apply_condition_once,
     decay_condition_severity,
     remove_condition,
+    set_stage_from_severity,
 )
 from world.scenes.round_services import ensure_round_for_acute_condition
 from world.species.models import SpeciesGiftGrant
@@ -114,11 +115,11 @@ def reconcile_sunlight_exposure(character, room) -> None:
     exposure = felt_sun_exposure(character, room)
     target_severity = sun_severity(tier, exposure)
     instance = _active_sunlight_instance(character, template)
-    burned_already = instance is not None and _in_damaging_stage(instance)
+    burned_already = instance is not None and in_damaging_stage(instance)
     if instance is not None and target_severity > 0:
         target_severity += _sun_escalation_bonus(instance)
     instance = _sync_condition_severity(character, template, instance, target_severity)
-    if instance is not None and _in_damaging_stage(instance):
+    if instance is not None and in_damaging_stage(instance):
         ensure_round_for_acute_condition(sheet, danger_is_new=not burned_already)
         from world.conditions.hazard_prompt import ensure_hazard_prompt  # noqa: PLC0415
 
@@ -136,14 +137,12 @@ def _sync_condition_severity(character, template, instance, target_severity: int
             remove_condition(character, template)
         return None
     if instance is None:
-        # Apply at severity 1, then advance to target: apply_condition always starts
-        # at the FIRST stage regardless of severity, while advance_condition_severity
-        # re-picks the stage by threshold — one code path keeps stage and severity
-        # consistent.
-        apply_condition(character, template, severity=1, apply_build_rate=False)
+        # apply_condition starts at the first stage whatever the severity. Setting the stage
+        # afterwards tells the character the line of the one she is in, and no milder one.
+        apply_condition(character, template, severity=target_severity, apply_build_rate=False)
         instance = _active_sunlight_instance(character, template)
-        if instance is not None and target_severity > 1:
-            advance_condition_severity(instance, target_severity - 1, apply_build_rate=False)
+        if instance is not None:
+            set_stage_from_severity(instance)
         return instance
     if target_severity > instance.severity:
         advance_condition_severity(
@@ -181,11 +180,14 @@ def _sun_escalation_bonus(instance) -> int:
     return min(ESCALATION_CAP, elapsed // timedelta(hours=ESCALATION_IC_HOURS))
 
 
-def _in_damaging_stage(instance) -> bool:
-    """Whether the instance's current stage carries the radiant DoT (Burning+)."""
-    from world.species.sun_constants import BURNING_SEVERITY_THRESHOLD  # noqa: PLC0415
+def in_damaging_stage(instance) -> bool:
+    """Whether the instance's current stage deals damage (Burning and worse, as authored)."""
+    from world.conditions.models import ConditionDamageOverTime  # noqa: PLC0415
 
-    return instance.severity >= BURNING_SEVERITY_THRESHOLD
+    stage_id = instance.current_stage_id
+    return (
+        stage_id is not None and ConditionDamageOverTime.objects.filter(stage_id=stage_id).exists()
+    )
 
 
 def _species_and_ancestors(species):

@@ -699,22 +699,22 @@ class CombatTechniqueResolver:
     def _resolved_opponent_targets(self) -> list[CombatOpponent]:
         """Return the ordered list of CombatOpponents to act on for this action.
 
-        - AREA: returns ALL non-DEFEATED opponents in the encounter, enumerated
-          directly from the encounter (one query, no join table required).
+        - AREA: returns ALL ACTIVE opponents in the encounter, enumerated
+          directly from the encounter (no join table required).
           The client does NOT need to enumerate them at declaration time —
           the encounter is the source of truth for "who is targetable".
         - FILTERED_GROUP: returns only the opponents stored in the
-          ``CombatRoundActionTarget`` join table (the explicitly-stored subset).
-          Falls back to the single ``focused_opponent_target`` when no join rows
-          exist (e.g. direct callers that bypass dispatch).
+          ``CombatRoundActionTarget`` join table (the explicitly-stored subset)
+          that are still ACTIVE. Falls back to the single ``focused_opponent_target``
+          when no join rows exist (e.g. direct callers that bypass dispatch).
         - SINGLE / SELF (default): returns a one-element list containing only
           ``focused_opponent_target``, preserving pre-AoE behavior exactly.
 
-        DEFEATED opponents are NOT filtered here for FILTERED_GROUP / SINGLE —
-        callers skip them individually so that per-target status checks are fresh
-        after each preceding target's damage write.  AREA is the exception: it
-        pre-filters to exclude DEFEATED so clients never need to enumerate the
-        full list.
+        An opponent that is no longer ACTIVE (defeated, fled, or removed by a GM)
+        is out of the fight and is left out of an AREA or FILTERED_GROUP list here.
+        A SINGLE target is NOT filtered here. Callers also test each target's status
+        themselves, fresh after each preceding target's damage write, and skip one
+        that is not ACTIVE.
 
         AREA and FILTERED_GROUP additionally run technique.target_prerequisites
         through ``aoe_opponent_candidates`` (silent filter, #1793) — the
@@ -943,7 +943,7 @@ class CombatTechniqueResolver:
 
         Returns the damage results and whether a part that uses the equipped weapon landed. A
         part that scales to no damage is skipped, and landing stops once the target is
-        defeated by a preceding part.
+        no longer ACTIVE (a preceding part defeated it).
         """
         results: list[OpponentDamageResult] = []
         weapon_landed = False
@@ -964,8 +964,7 @@ class CombatTechniqueResolver:
             scaled = _amplified(part.amount, amplify_percent)
             if scaled <= 0:
                 continue
-            target.refresh_from_db()
-            if target.status == OpponentStatus.DEFEATED:
+            if not target.still_active():
                 break
             results.append(
                 _svc.apply_damage_to_opponent(
@@ -1074,7 +1073,7 @@ class CombatTechniqueResolver:
     ) -> OpponentDamageResult | None:
         """Deal the equipped weapon's part of a typed weapon profile (#5026), planned by
         ``plan_weapon_part`` and read from its slice of the hit's ``level``, as the weapon's
-        own type. None when it comes to nothing or the target is already down."""
+        own type. None when it comes to nothing or the target is no longer ACTIVE."""
         from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
 
         result = self._impact_result(level, impact, target, plan.damage_type, plan.profile)
@@ -1086,8 +1085,7 @@ class CombatTechniqueResolver:
         )
         if amount <= 0:
             return None
-        target.refresh_from_db()
-        if target.status == OpponentStatus.DEFEATED:
+        if not target.still_active():
             return None
         return _svc.apply_damage_to_opponent(
             target,
@@ -1172,7 +1170,9 @@ class CombatTechniqueResolver:
         ``ledger`` is what made the cast stronger: it raises the damage level (#5671).
 
         Per opponent:
-        - skip if DEFEATED (checked fresh after each preceding write)
+        - skip unless ACTIVE (checked fresh after each preceding write): a target that
+          was defeated, fled or was removed since the declaration takes nothing, as a
+          Strike at it is dropped (``_resolve_strike``)
         - for each damage profile: build its damage level, read its range, take mitigation
           off, call apply_damage_to_opponent
 
@@ -1199,8 +1199,7 @@ class CombatTechniqueResolver:
 
         results: list[OpponentDamageResult] = []
         for target in targets:
-            target.refresh_from_db()
-            if target.status == OpponentStatus.DEFEATED:
+            if not target.still_active():
                 continue
             target_results, weapon_landed = self._apply_profiles_to_target(
                 target,
@@ -1295,8 +1294,7 @@ class CombatTechniqueResolver:
         amplify_percent = obj_property.property.detonation.amplify_percent
 
         def cast_damage(opponent: CombatOpponent) -> list[OpponentDamageResult]:
-            opponent.refresh_from_db()
-            if opponent.status == OpponentStatus.DEFEATED or not profiles:
+            if not opponent.still_active() or not profiles:
                 return []
             results, _landed = self._apply_profiles_to_target(
                 opponent,
@@ -1479,8 +1477,8 @@ class CombatTechniqueResolver:
         targets (#1585).
 
         For AREA / FILTERED_GROUP techniques the ENEMY slot is expanded to ALL
-        active (non-DEFEATED) opponents in ``_resolved_opponent_targets()`` rather
-        than just the single ``focused_opponent_target``.
+        ACTIVE opponents in ``_resolved_opponent_targets()`` rather than just the
+        single ``focused_opponent_target``.
 
         ``effective_power`` is the combined effective intensity (injected power + pull bumps)
         computed by ``__call__`` and forwarded here.
