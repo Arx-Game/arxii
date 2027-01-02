@@ -16,6 +16,7 @@ from actions.definitions.ritual_sessions import (
 from actions.types import PersonInput
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.covenants.factories import CovenantFactory
 from world.magic.factories import (
     AcceptSoulTetherRitualFactory,
     AffinityFactory,
@@ -105,6 +106,7 @@ class NonSoulTetherKwargsTests(TestCase):
             self.partner,
             role="sinner",
             resonance=self.resonance.name,
+            covenant=CovenantFactory(name="The Hall Oath").name,
         )
         self.assertIn("drafted", out.lower())
         session = RitualSession.objects.get(ritual=self.ritual)
