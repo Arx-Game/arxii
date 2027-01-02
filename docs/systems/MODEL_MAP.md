@@ -1797,6 +1797,7 @@
 ### Service Functions
 - `add_application_comment(application: 'DraftApplication', *, author: 'AbstractBaseUser | AnonymousUser', text: 'str') -> 'DraftApplicationComment' - Add a message comment to an application.`
 - `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None', base_species: 'Species | None' = None) -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
+- `alert_staff(text: 'str', path: 'str') -> 'None' - Post ``text`` and the address of ``path`` to the staff Discord channel. Never raises.`
 - `approve_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str' = '') -> 'None' - Approve an application and finalize the character.`
 - `asked_glimpse_tags(draft: 'CharacterDraft') -> 'list[GlimpseTag]' - The draft's Glimpse answers that count: asked in its memory state, one for each part.`
 - `assemble_origin_prose(sheet: 'CharacterSheet') -> 'str' - Compose the frame narrative + slot answers into prose.`
@@ -7351,6 +7352,7 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - hub_room -> evennia_extensions.RoomProfile [FK] (nullable)
 **Pointed to by:**
   - travel_techniques <- magic.Technique
   - anchors <- magic.PortalAnchor

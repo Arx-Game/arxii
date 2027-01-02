@@ -13,19 +13,19 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models import PortalAnchor, PortalAnchorKind, Technique
+    from world.magic.models import PortalAnchor, PortalAnchorKind
 
 
 @dataclass(frozen=True)
 class PortalRoute:
-    """An eligible (technique, origin anchor, destination anchor) triple.
+    """An eligible (anima cost, origin anchor, destination anchor) triple.
 
     Returned by ``portal_route`` when the character can instantly travel from
     their current room to ``destination_anchor``'s room; consumed by
     ``perform_portal_travel``.
     """
 
-    technique: Technique
+    anima_cost: int
     origin_anchor: PortalAnchor
     destination_anchor: PortalAnchor
 

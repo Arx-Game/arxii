@@ -3774,7 +3774,9 @@ class RitualLiturgyAdmin(admin.ModelAdmin):
 class PortalAnchorKindAdmin(admin.ModelAdmin):
     """#3831 - staff-authored medium of portal travel (e.g. Mirror, Doorway)."""
 
-    list_display = ["name", "arrival_verb", "departure_verb"]
+    list_display = ["name", "arrival_verb", "departure_verb", "gifted_anima_cost", "hub_room"]
+    list_select_related = ["hub_room__objectdb"]
+    autocomplete_fields = ["hub_room"]
     search_fields = ["name", "description"]
 
 

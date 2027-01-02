@@ -491,7 +491,7 @@ export function RoomPanel({
         actorId={characterId ?? null}
         nextExitId={room.directions?.steps[0]?.exit_id}
       />
-      <PortalsBlock characterId={characterId} />
+      <PortalsBlock characterId={characterId} roomId={room.id} />
       <TrapsBlock characterId={characterId} />
       {room.thumbnail_url && (
         <details className="border-t">
