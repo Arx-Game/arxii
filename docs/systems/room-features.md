@@ -77,8 +77,7 @@ Entry and disarming resolve through the shared check and consequence pool
 - **GM management.** `gm trap list|arm|disarm` (`actions/definitions/traps.py`).
 - **Lifetime.** A trap with a `created_by_sheet` (GM-placed or cast) is disarmed when the scene
   finishes (`teardown_conjured_hazards`). An admin-authored trap stays armed.
-- **Players.** `search` finds hidden traps with the one room search (#6300); a trap's own
-  `detect_check_type` is rolled by whoever walks into it. `GET /api/room-features/traps/` and
+- **Players.** `search` finds hidden traps as well as clues, `GET /api/room-features/traps/` and
   the room panel list the traps the character can see, and `trap disarm <name>` or the panel
   disarms one.
 

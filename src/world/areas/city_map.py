@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from evennia_extensions.models import ExitProfile, RoomProfile
+from evennia_extensions.models import RoomProfile
 from world.areas.constants import DIRECTIONS, UNFINISHED_ROOM_DESC, AreaLevel, GridOrigin
 from world.areas.grid_services import (
     GridServiceError,
@@ -372,12 +372,13 @@ def _building_doors(
 
 def _public_ways(exits: QuerySet) -> list[ObjectDB]:
     """``exits`` less both directions of any way that is secret from either side (#6300)."""
-    ways = [(each, {each.db_location_id, each.db_destination_id}) for each in exits]
-    secret = ExitProfile.objects.filter(
-        pk__in=[each.pk for each, _rooms in ways], search_level__isnull=False
-    ).values_list("pk", flat=True)
-    hidden = [rooms for each, rooms in ways if each.pk in set(secret)]
-    return [each for each, rooms in ways if rooms not in hidden]
+    secret = exits.filter(exit_profile__search_level__isnull=False)
+    hidden = set(map(frozenset, secret.values_list("db_location_id", "db_destination_id")))
+    return [
+        each
+        for each in exits
+        if frozenset((each.db_location_id, each.db_destination_id)) not in hidden
+    ]
 
 
 def player_map_payload(area: Area) -> dict | None:

@@ -64,6 +64,9 @@ class GridImportTests(TestCase):
         self.assertEqual(village.drawn_with, self.grid.city)
 
     def test_fresh_load_creates_graph(self) -> None:
+        secret = ExitProfile.objects.get(objectdb=self.grid.north_exit)
+        secret.search_level = 4
+        secret.save()
         export_grid_bundles(self.root)
 
         # Wipe every AUTHORED row the export captured — rooms/exits cascade-drop

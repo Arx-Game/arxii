@@ -936,7 +936,8 @@ class Character(ObjectParent, DefaultCharacter):
         if caller_announces:
             return
         exit_obj = kwargs.get("exit_obj")
-        by_a_secret_way = exit_obj is not None and any(map(is_secret, exit_pair(exit_obj)[1:]))
+        # The way back is what shows from here. With none, the exit they took is all there is.
+        by_a_secret_way = exit_obj is not None and is_secret(exit_pair(exit_obj)[-1])
         if quiet_move or by_a_secret_way:
             source_location = None
         kwargs["move_type"] = TextFrameType.ARRIVE.value

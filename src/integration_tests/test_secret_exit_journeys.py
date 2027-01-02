@@ -21,6 +21,7 @@ from evennia_extensions.models import ExitProfile
 from flows.service_functions.serializers.room_state import build_room_state_payload
 from integration_tests.harness import JourneyCase
 from world.action_points.models import ActionPointPool
+from world.buildings.factories import BuildingFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import CheckCapture, force_every_check_outcome
 from world.clues.constants import SEARCH_CHECK_TYPE_NAME
@@ -198,6 +199,33 @@ class SecretExits(JourneyCase):
         self.type(self.bram, "knock up")
         self.assertTold(self.hobb, "Someone knocks at a door.")
 
+    def test_a_lock_picked_on_it_is_not_named_to_the_others(self) -> None:
+        self.search(self.ysmay)
+        self.down.exit_profile.is_locked = True
+        self.down.exit_profile.save()
+        with force_every_check_outcome(CheckOutcome.objects.get(pk=self.found_pk)):
+            self.type(self.ysmay, "door pick down")
+        self.assertTold(self.hobb, "the lock on a door")
+        self.assertNotIn("down", self.said(self.hobb))
+
+    def test_the_owner_of_a_house_is_not_shown_it_before_she_finds_it(self) -> None:
+        house = BuildingFactory()
+        for room in (self.ward, self.cellar):
+            room.room_profile.area = house.area
+            room.room_profile.save()
+        house.entry_room = self.ward.room_profile
+        house.save()
+        self.own_the_ward()
+        url = reverse("buildings:building-manager-detail", args=[house.pk])
+
+        def listed() -> list[str]:
+            page = self.api(self.account_of(self.ysmay)).get(url)
+            return [each["name"] for each in page.json()["exits"]]
+
+        self.assertEqual(listed(), ["up"])
+        self.search(self.ysmay)
+        self.assertCountEqual(listed(), ["up", "down"])
+
     # -- one search for everything --------------------------------------------------
 
     def test_one_search_rolls_one_check_and_names_everything(self) -> None:
@@ -247,11 +275,14 @@ class SecretExits(JourneyCase):
         self.assertKnowsNothing(self.hobb)
 
     def test_nobody_is_shown_out_through_it(self) -> None:
+        self.own_the_ward()
+        self.assertIn("no way to show them out", self.type(self.ysmay, "expel hobb"))
+        self.assertEqual(self.hobb.location, self.ward)
+
+    def own_the_ward(self) -> None:
         LocationOwnershipFactory(
             parent_type=LocationParentType.ROOM,
             area=None,
             room_profile=self.ward.room_profile,
             holder_persona=active_persona_for_sheet(self.ysmay.sheet_data),
         )
-        self.assertIn("no way to show them out", self.type(self.ysmay, "expel hobb"))
-        self.assertEqual(self.hobb.location, self.ward)

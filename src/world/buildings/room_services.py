@@ -20,9 +20,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.db import models, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
-from evennia_extensions.models import RoomProfile, RoomSizeTier
+from evennia_extensions.models import ExitProfile, RoomProfile, RoomSizeTier
 from evennia_extensions.seeds import DEFAULT_ROOM_SIZE_NAME
 from world.areas.grid_services import (
     GridServiceError,
@@ -261,12 +261,20 @@ def resize_room(*, persona: Persona, room: DefaultObject, size: RoomSizeTier) ->
     return profile
 
 
-def building_exits(building: Building) -> list[DefaultObject]:
-    """All Exit objects whose source room is in this building."""
+def building_exits(building: Building, *, seen_by_id: int) -> list[DefaultObject]:
+    """The exits between this building's rooms, less the secret ones this sheet has not found.
+
+    Nobody is shown a secret exit before they find it, in their own house either (#6300).
+    """
     room_ids = set(
         RoomProfile.objects.filter(area=building.area).values_list("objectdb_id", flat=True)
     )
-    return list(_grid_exits_for_rooms(room_ids))
+    found = ExitProfile.found_by.through.objects.filter(charactersheet_id=seen_by_id)
+    return list(
+        _grid_exits_for_rooms(room_ids).filter(
+            Q(exit_profile__search_level__isnull=True) | Q(pk__in=found.values("exitprofile_id"))
+        )
+    )
 
 
 def _stranded_rooms(

@@ -122,6 +122,11 @@ def _door_words(exit_obj: ObjectDB | None) -> str:
     return f"the door ({exit_obj.key})"
 
 
+def _named_to_the_room(exit_obj: ObjectDB) -> ObjectDB | str:
+    """What a line the whole room reads calls an exit: some there may not have found it."""
+    return _UNNAMED_DOOR if is_secret(exit_obj) else exit_obj
+
+
 def _heard_inside(exit_obj: ObjectDB, room: ObjectDB) -> None:
     """Tell the room behind ``exit_obj`` of a knock, never who knocked.
 
@@ -426,7 +431,7 @@ class PickLockAction(Action):
             message_location(
                 actor_state,
                 "$You() $conj(pick) the lock on {target}.",
-                mapping={"target": exit_obj},
+                mapping={"target": _named_to_the_room(exit_obj)},
             )
             success = True
             message = f"You pick the lock on {exit_obj.key}."
@@ -434,7 +439,7 @@ class PickLockAction(Action):
             message_location(
                 actor_state,
                 "$You() $conj(fumble) with the lock on {target}.",
-                mapping={"target": exit_obj},
+                mapping={"target": _named_to_the_room(exit_obj)},
             )
             success = False
             message = f"You fail to pick the lock on {exit_obj.key}."
@@ -513,7 +518,7 @@ class BreakExitAction(Action):
             message_location(
                 actor_state,
                 "$You() $conj(batter) {target} and it holds. A loud crack echoes through the area.",
-                mapping={"target": exit_obj},
+                mapping={"target": _named_to_the_room(exit_obj)},
             )
             return ActionResult(success=True, message=f"You batter {exit_obj.key} and it holds.")
 
@@ -530,7 +535,7 @@ class BreakExitAction(Action):
         message_location(
             actor_state,
             "$You() $conj(break) through {target}! A loud crack echoes through the area.",
-            mapping={"target": exit_obj},
+            mapping={"target": _named_to_the_room(exit_obj)},
         )
 
         _record_breakin_deed(
