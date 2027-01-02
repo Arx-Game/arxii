@@ -250,11 +250,24 @@ def _grant_species_distinction_once(sheet, distinction) -> None:
 
     Uses the canonical grant seam; explicit rank=1 makes a re-finalize a no-op
     (set-only, never a rank-up) so double provisioning cannot escalate the price.
+
+    The items the distinction gives come with the first grant only, worn or held from the
+    start: a vampire arrives under the parasol and hood that keep the sun off (#6272).
     """
+    from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
     from world.distinctions.services import grant_distinction  # noqa: PLC0415
     from world.distinctions.types import DistinctionOrigin  # noqa: PLC0415
+    from world.items.services.equip import equip_at_every_free_slot  # noqa: PLC0415
+    from world.items.services.narrative_grants import apply_item_grants  # noqa: PLC0415
 
-    grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
+    already_held = CharacterDistinction.objects.filter(
+        character=sheet, distinction=distinction
+    ).exists()
+    held = grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
+    if already_held:
+        return
+    for item in apply_item_grants(held):
+        equip_at_every_free_slot(sheet, item)
 
 
 def total_species_gift_cost(species, base_species=None) -> int:

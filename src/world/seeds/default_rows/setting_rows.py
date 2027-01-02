@@ -1,8 +1,8 @@
 """Settings the authoring guide gives in full, one small group for each part of the game (#5669).
 
-Relationship tiers, claws and fangs, tools, the wording of two creation headings, which
-conditions do harm, the starting areas, and numbers that were stored before their columns
-changed meaning.
+Relationship tiers, claws and fangs, what keeps the sun off, tools, the wording of two
+creation headings, which conditions do harm, the starting areas, and numbers that were stored
+before their columns changed meaning.
 """
 
 from __future__ import annotations
@@ -14,10 +14,17 @@ from world.character_creation.models import CGExplanation
 from world.checks.models import CheckCategory, CheckType
 from world.combat.models import FleeConfig
 from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
-from world.distinctions.models import DistinctionEffect
+from world.distinctions.models import Distinction, DistinctionEffect
 from world.dreams.models import DreamPerilConfig
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
-from world.items.models import ItemCapabilityGrant, ItemTemplate, TemplateSlot
+from world.items.models import (
+    DistinctionItemGrant,
+    GarmentMitigation,
+    ItemCapabilityGrant,
+    ItemTemplate,
+    TemplateSlot,
+)
+from world.locations.constants import StatKey
 from world.magic.models import Gift
 from world.mechanics.constants import STAT_CATEGORY_NAME
 from world.mechanics.models import ModifierTarget
@@ -34,6 +41,7 @@ from world.seeds.default_rows.specs import (
 )
 from world.seeds.relationship_scale import TIER_LADDER
 from world.seeds.worship_content import CEREMONY_CHECK_CATEGORY, CEREMONY_CHECK_TYPE
+from world.species.sun_constants import SUN_ALLERGY_SLUG, SUN_BANE_SLUG
 from world.vitals.models import VitalsConsequenceConfig
 
 
@@ -69,6 +77,19 @@ def _item(group: str, name: str, *relations: Relation, **settings: object) -> Ro
     )
 
 
+def _slot(group: str, item: str, place: BodyRegion, layer: EquipmentLayer) -> RowSpec:
+    """One place on the body where ``item`` is worn or held."""
+    where = {"body_region": place, "equipment_layer": layer}
+    return RowSpec(
+        group=group,
+        label=f"{item}: {place.label}",
+        model=TemplateSlot,
+        lookup={"template__name": item, **where},
+        fields=where,
+        relations=(Relation("template", ItemTemplate, {"name": item}),),
+    )
+
+
 _HANDS = (BodyRegion.LEFT_HAND, BodyRegion.RIGHT_HAND)
 #: By Gift: the weapon its holder is born with, and where on the body it is. One each, because
 #: a character who holds two Gifts of one weapon would get a second pair they cannot wear.
@@ -96,21 +117,7 @@ def _claws_and_fangs() -> list[DefaultSpec]:
                 item_level=1,
             )
         )
-        specs += [
-            RowSpec(
-                group=group,
-                label=f"{weapon}: {place.label}",
-                model=TemplateSlot,
-                lookup={
-                    "template__name": weapon,
-                    "body_region": place,
-                    "equipment_layer": EquipmentLayer.SKIN,
-                },
-                fields={"body_region": place, "equipment_layer": EquipmentLayer.SKIN},
-                relations=(Relation("template", ItemTemplate, template),),
-            )
-            for place in places
-        ]
+        specs += [_slot(group, weapon, place, EquipmentLayer.SKIN) for place in places]
         specs.append(
             FillSpec(
                 group=group,
@@ -121,6 +128,53 @@ def _claws_and_fangs() -> list[DefaultSpec]:
                 target=Relation("natural_weapon_template", ItemTemplate, template),
             )
         )
+    return specs
+
+
+#: What a species the sun harms starts with (#6272): the item, its kind, where it goes, and how
+#: much sun it stops beside the 1 each covered place stops. Noon is 10, and each item alone
+#: comes to 8: a vampire under it takes no damage at first, and one under the two never does.
+#: The parasol is in the left hand, so the right is free for a blade.
+_SUN_GEAR = (
+    ("Black Parasol", GearArchetype.OTHER, (BodyRegion.LEFT_HAND,), EquipmentLayer.BASE, 7),
+    (
+        "Black Hooded Cloak",
+        GearArchetype.CLOTHING,
+        (BodyRegion.HEAD, BodyRegion.SHOULDERS, BodyRegion.BACK),
+        EquipmentLayer.OUTER,
+        5,
+    ),
+)
+
+
+def _sun_gear() -> list[DefaultSpec]:
+    group = "Parasol and hooded cloak"
+    specs: list[DefaultSpec] = []
+    for name, archetype, places, layer, sun in _SUN_GEAR:
+        item = Relation("item_template", ItemTemplate, {"name": name})
+        description = f"{PLACEHOLDER} It keeps the sun off."
+        specs.append(_item(group, name, gear_archetype=archetype, description=description))
+        specs += [_slot(group, name, place, layer) for place in places]
+        specs.append(
+            RowSpec(
+                group=group,
+                label=f"{name}: keeps off {sun} of the sun",
+                model=GarmentMitigation,
+                lookup={"item_template__name": name, "stat_key": StatKey.SUN},
+                fields={"stat_key": StatKey.SUN, "value": sun},
+                relations=(item,),
+            )
+        )
+        specs += [
+            RowSpec(
+                group=group,
+                label=f"The sunlight {says} comes with the {name}",
+                model=DistinctionItemGrant,
+                lookup={"distinction__slug": slug, "item_template__name": name},
+                relations=(Relation("distinction", Distinction, {"slug": slug}), item),
+            )
+            for says, slug in (("bane", SUN_BANE_SLUG), ("allergy", SUN_ALLERGY_SLUG))
+        ]
     return specs
 
 
@@ -338,6 +392,7 @@ def setting_rows() -> list[DefaultSpec]:
     return [
         *_relationship_tiers(),
         *_claws_and_fangs(),
+        *_sun_gear(),
         *_tools(),
         *_creation_wording(),
         *_harmful_conditions(),

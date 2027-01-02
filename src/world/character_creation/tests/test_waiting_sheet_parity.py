@@ -61,8 +61,13 @@ from world.forms.constants import StrikingQuality
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import TraitType
 from world.forms.tests.test_striking import make_quality_targets
-from world.items.constants import GearArchetype
-from world.items.factories import ItemTemplateFactory, QualityTierFactory
+from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
+from world.items.factories import (
+    DistinctionItemGrantFactory,
+    ItemTemplateFactory,
+    QualityTierFactory,
+    TemplateSlotFactory,
+)
 from world.magic.constants import AFFINITY_CELESTIAL, GiftKind, GlimpseMemory, GlimpseTagAxis
 from world.magic.factories import (
     FacetFactory,
@@ -99,6 +104,7 @@ FILLED_KEYS: tuple[str, ...] = (
     "actor_sheet",
     "personas",
     "natural_weapons",
+    "worn",
     "combat_style",
     "current_residence",
     "domains",
@@ -115,7 +121,6 @@ FILLED_KEYS: tuple[str, ...] = (
 ALWAYS_EMPTY_KEYS: tuple[str, ...] = (
     "covenants",
     "looks",
-    "worn",
     "mentors",
     "ties",
     "ties_ap_this_week",
@@ -154,6 +159,7 @@ _CREATED_ROW_FIELDS: dict[str, tuple[str, ...]] = {
     "keyring": ("id",),
     "magic": ("id",),
     "natural_weapons": ("id",),
+    "worn": ("id",),
     "secrets": ("id",),
     "current_residence": ("id",),
 }
@@ -255,6 +261,14 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             ),
             drawback_distinction=drawback,
         )
+        # What comes with the species' card: one piece in two places, and one nobody can wear.
+        cloak = ItemTemplateFactory(name="Parity Sun Cloak", description="It keeps the sun off.")
+        for region in (BodyRegion.HEAD, BodyRegion.BACK):
+            TemplateSlotFactory(
+                template=cloak, body_region=region, equipment_layer=EquipmentLayer.OUTER
+            )
+        for item in (cloak, ItemTemplateFactory(name="Parity Sun Charm")):
+            DistinctionItemGrantFactory(distinction=drawback, item_template=item)
         # The Beginnings grants a property house.
         BuildingSizeTier.objects.get_or_create(tier=1, defaults={"name": "Hut", "space_budget": 50})
         self.beginnings.property_grant_profile = PropertyGrantProfileFactory()
@@ -411,6 +425,11 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertEqual(
             [share["affinity_name"] for share in in_game["magic"]["aura"]["shares"]],
             ["Primal", "Celestial"],
+        )
+        self.assertEqual(
+            [piece["name"] for piece in in_game["worn"]]
+            + [item["display_name"] for item in waiting["carried"]],
+            ["Parity Sun Cloak", "Parity Sun Charm"],
         )
         (weapon,) = in_game["natural_weapons"]
         self.assertEqual(weapon["facets"], ["Parity Keen"])

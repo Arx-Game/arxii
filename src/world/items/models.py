@@ -3708,8 +3708,10 @@ class DistinctionItemGrant(NaturalKeyMixin, RelatedCacheClearingMixin, SharedMem
     ``currency.DistinctionStartingGrant`` (ADR-0010: the consumer holds the FK pointing
     at the primitive, so ``world.distinctions`` never imports ``world.items``).
 
-    Minted once, by character creation's finalize through ``apply_item_grants``, and
-    never from a path that can repeat: a keepsake is where a character started.
+    Minted once through ``apply_item_grants``, and never from a path that can repeat: a
+    keepsake is where a character started. Character creation's finalize mints a picked
+    distinction's into the pack; a distinction the species forces comes with its items
+    already worn or held (#6272).
     """
 
     distinction = models.ForeignKey(

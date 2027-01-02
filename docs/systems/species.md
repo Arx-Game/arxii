@@ -273,6 +273,12 @@ Sun vulnerability is a graded continuum, not a boolean:
   impairment below Burning, stage-level fixed radiant DoT at Burning+) to the
   computed severity, with an escalation bonus for sustained exposure: the in-game time the
   clock ran since the condition began (`game_clock.services.get_ic_elapsed`).
+- **What they start with** (#6272): the default-rows group "Parasol and hooded cloak" makes a
+  Black Parasol (left hand) and a Black Hooded Cloak (head, shoulders, back), each stopping 8
+  of noon's 10, and hangs both on the two sunlight distinctions. A character whose species
+  forces one starts out holding and wearing them. At noon a vampire is at 11 bare, 3 under
+  either one (6, where burning begins, after 6 in-game hours) and 1 under the two (never
+  more than 5). Under either one a dhampir or Nox'alfar feels nothing.
   Triggers: movement (typeclass hook), the `species.sun_reconcile` cron
   (5-min, DRAIN — stationary dawn pickup), and equip/position-change hooks via
   `reconcile_sun_exposure_safely`.
@@ -365,8 +371,8 @@ ADR. `ensure_appetite_distinctions` / `ensure_ravenous_condition` /
 seeded content routes through `authored_or_sample` in `_seed_appetite_content`
 (Vesperi is the eighth khati subspecies). In production the default-rows button makes the
 blood appetite with its upkeep, both sunlight distinctions, and the Minor Gifts through
-which Vampire and Dhampir carry them, under PLACEHOLDER names (group "Sunlight and hunger",
-#5662). It makes neither the essence appetite nor the Shade's.
+which Vampire and Dhampir carry them, and Nox'alfar the sunlight allergy, under PLACEHOLDER
+names (group "Sunlight and hunger", #5662). It makes neither the essence appetite nor the Shade's.
 
 ## Moon Control & Lycans (#2845, #4802, ADR-4802)
 

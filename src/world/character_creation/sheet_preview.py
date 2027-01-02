@@ -13,8 +13,8 @@ writer and both call it (``strongest_path_aspect``, ``starting_grant_for``,
 Three groups of keys:
 
 * filled from the draft: what approval writes for a new character (``WAITING_FILLED_KEYS``);
-* always empty for a new character (``covenants``, ``looks``, ``worn``, ``mentors``,
-  ``ties``, ``ties_ap_this_week``, ``profile_picture``);
+* always empty for a new character (``covenants``, ``looks``, ``mentors``, ``ties``,
+  ``ties_ap_this_week``, ``profile_picture``);
 * handed in, not built: ``staff_edit``, the draft's stored values for staff while its
   application is in review (``staff_edit.draft_staff_edit_fields``, #6198). ``can_edit``
   is false, ``id`` is None (there is no character yet), and ``theming`` and ``plate_ink``
@@ -122,6 +122,7 @@ from world.character_sheets.types import (
     TechniqueEntry,
     ThemingSection,
     VacancyRef,
+    WornEntry,
 )
 from world.secrets.entry_visibility import compose_rumor_content
 
@@ -139,6 +140,7 @@ if TYPE_CHECKING:
     from world.checks.modifier_values import ValueTable
     from world.distinctions.models import Distinction
     from world.forms.models import FormTrait, FormTraitOption
+    from world.items.models import ItemTemplate
     from world.magic.models import Gift, GlimpseTag, Resonance, Technique
     from world.magic.types.technique_effects import TechniquePerkPayload
     from world.mechanics.models import ModifierTarget
@@ -169,7 +171,7 @@ class _Holding:
     is_cover: bool = False
     from_glimpse: bool = False
     #: A card the species forces (``SpeciesGiftGrant.drawback_distinction``), granted
-    #: through ``grant_distinction``: no inheritance, keepsake or Secret comes with it.
+    #: through ``grant_distinction``: its items come with it (#6272), but no inheritance or Secret.
     from_species: bool = False
 
 
@@ -257,7 +259,7 @@ def build_waiting_sheet(
         current_residence=_current_residence(plan),
         looks=[],
         plate_ink=PlateInk.EMBER,
-        worn=[],
+        worn=_worn(plan),
         natural_weapons=_natural_weapons(plan),
         combat_style=_combat_style(plan),
         mentors=[],
@@ -1745,10 +1747,38 @@ def _purse(plan: _Plan) -> PurseSection:
     return PurseSection(balance=balance)
 
 
+def _species_gear(plan: _Plan) -> list[ItemTemplate]:
+    """The items that come with the cards the species forces (#6272)."""
+    from world.items.services.narrative_grants import item_grants_for  # noqa: PLC0415
+
+    return [
+        grant.item_template
+        for holding in plan.holdings
+        if holding.from_species
+        for grant in item_grants_for(holding.distinction)
+    ]
+
+
+def _worn(plan: _Plan) -> list[WornEntry]:
+    """Mirrors ``_build_worn``: a new character has on only what their species' cards gave
+    them (``equip_at_every_free_slot``)."""
+    return [
+        WornEntry(
+            id=plan.next_id(),
+            name=template.name,
+            description=template.description,
+            is_hidden=False,
+        )
+        for template in _species_gear(plan)
+        if template.cached_slots
+    ]
+
+
 def _carried(plan: _Plan) -> list[CarriedItemEntry]:
     """What the inventory lists after approval: the Beginning's starting items
-    (``apply_starting_items``) and each held card's keepsakes (``apply_item_grants``).
-    ``id`` is below zero, since no item exists yet."""
+    (``apply_starting_items``), each picked card's keepsakes (``apply_item_grants``) and
+    anything from the species that cannot be worn. ``id`` is below zero, since no item
+    exists yet."""
     from world.items.services.narrative_grants import (  # noqa: PLC0415
         item_grants_for,
         starting_items_for,
@@ -1760,6 +1790,7 @@ def _carried(plan: _Plan) -> list[CarriedItemEntry]:
         if not holding.is_cover and not holding.from_species
         for grant in item_grants_for(holding.distinction)
     ]
+    templates += [item for item in _species_gear(plan) if not item.cached_slots]
     return [
         CarriedItemEntry(
             id=plan.next_id(),

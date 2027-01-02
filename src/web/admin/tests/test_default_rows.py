@@ -133,7 +133,8 @@ from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
 from world.dreams.models import DreamPerilConfig
 from world.fatigue.models import FatigueConfig
-from world.items.constants import GearArchetype
+from world.game_clock.constants import TimePhase
+from world.items.constants import EquipmentLayer, GearArchetype
 from world.items.exceptions import NaturalWeaponNotRemovable
 from world.items.models import ItemInstance, ItemTemplate
 from world.items.services.natural_weapons import require_removable
@@ -247,7 +248,8 @@ from world.species.moon_provisioning import LEGACY_MOON_CONTROL_CHECK_NAME
 from world.species.moon_sensitivity import is_moon_bound
 from world.species.services import provision_species_gifts
 from world.species.sun_constants import SUN_ALLERGY_SLUG, SUN_BANE_SLUG
-from world.species.sun_sensitivity import SunSensitivity, sun_sensitivity_for
+from world.species.sun_exposure import felt_sun_exposure
+from world.species.sun_sensitivity import SunSensitivity, sun_sensitivity_for, sun_severity
 from world.standoffs.models import StandoffApproach, StandoffConfig, StandoffTerms
 from world.stories.models import RiskCalibration
 from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
@@ -284,7 +286,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 668
+ROWS_MADE = 677
 COLUMNS_FILLED = 11
 LINKS_ADDED = 14
 VALUES_CHANGED = 9
@@ -992,6 +994,7 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
         vampire = SpeciesFactory(name="Vampire")
         SpeciesFactory(name="Dhampir", parent=vampire)
         SpeciesFactory(name="Lycan")
+        SpeciesFactory(name="Nox'alfar")
         BeginningsFactory(name="Peerage of Ariwn")
         cls.human_pk = human.pk
         flush_cache()
@@ -1073,6 +1076,58 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
             ],
             [("Berserk", True), ("Berserk", True), ("", False), ("", False), ("", False)],
         )
+
+    def test_species_the_sun_harms_start_under_a_parasol_and_a_hood(self) -> None:
+        self.press()
+
+        kit = {
+            ("Black Parasol", "left_hand", "base"),
+            ("Black Hooded Cloak", "head", "outer"),
+            ("Black Hooded Cloak", "shoulders", "outer"),
+            ("Black Hooded Cloak", "back", "outer"),
+        }
+        for species, has_on in (
+            ("Vampire", kit),
+            ("Dhampir", kit),
+            ("Nox'alfar", kit),
+            ("Human", set()),
+        ):
+            sheet = self.newcomer(species)
+            # Run again, as a staff change of species does: no second set.
+            provision_species_gifts(sheet)
+            worn = sheet.equipped_items.exclude(equipment_layer=EquipmentLayer.SKIN)
+            with self.subTest(species=species):
+                self.assertEqual(
+                    sorted(
+                        worn.values_list(
+                            "item_instance__template__name", "body_region", "equipment_layer"
+                        )
+                    ),
+                    sorted(has_on),
+                )
+
+    def test_either_piece_stops_the_burn_and_the_two_stop_it_for_good(self) -> None:
+        """#6272's table for noon in the open, where the sun burns from 6 and staying out adds
+        at most 4."""
+        self.press()
+        field = RoomProfileFactory(is_outdoor=True).objectdb
+
+        for species, bare, one, two in (("Vampire", 11, 3, 1), ("Dhampir", 7, 0, 0)):
+            for has_on, severity in (
+                ((), bare),
+                (("Black Parasol",), one),
+                (("Black Hooded Cloak",), one),
+                (("Black Parasol", "Black Hooded Cloak"), two),
+            ):
+                sheet = self.newcomer(species)
+                sheet.equipped_items.exclude(item_instance__template__name__in=has_on).delete()
+                sheet.character.equipped_items.invalidate()
+                with (
+                    self.subTest(species=species, has_on=has_on),
+                    patch("world.species.sun_exposure.get_ic_phase", return_value=TimePhase.DAY),
+                ):
+                    exposure = felt_sun_exposure(sheet.character, field)
+                    self.assertEqual(sun_severity(sun_sensitivity_for(sheet), exposure), severity)
 
     def test_a_vampire_sits_on_the_species_they_were_and_a_dhampir_is_born_to_one(self) -> None:
         self.press()
@@ -1186,7 +1241,7 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
         ]
         settings = StandoffConfig.load()
         shown += [settings.pass_condition.name, settings.turn_condition.name]
-        self.assertEqual(len(shown), 5 + 3 + 3 + 5 + 2 + 1 + 2)
+        self.assertEqual(len(shown), 6 + 3 + 3 + 5 + 2 + 1 + 2)
         self.assertEqual([name for name in shown if not name.startswith("PLACEHOLDER ")], [])
 
 
@@ -1578,7 +1633,9 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
         sheet = CharacterSheetFactory(species=Species.objects.get(name="Vampire"))
         provision_species_gifts(sheet, resonances=[Resonance.objects.get(name="Praedari")])
 
-        fangs = ItemInstance.objects.get(holder_character_sheet=sheet)
+        fangs = ItemInstance.objects.get(
+            holder_character_sheet=sheet, natural_weapon_gift__isnull=False
+        )
         self.assertEqual(fangs.template.gear_archetype, GearArchetype.UNARMED)
         self.assertEqual(
             list(fangs.equipped_slots.values_list("body_region", "equipment_layer")),
@@ -1626,7 +1683,11 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
             CovenantRole.objects.get(slug="front-line-vow").name,
             *VowFocusPick.objects.values_list("name", flat=True),
             *RelationshipTier.objects.values_list("name", flat=True),
-            *ItemTemplate.objects.values_list("name", flat=True),
+            # The parasol and the cloak have the names the owner gave them (#6272).
+            *ItemTemplate.objects.exclude(name__startswith="Black ").values_list("name", flat=True),
+            *ItemTemplate.objects.filter(name__startswith="Black ").values_list(
+                "description", flat=True
+            ),
             *TraditionStateLine.objects.values_list("entry_line", flat=True),
             *SchoolingLine.objects.values_list("name", flat=True),
             *SchoolingLine.objects.values_list("player_line", flat=True),
