@@ -116,6 +116,7 @@ from world.magic.models import (
     ThreadPerkHolding,
     ThreadResonance,
 )
+from world.magic.services.perks import sync_thread_perks
 from world.mechanics.meters import advance, keys as meter_keys
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.constants import RoundStatus
@@ -592,7 +593,16 @@ def _copy_fighter(source: CharacterSheet) -> CharacterSheet:
             )
         _copy_row(worn, character=sheet, item_instance=items[worn.item_instance_id])
     _copy_magic(source, sheet)
+    # The game gives the copy the conditions of the perks on its own threads.
+    from_perks = set(
+        ThreadPerkHolding.objects.filter(thread__owner=source).values_list(
+            "perk__condition_template", flat=True
+        )
+    )
+    sync_thread_perks(sheet)
     for condition in source.character.conditions.active():
+        if condition.condition_id in from_perks:
+            continue
         _copy_row(
             condition,
             target=sheet.character,

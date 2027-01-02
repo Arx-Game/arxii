@@ -52,10 +52,12 @@ from world.magic.factories import (
     CharacterTechniqueFactory,
     TechniqueFactory,
     ThreadFactory,
+    ThreadPerkFactory,
     ThreadPerkHoldingFactory,
     ThreadResonanceFactory,
 )
 from world.magic.models import CharacterAnima, Thread
+from world.magic.services.perks import sync_thread_perks
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.selectors import current_path_for_character
 from world.scenes.level_services import level_for_character_scene
@@ -484,13 +486,21 @@ class SimulationFightersTests(TestCase):
         CharacterTechniqueFactory(character=bryn, technique=TechniqueFactory(), role_source=vow)
         thread = ThreadFactory(owner=bryn, level=30)
         ThreadResonanceFactory(thread=thread, resonance=thread.resonance, amount=40)
-        perk = ThreadPerkHoldingFactory(thread=thread).perk
+        kept, left = ConditionTemplateFactory(), ConditionTemplateFactory()
+        perk = ThreadPerkFactory(condition_template=kept)
+        ThreadPerkHoldingFactory(thread=thread, perk=perk)
         ThreadFactory(owner=bryn, as_technique_thread=True, retired_at=timezone.now())
-        ThreadFactory(
+        vow_thread = ThreadFactory(
             owner=bryn,
+            level=30,
             target_kind=TargetKind.COVENANT_ROLE,
             target_trait=None,
             target_covenant_role=vow.covenant_role,
+        )
+        ThreadPerkHoldingFactory(thread=vow_thread, perk=ThreadPerkFactory(condition_template=left))
+        sync_thread_perks(bryn)
+        self.assertEqual(
+            {row.condition for row in bryn.character.conditions.active()}, {kept, left}
         )
         seen: list[tuple[object, ...]] = []
 
@@ -505,11 +515,12 @@ class SimulationFightersTests(TestCase):
                         for copy in threads.all()
                     ],
                     [held.perk for copy in threads.all() for held in copy.cached_perk_holdings],
+                    [row.condition for row in fighter.conditions.active()],
                 )
             )
 
         self._watch_rounds(watch, rounds=1)
-        self.assertEqual(seen, [([known], [(False, 30, [(thread.resonance, 40)])], [perk])])
+        self.assertEqual(seen, [([known], [(False, 30, [(thread.resonance, 40)])], [perk], [kept])])
 
     def test_a_copy_has_the_characters_conditions_and_each_caster_pays(self) -> None:
         """One ward is her own and one an ally laid. A stand-in pays for the ally's."""
