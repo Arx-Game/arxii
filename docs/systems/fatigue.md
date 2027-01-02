@@ -181,7 +181,9 @@ has Rest, Sleep and Wake under its fatigue line (#5381). Rest is `RestButton`
 carries (`rest_ap_cost`), never a number of the page's. Each of the three runs its
 registry action (`rest`, `sleep`, `wake`) for the tab's character over that character's
 socket, and the panel shows the server's line for the outcome, a refusal included ("You
-can only rest at home.", "Not enough action points. Resting costs 25 AP."). The page is
+can only rest at home.", "Not enough action points. Resting costs 25 AP."). A successful Rest
+or Wake also writes that line in the feed; Sleep does not, because the Sleeping
+condition writes its own (#6277). The page is
 not told whether the character is asleep or whether the day's Sleep wipe is used, so all
 three are always offered. No web page calls `POST /api/fatigue/rest/`: that view rests the
 account's selected character (`selected_character`), which is not always the character
