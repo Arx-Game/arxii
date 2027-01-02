@@ -13,7 +13,6 @@ it (``deprovision_natural_weapon``), the one path allowed around that gate.
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -24,8 +23,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.items.models import ItemInstance
     from world.magic.models import Gift
-
-logger = logging.getLogger(__name__)
 
 
 def is_natural_weapon(item: ItemInstance) -> bool:
@@ -64,6 +61,7 @@ def provision_natural_weapon(sheet: CharacterSheet, gift: Gift) -> ItemInstance 
     if template is None or not template.is_active:
         return None
     from world.items.models import ItemInstance  # noqa: PLC0415
+    from world.items.services.equip import equip_at_every_free_slot  # noqa: PLC0415
     from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
 
     instance = (
@@ -77,7 +75,7 @@ def provision_natural_weapon(sheet: CharacterSheet, gift: Gift) -> ItemInstance 
             template=template, holder_character_sheet=sheet, natural_weapon_gift=gift
         )
         materialize_item_game_object(instance, sheet)
-    _equip_at_every_slot(sheet, instance)
+    equip_at_every_free_slot(sheet, instance)
     return instance
 
 
@@ -132,39 +130,3 @@ def _take_away(items: Iterable[ItemInstance], *, note: str) -> int:
         destroy_consumed_item_instance(item, note=note)
         removed += 1
     return removed
-
-
-def _equip_at_every_slot(sheet: CharacterSheet, instance: ItemInstance) -> None:
-    """Equip ``instance`` at each of its template's slots that it does not already fill.
-
-    A slot another item already fills is left to that item and logged: the Required
-    content dashboard lists a natural weapon template authored off the skin layer, which
-    is the only way one can collide with worn gear.
-    """
-    from world.items.models import EquippedItem  # noqa: PLC0415
-    from world.items.services.equip import equip_item  # noqa: PLC0415
-
-    occupied = {
-        (row.body_region, row.equipment_layer): row.item_instance_id
-        for row in EquippedItem.objects.filter(character=sheet)
-    }
-    for slot in instance.template.cached_slots:
-        key = (slot.body_region, slot.equipment_layer)
-        holder_id = occupied.get(key)
-        if holder_id == instance.pk:
-            continue
-        if holder_id is not None:
-            logger.warning(
-                "Natural weapon %s not equipped at %s/%s on sheet %s: slot already filled.",
-                instance.pk,
-                slot.body_region,
-                slot.equipment_layer,
-                sheet.pk,
-            )
-            continue
-        equip_item(
-            character_sheet=sheet,
-            item_instance=instance,
-            body_region=slot.body_region,
-            equipment_layer=slot.equipment_layer,
-        )
