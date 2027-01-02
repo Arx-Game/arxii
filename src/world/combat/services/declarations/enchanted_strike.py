@@ -77,13 +77,15 @@ class WeaponPierce:
 
     The profile's authored controls reach the weapon part as they reach ``_apply_weapon_part``
     in a cast: ``ignores_toughness`` (the profile's ``ignores_soak``) takes no mitigation off,
-    ``resistance_shift`` takes that many points off the target's resistance, and
-    ``bypasses_wards`` skips the target's barrier pool.
+    ``resistance_shift`` takes that many points off the target's resistance,
+    ``bypasses_wards`` skips the target's barrier pool, and
+    ``execute_missing_health_multiplier`` scales the part up as the target's health runs low.
     """
 
     ignores_toughness: bool = False
     resistance_shift: int = 0
     bypasses_wards: bool = False
+    execute_missing_health_multiplier: Decimal = Decimal(0)
 
 
 @dataclass
@@ -127,7 +129,8 @@ class StrikeEnchantment:
         A profile uses the weapon when it has ``uses_equipped_weapon``: a typed one splits the
         weapon's part off and an untyped one joins it, and either way its controls belong to
         the weapon's part. The Strike has one weapon part, so any profile that ignores
-        toughness or bypasses wards does, and the largest resistance shift counts.
+        toughness or bypasses wards does, and the largest resistance shift and the largest
+        execute multiplier count.
         """
         weapon_profiles = [
             profile
@@ -142,6 +145,10 @@ class StrikeEnchantment:
                 (profile.resistance_shift for profile in weapon_profiles), default=0
             ),
             bypasses_wards=any(profile.bypasses_wards for profile in weapon_profiles),
+            execute_missing_health_multiplier=max(
+                (profile.execute_missing_health_multiplier for profile in weapon_profiles),
+                default=Decimal(0),
+            ),
         )
 
     def typed_plans(
