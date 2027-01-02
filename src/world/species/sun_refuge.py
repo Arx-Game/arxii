@@ -46,10 +46,11 @@ def _expand_frontier(character, frontier: list[int], visited: set[int]):
     """
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
-    exits = ObjectDB.objects.filter(
-        db_location_id__in=frontier,
-        db_destination__isnull=False,
-    ).select_related("db_destination")
+    exits = (
+        ObjectDB.objects.filter(db_location_id__in=frontier, db_destination__isnull=False)
+        .exclude(exit_profile__search_level__isnull=False)  # never through a secret exit (#6300)
+        .select_related("db_destination")
+    )
     next_frontier: list[int] = []
     candidates = []
     for exit_obj in exits:

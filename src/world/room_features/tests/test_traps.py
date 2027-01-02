@@ -555,7 +555,9 @@ class SearchRoomTrapsServiceTest(_TrapSceneMixin, TestCase):
 
     def test_hidden_armed_trap_detected_on_success(self) -> None:
         with force_check_outcome(self.success_outcome):
-            found = search_room_traps(self.character, self.room_profile)
+            found = search_room_traps(
+                self.character, self.room_profile, self.trap.detect_check_type
+            )
 
         assert found == [self.trap]
         assert self.sheet in self.trap.detected_by.all()
@@ -569,7 +571,9 @@ class SearchRoomTrapsServiceTest(_TrapSceneMixin, TestCase):
         # consequence row for the rolled tier, regardless of its sign.
         miss = CheckOutcomeFactory(name="Trap-Search-Miss", success_level=-1)
         with force_check_outcome(miss):
-            found = search_room_traps(self.character, self.room_profile)
+            found = search_room_traps(
+                self.character, self.room_profile, self.trap.detect_check_type
+            )
 
         assert found == []
         assert self.sheet not in self.trap.detected_by.all()
@@ -582,7 +586,9 @@ class SearchRoomTrapsServiceTest(_TrapSceneMixin, TestCase):
         self.trap.save(update_fields=["is_hidden"])
 
         with patch("world.checks.services.perform_check_with_modifiers") as mock_perform_check:
-            found = search_room_traps(self.character, self.room_profile)
+            found = search_room_traps(
+                self.character, self.room_profile, self.trap.detect_check_type
+            )
 
         mock_perform_check.assert_not_called()
         assert found == []
@@ -591,7 +597,9 @@ class SearchRoomTrapsServiceTest(_TrapSceneMixin, TestCase):
         self.trap.detected_by.add(self.sheet)
 
         with patch("world.checks.services.perform_check_with_modifiers") as mock_perform_check:
-            found = search_room_traps(self.character, self.room_profile)
+            found = search_room_traps(
+                self.character, self.room_profile, self.trap.detect_check_type
+            )
 
         mock_perform_check.assert_not_called()
         assert found == []
@@ -601,7 +609,9 @@ class SearchRoomTrapsServiceTest(_TrapSceneMixin, TestCase):
         self.trap.save(update_fields=["is_armed"])
 
         with patch("world.checks.services.perform_check_with_modifiers") as mock_perform_check:
-            found = search_room_traps(self.character, self.room_profile)
+            found = search_room_traps(
+                self.character, self.room_profile, self.trap.detect_check_type
+            )
 
         mock_perform_check.assert_not_called()
         assert found == []
@@ -609,6 +619,6 @@ class SearchRoomTrapsServiceTest(_TrapSceneMixin, TestCase):
     def test_sheet_less_searcher_returns_empty(self) -> None:
         bare_character = CharacterFactory(db_key="no-sheet")
 
-        found = search_room_traps(bare_character, self.room_profile)
+        found = search_room_traps(bare_character, self.room_profile, self.trap.detect_check_type)
 
         assert found == []

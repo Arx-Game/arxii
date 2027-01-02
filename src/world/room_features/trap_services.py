@@ -21,8 +21,8 @@ the entrant's landing Position) or were knocked there
 (``check_traps_at_position``, called with the already-known landing Position).
 
 ``search_room_traps`` (#3011) is the deliberate-search sibling of entry
-resolution: a player who stops and searches rolls each armed, hidden,
-not-yet-detected trap's own ``detect_check_type`` with no consequence on
+resolution: a player who stops and searches rolls the one room search (#6300)
+against each armed, hidden, not-yet-detected trap, with no consequence on
 failure (only physically entering can trigger one). ``is_hidden=False`` gives
 both entry and search paths their first reader — a not-hidden trap needs no
 roll anywhere; it is already visible via the room trap list
@@ -233,16 +233,13 @@ def _resolve_trap_pool(
     return pending, announced
 
 
-def search_room_traps(character: Character, room_profile: RoomProfile) -> list[Trap]:
-    """Roll every armed, hidden, not-yet-detected trap's own ``detect_check_type``
-    against a deliberate search (#3011).
+def search_room_traps(
+    character: Character, room_profile: RoomProfile, search_check_type: CheckType
+) -> list[Trap]:
+    """Search the room for every armed, hidden trap the character has not detected (#3011).
 
-    Sibling of ``world.clues.services.search_room`` rather than folded into it: a
-    trap's check type and difficulty are authored per-trap (unlike the single
-    shared Search ``CheckType`` clues roll against), and keeping the query on this
-    side of the room_features/clues boundary means clues never needs to import a
-    Trap. Called by ``SearchAction`` alongside ``search_room``, not by
-    ``search_room`` itself.
+    Rolls the room search every hidden thing is found with (#6300); the trap brings only its
+    difficulty. Its own ``detect_check_type`` is for whoever walks into it.
 
     Not-hidden traps are skipped here -- ``is_hidden=False`` already makes them
     visible with no roll (see ``resolve_trap_on_character``), and re-rolling them
@@ -252,11 +249,7 @@ def search_room_traps(character: Character, room_profile: RoomProfile) -> list[T
 
     Returns the traps newly detected by this search, for the caller's message.
     """
-    from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
-        perform_check_with_modifiers,
-        settle_silent_find,
-    )
+    from world.checks.services import search_finds  # noqa: PLC0415
     from world.room_features.models import Trap  # noqa: PLC0415
 
     try:
@@ -268,18 +261,15 @@ def search_room_traps(character: Character, room_profile: RoomProfile) -> list[T
         room_profile=room_profile, is_armed=True, is_hidden=True
     ).exclude(detected_by=sheet)
 
-    detected: list[Trap] = []
-    for trap in candidates:
-        result = perform_check_with_modifiers(
-            character,
-            trap.detect_check_type,
-            target_difficulty=difficulty_points(trap.detect_difficulty_level),
-            silent=True,
+    detected = [
+        trap
+        for trap in candidates
+        if search_finds(
+            character, search_check_type, difficulty_points(trap.detect_difficulty_level)
         )
-        if result.outcome is not None and result.outcome.success_level >= 0:
-            settle_silent_find(character, result)
-            trap.detected_by.add(sheet)
-            detected.append(trap)
+    ]
+    for trap in detected:
+        trap.detected_by.add(sheet)
     return detected
 
 

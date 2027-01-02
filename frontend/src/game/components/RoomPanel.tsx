@@ -435,6 +435,13 @@ export function RoomPanel({
       )}
 
       {room.description && <RoomDescription description={room.description} />}
+      {characterId != null && (
+        <div className="border-b px-3 py-2">
+          <Button variant="outline" size="sm" onClick={() => send(character, 'search')}>
+            Search the room
+          </Button>
+        </div>
+      )}
       {(room.decorations?.length || room.comfort_level != null) && (
         <section className="border-b px-3 py-2" aria-label="Room details">
           {room.decorations && room.decorations.length > 0 && (

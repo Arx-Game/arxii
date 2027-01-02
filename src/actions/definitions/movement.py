@@ -43,9 +43,11 @@ from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from commands.exceptions import CommandError
+from evennia_extensions.services.exits import is_unfound_secret
 from flows.events.payloads import ActionIntentPayload
 from flows.object_states.base_state import BaseState
 from flows.object_states.character_state import CharacterState
+from flows.object_states.exit_state import NO_WAY_MESSAGE
 from flows.object_states.item_state import ItemState
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_room_state
@@ -591,6 +593,8 @@ class TraverseExitAction(Action):
             return ActionResult(success=False, message=reason)
         if target is None:
             return ActionResult(success=False, message="Go where?")
+        if is_unfound_secret(target, actor):  # before anything says what stands in the way
+            return ActionResult(success=False, message=NO_WAY_MESSAGE)
         blocking = blocking_exit_challenges(target)
         if blocking:
             return ActionResult(

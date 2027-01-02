@@ -91,6 +91,7 @@ if TYPE_CHECKING:
     from world.magic.models import PortalAnchor
 
 _EXIT_TYPECLASS = "typeclasses.exits.Exit"
+_SEARCH_LEVEL = "search_level"
 
 
 def _resolve_area(area_id: Any) -> Area | None:
@@ -2218,6 +2219,20 @@ def _open_or_close_way_back(exit_obj: ObjectDB, was: str, kind: str) -> str | No
     return None
 
 
+def _is_check_level(level: object) -> bool:
+    """Whether a check can be rolled at this level: not below 0, nor past the top baseline."""
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.services import difficulty_points  # noqa: PLC0415
+
+    if not isinstance(level, int) or level < 0:
+        return False
+    try:
+        difficulty_points(level)
+    except ModifierConfigError:
+        return False
+    return True
+
+
 def _replace_aliases(exit_obj: ObjectDB, listed: str) -> str:
     """Give the exit exactly the aliases in a comma list; the note that says so."""
     wanted = [a.strip() for a in listed.split(",") if a.strip()]
@@ -2229,11 +2244,12 @@ def _replace_aliases(exit_obj: ObjectDB, listed: str) -> str:
 
 @dataclass
 class StaffSetExitDetailAction(_WorldBuilderAction):
-    """Edit an exit's kind/openness/aliases (#3269 Phase B).
+    """Edit an exit's kind/openness/aliases/secrecy (#3269 Phase B).
 
     Kwargs: ``exit_id``, optional ``kind`` (open_way/door/window), ``is_open`` (bool),
-    ``aliases`` (comma list — replaces the alias set). Switching to WINDOW
-    auto-opens unless ``is_open`` is passed explicitly — a closed window
+    ``aliases`` (comma list — replaces the alias set), ``search_level`` (the level a search
+    must beat to find this side of the exit; None makes it an ordinary exit, #6300). Switching
+    to WINDOW auto-opens unless ``is_open`` is passed explicitly — a closed window
     blocks traversal, so a bare kind-flip must never sever a live link. Making an
     exit an open way, or making one something else, changes the way back too (#6091).
     """
@@ -2255,6 +2271,9 @@ class StaffSetExitDetailAction(_WorldBuilderAction):
         exit_obj = _resolve_exit(kwargs.get("exit_id"))
         if exit_obj is None:
             return ActionResult(success=False, message=_NO_SUCH_EXIT_MSG)
+        search_level = kwargs.get(_SEARCH_LEVEL)
+        if search_level is not None and not _is_check_level(search_level):
+            return ActionResult(success=False, message=f"No check has level {search_level}.")
         exit_profile = ExitProfile.get_or_create_for_exit(exit_obj)
         notes = []
         kind = (kwargs.get("kind") or "").strip().lower()
@@ -2272,6 +2291,8 @@ class StaffSetExitDetailAction(_WorldBuilderAction):
                 notes.append("opened (a closed window blocks traversal)")
         if kwargs.get("is_open") is not None:
             exit_profile.is_open = bool(kwargs.get("is_open"))
+        if _SEARCH_LEVEL in kwargs:  # None is a choice: it makes the exit an ordinary one
+            exit_profile.search_level = search_level
         exit_profile.save()
         if kwargs.get("aliases") is not None:
             notes.append(_replace_aliases(exit_obj, str(kwargs.get("aliases"))))

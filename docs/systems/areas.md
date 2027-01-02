@@ -683,8 +683,8 @@ at a time — the fix for the per-room-query blowup that breaks naive BFS at
 scale. Crosses Area boundaries freely (#2223, ADR-0120): the exit graph IS the
 connectivity — any room-level `Exit` is a valid hop whatever Area it lands in,
 with no separate Area-to-Area adjacency model to consult. It goes
-through published, publicly listed rooms only (#1287) and takes no locked exit, so a route never
-reveals a private room or a draft. Capped at `settings.TRAVEL_MAX_HOPS` (default 50), hop-counted across
+through published, publicly listed rooms only (#1287) and takes no locked or secret exit, so a route never
+reveals a private room, a draft or a secret way (#6300). Capped at `settings.TRAVEL_MAX_HOPS` (default 50), hop-counted across
 Area boundaries the same as within one. Returns `None` when unreachable, the
 destination isn't public, or the route would exceed the hop cap; returns `[]`
 when already at the destination.

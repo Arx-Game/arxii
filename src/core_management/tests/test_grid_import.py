@@ -125,6 +125,7 @@ class GridImportTests(TestCase):
         self.assertTrue(north_profile.is_open)
         self.assertTrue(north_profile.is_locked)
         self.assertEqual(north_profile.lock_level, 3)
+        self.assertEqual(north_profile.search_level, 4)
 
         south = ObjectDB.objects.get(
             db_location=market.objectdb, db_key="south", db_typeclass_path="typeclasses.exits.Exit"

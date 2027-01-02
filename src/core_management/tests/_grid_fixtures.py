@@ -124,6 +124,7 @@ def build_sample_grid() -> SimpleNamespace:  # noqa: PLR0915
         is_open=True,
         is_locked=True,
         lock_level=3,
+        search_level=4,
     )
 
     south_exit = evennia_create.create_object(

@@ -551,8 +551,13 @@ def passes_concealment_check(
 
     Returns:
         True if no active concealment exists or the observer has detected every
-        active concealment instance on the target.
+        active concealment instance on the target. False for a secret exit the
+        observer has not found (#6300).
     """
+    from evennia_extensions.services.exits import is_unfound_secret  # noqa: PLC0415
+
+    if target.destination is not None and is_unfound_secret(target, actor):
+        return False
     handler = _conditions_handler(target)
     if handler is None:
         concealments = active_concealments(target)

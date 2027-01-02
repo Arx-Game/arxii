@@ -19,6 +19,7 @@ from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from commands.exceptions import CommandError
+from evennia_extensions.services.exits import learn_exit
 from world.conditions.services import can_perceive, is_concealed
 from world.magic.services.perks import in_a_fight
 from world.npc_services.expulsion_services import active_bar_for
@@ -81,6 +82,7 @@ def _bring(follower: ObjectDB, exit_obj: ObjectDB, landed: ObjectDB) -> None:
     if refusal is not None:
         _leave_behind(follower, refusal)
         return
+    learn_exit(exit_obj, follower)  # they watch their leader go through (#6300)
     follower.ndb.led_to = landed
     try:
         refusal = TraverseExitAction().run(follower, target=exit_obj).message

@@ -388,7 +388,7 @@ class RoomProfileAdmin(admin.ModelAdmin):
 
 @admin.register(ExitProfile)
 class ExitProfileAdmin(admin.ModelAdmin):
-    """Staff set an exit's kind and its lock here: whether it is locked and at what level."""
+    """Staff set an exit's kind, its lock, and whether it is secret and who has found it."""
 
     list_display: ClassVar[list[str]] = [
         "objectdb",
@@ -396,10 +396,11 @@ class ExitProfileAdmin(admin.ModelAdmin):
         "is_open",
         "is_locked",
         "lock_level",
+        "search_level",
     ]
     list_filter: ClassVar[list[str]] = ["exit_kind", "is_open", "is_locked"]
     search_fields: ClassVar[list[str]] = ["objectdb__db_key"]
-    autocomplete_fields: ClassVar[list[str]] = ["objectdb"]
+    autocomplete_fields: ClassVar[list[str]] = ["objectdb", "found_by"]
 
 
 @admin.register(RoomSizeTier)

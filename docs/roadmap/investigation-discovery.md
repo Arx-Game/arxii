@@ -32,6 +32,9 @@ Every player-facing detail — clue text, difficulties, eligibility, research ma
 - **Clue model** (#1144) — Target-polymorphic pointer; absorbs the old codex `CodexClue`.
 - **Investigation skill + Search/Research CheckTypes** (#1145) — seed data.
 - **`search` action + declarative AP/fatigue cost on the `Action` base** (#1154 A/B).
+- **Secret exits and one search check** (#6300, ADR-6300): staff make one side of an exit secret
+  and a search finds it. Clues, hidden people, traps and secret exits all roll the same Search
+  check. Telling someone else about a secret exit is not built.
 - **Eligibility gating** (#1154 C) — predicate access layer over the skill check.
 - **RESEARCH project kind** (#1146) — collaborative, AP-funded, floored progress. The
   weekly setback is not on the game clock: it waits for its bad-luck roll.

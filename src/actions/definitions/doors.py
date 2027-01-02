@@ -39,7 +39,7 @@ from actions.target_menu_types import MenuTargetKind
 from actions.types import ActionContext, ActionResult, TargetType
 from core.message_text import as_written
 from evennia_extensions.models import ExitProfile
-from evennia_extensions.services.exits import is_locked, is_open_way, set_locked
+from evennia_extensions.services.exits import is_locked, is_open_way, is_secret, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from flows.service_functions.perception_registry import resolve_broadcast_exclusions
@@ -110,8 +110,10 @@ KNOCK_WHERE_MESSAGE = "Knock at one of the exits in this room."
 
 
 def _door_words(exit_obj: ObjectDB | None) -> str:
-    """How a knock names a door: by its exit, or not at all when its resident is away."""
-    if exit_obj is None or door_is_withheld(exit_obj):
+    """How a knock names a door: by its exit, or not at all.
+
+    Not when the exit is secret (#6300), nor when its resident is away."""
+    if exit_obj is None or is_secret(exit_obj) or door_is_withheld(exit_obj):
         return _UNNAMED_DOOR
     if apartment_left_by(exit_obj) is not None:
         return "the door"

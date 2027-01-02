@@ -921,6 +921,20 @@ class ExitProfile(SharedMemoryModel):
             "Unlocking leaves it as it was."
         ),
     )
+    search_level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Blank for an ordinary exit. With a level, the exit is secret: only a character who "
+            "has found it sees it, and a room search finds it at that level's difficulty."
+        ),
+    )
+    found_by = models.ManyToManyField(
+        "arxii.CharacterSheet",
+        blank=True,
+        related_name="found_secret_exits",
+        help_text="The characters who have found this exit, for as long as it is secret.",
+    )
 
     class Meta:
         app_label = "arxii"

@@ -396,11 +396,7 @@ def search_room(
 
     Returns the clues found this search (empty if the searcher has no roster entry).
     """
-    from world.checks.services import (  # noqa: PLC0415
-        difficulty_points,
-        perform_check_with_modifiers,
-        settle_silent_find,
-    )
+    from world.checks.services import difficulty_points, search_finds  # noqa: PLC0415
     from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
@@ -421,15 +417,10 @@ def search_room(
             continue
         if not _placement_passes_eligibility(placement, character, context_holder):
             continue
-        result = perform_check_with_modifiers(
-            character,
-            search_check_type,
-            target_difficulty=difficulty_points(placement.detect_difficulty_level),
-            silent=True,
-        )
-        if result.outcome is None or result.outcome.success_level < 0:
+        if not search_finds(
+            character, search_check_type, difficulty_points(placement.detect_difficulty_level)
+        ):
             continue
-        settle_silent_find(character, result)
         find_clue(roster_entry, clue)
         found.append(clue)
     if found:

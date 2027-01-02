@@ -141,6 +141,7 @@ def _exit_profile_fields(exit_obj) -> dict:
         "is_open": profile.is_open,
         "is_locked": profile.is_locked,
         "lock_level": profile.lock_level,
+        "search_level": profile.search_level,
     }
 
 

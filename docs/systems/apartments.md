@@ -74,7 +74,8 @@ grid export) see no text for an untouched apartment room.
 - `forcing_refused`: picking, breaking (`PickLockAction`, `BreakExitAction`) and
   `strike_thing` refuse the door unless the resident allows it (`door allow <exit>`,
   `door forbid <exit>`). Such a door is not offered as something to strike in a fight.
-- `hidden_door_ids(hall, viewer)`: the door of a resident who is away (`activity_state`
+- `hidden_door_ids(room, viewer)`: in any room, the secret exits the viewer has not found
+  (#6300, `mechanics.md`). In a hall, also the door of a resident who is away (`activity_state`
   not active: no sign-in for 30 days or a declared hiatus) or is retired or dead is not
   listed, named or walked through. A captured or comatose character whose player is about
   keeps their door,

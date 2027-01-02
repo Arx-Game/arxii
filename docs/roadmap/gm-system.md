@@ -502,9 +502,8 @@ Delivered:
   `.update()`, matching its two peers. A bulk update sends no `post_save`, so the identity
   map kept serving a stale `is_armed` and the GM's own listing would have lied.
 
-Player half ✅ (#3011): `search` now rolls each hidden armed trap's own
-`detect_check_type` (a sibling of `world.clues.services.search_room`, since traps carry
-their own check type/difficulty and don't slot into the shared Search roll), giving a
+Player half ✅ (#3011): `search` rolls for each hidden armed trap (with the one room search
+since #6300; a trap's own `detect_check_type` is for walking into it), giving a
 player their first `trap_id` and closing the loop into the pre-existing `disarm_trap`.
 `RoomTrapViewSet` (`GET /api/room-features/traps/`) is the read surface —
 personal like `ComfortViewSet`, armed traps that are `is_hidden=False` or already

@@ -133,6 +133,7 @@
 ### ExitProfile
 **Foreign Keys:**
   - objectdb -> evennia.ObjectDB [OneToOne]
+  - found_by -> character_sheets.CharacterSheet [M2M]
 **Pointed to by:**
   - apartment_room <- apartments.ApartmentRoom
   - bars_details <- room_features.ExitBarsDetails
@@ -1905,6 +1906,7 @@
   - origin_slots <- character_creation.CharacterOriginSlot
   - enemies <- character_sheets.CharacterEnemy
   - audere_offers <- magic.PendingAudereOffer
+  - found_secret_exits <- evennia_extensions.ExitProfile
   - legend_contributions <- societies.LegendContribution
   - legend_recognition_evidence <- societies.LegendRecognitionEvidence
   - protected_by_recognition_evidence <- societies.LegendRecognitionEvidence
@@ -2390,6 +2392,7 @@
 - `resolve_standing(roller_points: 'int', target_points: 'int', *, ranks: 'Sequence[RankStep] | None' = None, roller_rank_shift: 'int' = 0) -> 'CheckStanding' - Band positions, the slide and the chart for one check, without rolling.`
 - `roll_face(character_sheet: 'CharacterSheet', interaction: 'Interaction | None') -> 'Persona | None' - The face ``character_sheet`` rolls under on ``interaction``, read at the time of asking.`
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
+- `search_finds(character: 'ObjectDB', search_check_type: 'CheckType', difficulty: int) -> bool - Roll one search of a room against one hidden thing; whether it is found (#6300).`
 - `settle_silent_find(character: 'ObjectDB', result: 'CheckResult') -> None - Record what a silent roll earned, once it found what was hidden (#5618).`
 - `social_rank_shift(character: 'ObjectDB', check_type: 'CheckType') -> int - Whole ranks a card adds to the ROLLER's rank on a social check (#5381 call 102).`
 - `strength_table(baselines: 'BaselineTable | None' = None, tiers: 'TierTable | None' = None) -> 'BaselineTable' - Each CHECK level's whole strength, its baseline plus its tier bonus, as one table (#6080).`
@@ -3772,6 +3775,7 @@
 - `condition_penalty_percent(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> int - How much the bearer's cards scale each check penalty ``condition`` gives (#5381).`
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
 - `condition_template_named(name: str) -> world.conditions.models.ConditionTemplate | None - The condition template called ``name``, or None when no such template exists.`
+- `conditions_without_a_wound(target_sheet: 'CharacterSheet') -> list[world.conditions.models.ConditionInstance] - The live conditions on a patient that no ``Wound`` carries, oldest first (#6238).`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
 - `deal_condition_harm(*, payload: object, damage_type: str) -> None - Deal the applied condition's severity as damage that never kills (#3771).`
 - `decay_all_conditions_tick() -> world.conditions.types.DecayTickSummary - Scheduler entry point. Decays all opt-in conditions by one tick.`
@@ -12477,12 +12481,15 @@
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
 - `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet', *, danger_is_new: 'bool' = True) -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
+- `forced_distinctions(grants: 'Sequence[SpeciesGiftGrant]') -> 'list[Distinction]' - The cards these grants force on a character.`
+- `in_damaging_stage(instance) -> 'bool' - Whether the instance's current stage deals damage (Burning and worse, as authored).`
 - `provision_species_gifts(sheet: 'CharacterSheet', *, resonances: 'Sequence[Resonance]' = ()) -> 'list[CharacterGift]' - Mint the species' Minor Gift(s) + latent GIFT thread + any drawback. Idempotent.`
 - `provision_starting_languages(sheet: 'CharacterSheet', *, beginnings: 'Beginnings | None') -> 'list[Language]' - Grant CG starting languages as fluent CharacterTraitValue rows. Idempotent.`
 - `reconcile_sun_exposure_safely(character) -> 'None' - Best-effort sun reconcile for hook/cron call sites (#2846).`
 - `reconcile_sunlight_exposure(character, room) -> 'None' - Reconcile the Sunlight Exposure condition to the character's felt sun exposure`
 - `remove_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, remove_all_stacks: bool = True, include_suppressed: bool = False) -> bool - Remove a condition from a target.`
 - `run_reconcile_safely(character, reconcile, label: 'str') -> 'None' - Best-effort celestial reconcile for hook/cron call sites (#2846/#2845).`
+- `set_stage_from_severity(instance: world.conditions.models.ConditionInstance) -> world.conditions.models.ConditionStage | None - Put ``instance`` at the stage its severity has reached, and return that stage (#5381).`
 - `species_gift_grants(species: 'Species | None', base_species: 'Species | None' = None) -> 'list[SpeciesGiftGrant]' - The gift grants a character of ``species`` is given at creation (#1580, #5206).`
 - `species_innate_distinction_ids(species, base_species=None) -> 'set[int]' - Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).`
 - `starting_languages(species: 'Species | None', beginnings: 'Beginnings | None', base_species: 'Species | None' = None) -> 'list[Language]' - The languages a new character starts fluent in (#2993, #5206).`

@@ -929,6 +929,30 @@ door. `is_open_way` refuses knocking, locking and new bars.
 `StaffSetExitDetailAction` changes the way back too when an exit becomes an open way or stops
 being one, and refuses to open one that is locked or barred.
 
+### An exit can be secret (#6300, ADR-6300)
+
+`ExitProfile.search_level` is blank for an ordinary exit. With a level, that side of the way is
+secret: `ExitProfile.found_by` lists the characters who know it, and nobody else has a sign of it.
+Each direction is its own exit, so the way back is ordinary unless it has a level too. Staff set
+the level in the Atlas's exit editor (`staff_set_exit_detail`, `search_level`) or on the Exit
+profiles admin page, and a grid export carries it. All of it is in
+`evennia_extensions.services.exits`:
+
+- `is_secret(exit)`: for whatever answers for everyone. The city map and the building map draw no
+  way that is secret from either side. `find_route`, `expel` and the flight from the sun never
+  take one.
+- `is_unfound_secret(exit, viewer)` and `unfound_secret_exits(room, viewer)`: for one character.
+  `hidden_door_ids` (the room panel, the room text, going through, typed exits) and
+  `passes_concealment_check` (name search, the exit menu, things to strike) both read it, so a new
+  surface that asks either of them is right already. `CmdExit.access` reads it, so a typed name is
+  no command at all. Staff and a GM running a scene see every exit.
+- `learn_exit`: the one writer of `found_by`. A search (`search_room_exits`), coming out through
+  the exit (`learn_way_back`, from `Character.at_post_move`) and following someone through it
+  (`following._bring`) write there.
+
+Others see a person leave by a secret exit but not where to, and arrive from one but not where
+from. A knock names no secret exit.
+
 ### Locks carry a level (#5350)
 
 An exit's lock is two columns on `ExitProfile`: `is_locked` and `lock_level` (default 1). Read and

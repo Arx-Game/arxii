@@ -278,6 +278,21 @@ def settle_silent_find(character: "ObjectDB", result: "CheckResult") -> None:
     _kindle_long_odds(character, result)
 
 
+def search_finds(character: "ObjectDB", search_check_type: "CheckType", difficulty: int) -> bool:
+    """Roll one search of a room against one hidden thing; whether it is found (#6300).
+
+    Every deliberate search rolls here: clues, hidden people, traps and secret exits. What is
+    hidden brings its own difficulty, in points, and nothing else. A miss leaves no trace.
+    """
+    result = perform_check_with_modifiers(
+        character, search_check_type, target_difficulty=difficulty, silent=True
+    )
+    if result.outcome is None or result.outcome.success_level < 0:
+        return False
+    settle_silent_find(character, result)
+    return True
+
+
 def _kindle_long_odds(character: "ObjectDB", result: "CheckResult") -> None:
     """Kindle the resonances a roll at long odds reaches (#5614).
 
