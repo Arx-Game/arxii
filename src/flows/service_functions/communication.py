@@ -12,6 +12,8 @@ from flows.service_functions.perception_registry import (
 )
 from flows.service_functions.serializers.room_state import build_room_state_payload
 from world.scenes.constants import InteractionMode
+from world.scenes.mute_services import ic_muter_account_ids
+from world.scenes.name_search import worn_persona
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -118,6 +120,10 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
     if echo_of is not None:
         # The caller wrote this line, so they read it even while unconscious.
         excluded.discard(caller.obj)
+        # Both sends below are roleplay, so a listener who muted this face misses them.
+        face = worn_persona(caller.obj)
+        muters = ic_muter_account_ids(persona=face) if face is not None else set()
+        excluded |= {obj for obj in location.contents if obj.db_account_id in muters}
     if echo_of is None or echo_to is None:
         lines = [(echo_of, excluded)]
     else:

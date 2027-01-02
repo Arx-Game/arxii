@@ -178,7 +178,7 @@ typed, and threading, muting, comprehension and search keep reading it.
 - **Web, REST:** `InteractionListSerializer.line` (`get_line`), from the per-viewer
   name `get_persona` resolves (#1109) and the per-viewer content `get_content`
   produces (a muted row stays blank). Telnet has no row to blank, so a reader who IC-muted the
-  writer is sent no line at all (`mute_services.listeners_told_nothing_by`).
+  writer is sent no line at all (`message_location`, `mute_services.listeners_told_nothing_by`).
 - **Telnet:** `broadcast_pose` (`src/actions/definitions/communication.py`) sends a pose for
   both `PoseAction` and the web's `submit-pose` (#5759). It broadcasts `render_line("{caller}",
   POSE, text, place_name=..., actor_name=<persona name>)` through `message_location`, whose

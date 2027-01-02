@@ -492,6 +492,9 @@ class SwearingACovenant(_SeededRituals):
         """Regression for #6284. No words gave the name, the type, the oath or the vows."""
         draft = "ritual draft Covenant Formation invite=Corvin"
         self.assertIn("name=, type=, oath=", self.telnet(self.ysmay, draft))
+        # A court needs a leader, which no founding rite names, so it could never fire.
+        court = f"{draft} name=The Iron Court type=court oath=Kneel."
+        self.assertIn("type= must be one of: durance, battle.", self.telnet(self.ysmay, court))
         battle = f"{draft} name=The Iron Muster type=battle oath=Hold the pass."
         self.assertIn(
             "binding= must be one of: standing, campaign.", self.telnet(self.ysmay, battle)

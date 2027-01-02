@@ -791,7 +791,7 @@ adapter-dispatched token parsing (`src/commands/ritual_adapters.py`):
 
 **Formation:**
 1. Founder: `ritual draft Covenant Formation invite=<char>[,<char>] name=<name>
-   type=durance|battle|court oath=<words> role=<vow>` (a battle covenant also takes `binding=`).
+   type=durance|battle oath=<words> role=<vow>` (a battle covenant also takes `binding=`).
    The `CovenantFormationAdapter` sends what the web form sends.
 2. Each of the others: `ritual join <id> role=<vow>`. Then the founder fires it.
 

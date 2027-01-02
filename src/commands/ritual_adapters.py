@@ -17,8 +17,6 @@ from commands.exceptions import CommandError
 from world.magic.types.sessions import RitualSessionReferenceSpec
 
 if TYPE_CHECKING:
-    from django.db.models import TextChoices
-
     from world.covenants.models import Covenant
     from world.magic.models.rituals import Ritual
     from world.magic.models.sessions import RitualSession
@@ -220,11 +218,11 @@ def _vow_reference(name: str, covenant_type: str | None) -> RitualSessionReferen
     return RitualSessionReferenceSpec(kind=ReferenceKind.COVENANT_ROLE, ref_covenant_role=vow)
 
 
-def _pick(word: str, typed: str, choices: type[TextChoices]) -> str:
-    """The stored value of the choice ``typed``, refused with the choices there are."""
+def _pick(word: str, typed: str, choices: list[str]) -> str:
+    """``typed`` as one of the stored values ``choices``, refused with the values there are."""
     value = typed.strip().lower()
-    if value not in choices.values:
-        msg = f"{word}= must be one of: {', '.join(choices.values)}."
+    if value not in choices:
+        msg = f"{word}= must be one of: {', '.join(choices)}."
         raise CommandError(msg)
     return value
 
@@ -244,7 +242,9 @@ class CovenantFormationAdapter(RitualDraftAdapter):
         if missing:
             msg = f"A new covenant also needs {', '.join(f'{word}=' for word in missing)}."
             raise CommandError(msg)
-        covenant_type = _pick("type", kwargs["type"], CovenantType)
+        # A court is not founded this way: it needs a leader (``create_covenant``).
+        founded_here = [kind for kind in CovenantType.values if kind != CovenantType.COURT]
+        covenant_type = _pick("type", kwargs["type"], founded_here)
         session_kwargs = {
             "name": kwargs["name"].strip(),
             "covenant_type": covenant_type,
@@ -252,7 +252,7 @@ class CovenantFormationAdapter(RitualDraftAdapter):
         }
         if covenant_type == CovenantType.BATTLE:
             session_kwargs["battle_binding"] = _pick(
-                "binding", kwargs.get("binding", ""), BattleBinding
+                "binding", kwargs.get("binding", ""), BattleBinding.values
             )
         return DraftParse(
             session_kwargs=session_kwargs,

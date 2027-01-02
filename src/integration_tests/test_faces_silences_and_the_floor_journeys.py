@@ -19,6 +19,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomP
 from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
 from web.api.mixins import ACTING_CHARACTER_HEADER
+from world.areas.services import get_room_profile
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.conditions.factories import (
@@ -33,7 +34,7 @@ from world.roster.factories import RosterEntryFactory
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.block_services import create_block, lift_block
-from world.scenes.factories import PersonaDiscoveryFactory
+from world.scenes.factories import PersonaDiscoveryFactory, PlaceFactory
 from world.scenes.friend_services import friender_accounts, is_friend
 from world.scenes.models import Block, BlockContactFlag, Friendship, Mute, Persona, Scene
 from world.scenes.mute_services import set_mute
@@ -624,6 +625,13 @@ class TurningDownTheNoise(JourneyCase):
         }
         for typed, words in lines.items():
             self.telnet(self.hobb, typed)
+            self.assertTold(self.bram, words)
+            self.assertNotTold(self.ysmay, words)
+        # A line at a place reaches the rest of the room by a second send.
+        hearth = PlaceFactory(room=get_room_profile(self.lantern), name="The Hearth")
+        self.assertIn("You join The Hearth.", self.telnet(self.hobb, "places join The Hearth"))
+        for mode, words in (("pose", "stirs the embers."), ("emit", "Sparks leap up.")):
+            self.web(self.hobb, mode, text=words, place=hearth.pk)
             self.assertTold(self.bram, words)
             self.assertNotTold(self.ysmay, words)
         self.telnet(self.ysmay, "mute lift Hobb")
