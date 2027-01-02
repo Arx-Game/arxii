@@ -276,17 +276,26 @@ export interface MapLabel {
   y: number;
 }
 
-/** The nearest room to the middle of a group, so a bent neighborhood's name lands inside it. */
-export function middleRoom(rooms: PlacedRoom[]): PlacedRoom {
+/** The nearest room to the middle of a group. */
+export const middleRoom = (rooms: PlacedRoom[]): PlacedRoom => fromTheMiddle(rooms)[0];
+
+/** Pixels a letter and a line of a name take on the map, with its outline. */
+const LETTER = 9;
+const LINE = 20;
+
+/** The rooms of a group from its middle outward, so a bent neighborhood's name lands inside it. */
+function fromTheMiddle(rooms: PlacedRoom[]): PlacedRoom[] {
   const x = rooms.reduce((sum, room) => sum + room.x, 0) / rooms.length;
   const y = rooms.reduce((sum, room) => sum + room.y, 0) / rooms.length;
   const away = (room: PlacedRoom) => Math.hypot(room.x - x, room.y - y);
-  return rooms.reduce((best, room) => (away(room) < away(best) ? room : best), rooms[0]);
+  return [...rooms].sort((a, b) => away(a) - away(b));
 }
 
 /**
  * The names drawn over the map at this zoom: neighborhoods, then the areas they are in once
- * the map is too small to read those. Empty while the rooms carry their own names.
+ * the map is too small to read those. Empty while the rooms carry their own names. The
+ * largest group is named first. A name that would be drawn over one already there moves to
+ * another room of its group, and is left out when none has the space.
  */
 export function mapLabels(model: CityModel, floor: number, scale: number): MapLabel[] {
   if (scale >= ROOM_NAMES_FROM) return [];
@@ -301,10 +310,20 @@ export function mapLabels(model: CityModel, floor: number, scale: number): MapLa
     const id = wide ? parent.id : room.area_id;
     groups.set(id, [...(groups.get(id) ?? []), room]);
   }
-  return [...groups].map(([id, rooms]) => {
-    const middle = middleRoom(rooms);
-    return { id, ...mapName(model.areaById.get(id)?.name ?? ''), x: middle.x, y: middle.y };
-  });
+  const labels: MapLabel[] = [];
+  for (const [id, rooms] of [...groups].sort(([, a], [, b]) => b.length - a.length)) {
+    const name = mapName(model.areaById.get(id)?.name ?? '');
+    const place = fromTheMiddle(rooms).find((room) =>
+      labels.every(
+        (label) =>
+          Math.abs(label.x - room.x) * scale >=
+            ((label.text.length + name.text.length) / 2) * LETTER ||
+          Math.abs(label.y - room.y) * scale >= LINE
+      )
+    );
+    if (place) labels.push({ id, ...name, x: place.x, y: place.y });
+  }
+  return labels;
 }
 
 /** A name in up to four short lines, for a square. */

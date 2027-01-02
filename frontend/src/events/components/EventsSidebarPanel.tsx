@@ -57,12 +57,21 @@ export function EventsSidebarPanel() {
 
       <div className="flex-1 overflow-y-auto">{renderResults()}</div>
 
-      <div className="border-t px-3 py-2">
+      <div className="flex justify-center gap-4 border-t px-3 py-2">
+        <a
+          href={urls.eventCreate()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          Create Event
+          <ExternalLink className="h-3 w-3" />
+        </a>
         <a
           href={urls.eventsList()}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
           View All Events
           <ExternalLink className="h-3 w-3" />
