@@ -861,12 +861,17 @@ def _closed_ids(draft: CharacterDraft) -> set[int]:
 
 
 def _innate_ids(draft: CharacterDraft) -> set[int]:
-    """Ids granted automatically by the draft's species. Called by ``_hidden_ids``."""
+    """Ids granted automatically by the draft's species, and any that cannot be held with
+    one of them (#6272). Called by ``_hidden_ids``."""
     if draft.selected_species_id is None:
         return set()
     from world.species.services import species_innate_distinction_ids  # noqa: PLC0415
 
-    return set(species_innate_distinction_ids(draft.selected_species, draft.layered_base_species))
+    innate = species_innate_distinction_ids(draft.selected_species, draft.layered_base_species)
+    if not innate:
+        return innate
+    clashing = Distinction.objects.filter(mutually_exclusive_with__in=innate)
+    return innate | set(clashing.values_list("id", flat=True))
 
 
 def visible_offers(draft: CharacterDraft) -> dict[int, DistinctionOffer]:

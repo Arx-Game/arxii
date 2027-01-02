@@ -1,4 +1,4 @@
-"""What vampires, dhampirs and lycans carry, and an NPC's social action on a player (#5662).
+"""What the sun, hunger and the moon do to some species, and NPCs' social actions (#5662).
 
 The code finds sunlight and hunger by a tag on a distinction, and the moon by the condition a
 lycan's gift gives. Production held none of them, so no vampire minded the sun and no lycan
@@ -74,6 +74,7 @@ _CARRIED = (
     ("Vampire", _HUNGER),
     ("Dhampir", _ALLERGY),
     ("Dhampir", _HUNGER),
+    ("Nox'alfar", _ALLERGY),
 )
 
 

@@ -57,7 +57,7 @@ function capitalize(s: string): string {
  * clock readout duplicating that number would just be visual noise (review
  * finding, folded in-branch rather than filed). ClockReadout shows what
  * WeatherWidget lacks — season, plus the paused indicator — and keeps the
- * full date/time/phase in the title tooltip. Mirrors WeatherWidget's own
+ * full date and time in the title tooltip. Mirrors WeatherWidget's own
  * hide-until-resolved shape: renders nothing while loading or on error (no
  * `throwOnError` on `useClockQuery` — an errored fetch just resolves
  * `data: undefined`), so there's no layout jump.
@@ -67,12 +67,7 @@ function ClockReadout() {
   if (!clock) return null;
 
   const seasonLabel = capitalize(clock.season);
-  const tooltip = [
-    `${clock.date_display}, ${pad(clock.hour)}:${pad(clock.minute)}`,
-    `(${capitalize(clock.phase)})`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const tooltip = `${clock.date_display}, ${pad(clock.hour)}:${pad(clock.minute)}`;
 
   return (
     <div

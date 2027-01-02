@@ -8,7 +8,7 @@ from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.areas.constants import AreaLevel, GridOrigin
 from world.buildings.constants import PermitEligibility
 from world.forms.constants import HEX_COLOR_PATTERN
-from world.game_clock.constants import Season
+from world.game_clock.constants import Season, TimePhase
 from world.locations.row_lists import LocationRowListsMixin
 
 
@@ -52,6 +52,18 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
         help_text=(
             "Hold this area in one season all year (#6056): its temperature, the weather that "
             "may come and the lines shown. Areas inside inherit it. Blank: the calendar's season."
+        ),
+    )
+    phase = models.CharField(
+        "time of day",
+        max_length=10,
+        choices=TimePhase.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "Hold this area at one time of day (#6267): its sun or moon, the weather that may "
+            "come, the lines and room descriptions shown. Areas inside inherit it. The hour still "
+            "passes. Blank: the clock's time of day."
         ),
     )
     art = models.ForeignKey(
@@ -195,7 +207,7 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
     @property
     def has_own_weather(self) -> bool:
         """Whether weather is rolled for this area, so that no region above it lends its own."""
-        return self.climate_id is not None or bool(self.season)
+        return self.climate_id is not None or bool(self.season) or bool(self.phase)
 
     def __str__(self):
         return f"{self.name} ({self.get_level_display()})"

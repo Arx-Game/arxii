@@ -25,7 +25,10 @@ export const hallKeys = {
 
 const ONE_MINUTE = 60 * 1000;
 
-/** The World band's calendar plate. No `throwOnError` — a clock hiccup shouldn't blank the Hall. */
+/**
+ * The World band's calendar plate. No `throwOnError` — a clock hiccup shouldn't blank the Hall.
+ * Re-polls each minute like `useWeatherConditions`, whose time of day the plate shows beside this hour.
+ */
 export function useClockQuery() {
   const account = useAccount();
   return useQuery({
@@ -33,6 +36,7 @@ export function useClockQuery() {
     queryFn: fetchClockState,
     enabled: !!account,
     staleTime: ONE_MINUTE,
+    refetchInterval: ONE_MINUTE,
   });
 }
 

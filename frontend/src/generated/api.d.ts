@@ -60241,6 +60241,7 @@ export interface components {
       readonly realm: string | null;
       readonly climate: string | null;
       readonly season: string;
+      readonly phase: string;
       /**
        * Drawn on the map of
        * @description A city whose map this place's outdoor rooms are drawn on, though it is no part of that city (#6062). Only the drawing follows it: laws, ownership, weather and the area path go by the parent.
@@ -60285,6 +60286,7 @@ export interface components {
       realms: string[];
       climates: string[];
       seasons: string[];
+      phases: string[];
       cities: components['schemas']['WorldBuilderIdName'][];
       societies: string[];
       permit_options: string[];

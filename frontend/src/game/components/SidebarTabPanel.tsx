@@ -46,13 +46,21 @@ interface SidebarTabPanelProps {
   onTabChange: (tab: string) => void;
 }
 
+const CODEX = 'codex';
+
+const CELL = cn(
+  'flex min-h-11 items-center gap-1.5 rounded px-2 text-left text-xs',
+  'hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+  'aria-pressed:bg-accent aria-pressed:font-medium'
+);
+
 /** The nine reference sections under the Actions fold, in the demo's order. */
 const SECTIONS: Array<{ key: string; label: string; Icon: typeof Users }> = [
   { key: 'who', label: 'Who', Icon: Users },
   { key: 'map', label: 'Map', Icon: MapIcon },
   { key: 'stories', label: 'Stories', Icon: Scroll },
   { key: 'events', label: 'Events', Icon: Calendar },
-  { key: 'codex', label: 'Codex', Icon: BookOpen },
+  { key: CODEX, label: 'Codex', Icon: BookOpen },
   { key: 'status', label: 'Status', Icon: Activity },
   { key: 'inventory', label: 'Items', Icon: Backpack },
   { key: 'journal', label: 'Journal', Icon: PenLine },
@@ -63,7 +71,8 @@ const SECTIONS: Array<{ key: string; label: string; Icon: typeof Users }> = [
  * The Here panel's body (#3856 PR 3, the approved demo's side panel): the room
  * view with an "Actions" fold at its foot holding the nine reference sections
  * as a grid, open by default and folding on its arrow; pressing a section
- * shows it in place of the room with a "<room>" way back at its top. It
+ * shows it in place of the room with a "Back to <room>" bar at its top, and
+ * pressing it again closes it. Codex alone is a link, to the Codex page. It
  * replaces the nine-trigger tab row that used to sit above the room. Every
  * section keeps its panel and mounts lazily, on first open, as before.
  */
@@ -125,28 +134,36 @@ export function SidebarTabPanel({
         )}
       </summary>
       <div className="grid grid-cols-3 gap-0.5 px-2 pb-2">
-        {SECTIONS.map(({ key, label: name, Icon }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={activeTab === key}
-            className={cn(
-              'flex min-h-11 items-center gap-1.5 rounded px-2 text-left text-xs',
-              'hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              'aria-pressed:bg-accent aria-pressed:font-medium'
-            )}
-            onClick={() => handleTabChange(key)}
-          >
-            <Icon aria-hidden="true" className="h-3 w-3 shrink-0 opacity-60" />
-            {name}
-            {key === 'stories' && openStories > 0 && (
-              <>
-                {' '}
-                <span className="tabular-nums text-muted-foreground">{openStories}</span>
-              </>
-            )}
-          </button>
-        ))}
+        {SECTIONS.map(({ key, label: name, Icon }) => {
+          const icon = <Icon aria-hidden="true" className="h-3 w-3 shrink-0 opacity-60" />;
+          if (key === CODEX) {
+            // A new tab: leaving the game page takes the character out of the world.
+            return (
+              <a key={key} href="/codex" target="_blank" rel="noreferrer" className={CELL}>
+                {icon}
+                {name}
+              </a>
+            );
+          }
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={activeTab === key}
+              className={CELL}
+              onClick={() => handleTabChange(activeTab === key ? 'room' : key)}
+            >
+              {icon}
+              {name}
+              {key === 'stories' && openStories > 0 && (
+                <>
+                  {' '}
+                  <span className="tabular-nums text-muted-foreground">{openStories}</span>
+                </>
+              )}
+            </button>
+          );
+        })}
       </div>
     </details>
   );
@@ -156,12 +173,12 @@ export function SidebarTabPanel({
       <div className="flex h-full flex-col">
         <button
           type="button"
-          className="flex min-h-11 w-full items-center gap-1 px-3 text-left text-xs text-muted-foreground hover:text-foreground"
+          className="flex min-h-11 w-full items-center gap-1 border-b bg-muted/40 px-3 text-left text-sm hover:bg-accent"
           title={label}
           onClick={() => handleTabChange('room')}
         >
-          <ChevronLeft aria-hidden="true" className="h-3 w-3 shrink-0" />
-          <span className="truncate">{label}</span>
+          <ChevronLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="truncate">Back to {label}</span>
         </button>
         <div className="min-h-0 flex-1">
           {sectionContent(activeTab, activatedTabs, {
@@ -216,15 +233,6 @@ function sectionContent(tab: string, activated: Set<string>, panels: SectionPane
       return panels.storiesPanel ?? quiet('No stories.');
     case 'events':
       return panels.eventsPanel;
-    case 'codex':
-      // A new tab: leaving the game page takes the character out of the world.
-      return (
-        <p className="p-3 text-sm">
-          <a href="/codex" target="_blank" rel="noreferrer" className="underline">
-            Open the Codex
-          </a>
-        </p>
-      );
     case 'status':
       return <div className="p-3">{panels.statusPanel ?? quiet('No status.', false)}</div>;
     case 'inventory':

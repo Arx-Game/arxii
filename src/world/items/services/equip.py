@@ -85,6 +85,39 @@ def equip_item(
     return equipped
 
 
+def equip_at_every_free_slot(sheet: CharacterSheet, instance: ItemInstance) -> None:
+    """Equip ``instance`` at each of its template's slots that nothing fills yet.
+
+    For items the game puts on a character itself: a gift's natural weapon (#4898) and what
+    comes with a species' weakness (#6272). A slot another item fills is left to that item
+    and logged. A player's own equip swaps instead (``flows...inventory.equip``).
+    """
+    occupied = {
+        (row.body_region, row.equipment_layer): row.item_instance_id
+        for row in EquippedItem.objects.filter(character=sheet)
+    }
+    for slot in instance.template.cached_slots:
+        key = (slot.body_region, slot.equipment_layer)
+        holder_id = occupied.get(key)
+        if holder_id == instance.pk:
+            continue
+        if holder_id is not None:
+            logger.warning(
+                "Item %s not equipped at %s/%s on sheet %s: slot already filled.",
+                instance.pk,
+                slot.body_region,
+                slot.equipment_layer,
+                sheet.pk,
+            )
+            continue
+        equip_item(
+            character_sheet=sheet,
+            item_instance=instance,
+            body_region=slot.body_region,
+            equipment_layer=slot.equipment_layer,
+        )
+
+
 @transaction.atomic
 def unequip_item(*, equipped_item: EquippedItem) -> None:
     """Remove an EquippedItem and invalidate the character's handler cache.

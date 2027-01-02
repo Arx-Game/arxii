@@ -254,7 +254,7 @@ rename entry, or the name-keyed upsert creates a duplicate row.
 Sun vulnerability is a graded continuum, not a boolean:
 
 - **`sun_exposure.felt_sun_exposure(character, room) -> SunExposure`** — one
-  non-negative residual with a full breakdown: base (IC phase × sky exposure —
+  non-negative residual with a full breakdown: base (the area's time of day × sky exposure —
   `is_outdoor`, authored ROOFED/SEALED enclosure blocks; only the sun ever
   counts) − graded shade (radiant cascade `effective_value` + position
   shelter) − clothing coverage (non-revealing garments protect their equipped
@@ -283,6 +283,17 @@ Sun vulnerability is a graded continuum, not a boolean:
   database with the three older stages, save one change at a time: Searing to order 4, Burning
   to order 3, then Sun Sick at order 2 with threshold 4. A check category made after the rows
   takes no sun penalty until staff add its check modifier.
+- **What they start with** (#6272): the default-rows group "Parasol and hooded cloak" makes a
+  Black Parasol (left hand) and a Black Hooded Cloak (head, shoulders, back), each stopping 8
+  of noon's 10, and hangs both on the two sunlight distinctions. A character whose species
+  forces one starts out holding and wearing them. At noon a vampire is at 11 bare, 3 under
+  either one (6, where burning begins, after 6 in-game hours) and 1 under the two (never
+  more than 5). Under either one a dhampir or Nox'alfar feels nothing.
+- **The bane wins over the allergy** (#6272): nobody holds the two together. A vampire who was
+  Nox'alfar gets the bane alone (`forced_distinctions`). When staff change a living
+  character's species, the bane replaces a held allergy, a held bane stays, and the items do
+  not come twice (`_grant_species_distinction_once`). Character creation offers no card that
+  clashes with one the species forces (`offers._innate_ids`).
 - **`sun_refuge.find_sun_refuge` / `flee_to_sun_refuge`** — bounded BFS over
   exits to the nearest shade-safe room (non-public wins ties); the AFK guard
   (`world.conditions.hazard_prompt`, `HazardResponseState`) prompts once on a
@@ -372,8 +383,8 @@ ADR. `ensure_appetite_distinctions` / `ensure_ravenous_condition` /
 seeded content routes through `authored_or_sample` in `_seed_appetite_content`
 (Vesperi is the eighth khati subspecies). In production the default-rows button makes the
 blood appetite with its upkeep, both sunlight distinctions, and the Minor Gifts through
-which Vampire and Dhampir carry them, under PLACEHOLDER names (group "Sunlight and hunger",
-#5662). It makes neither the essence appetite nor the Shade's.
+which Vampire and Dhampir carry them, and Nox'alfar the sunlight allergy, under PLACEHOLDER
+names (group "Sunlight and hunger", #5662). It makes neither the essence appetite nor the Shade's.
 
 ## Moon Control & Lycans (#2845, #4802, ADR-4802)
 

@@ -21,12 +21,14 @@ from world.conditions.services import (
 )
 from world.scenes.round_services import ensure_round_for_acute_condition
 from world.species.models import SpeciesGiftGrant
+from world.species.sun_constants import SUN_ALLERGY_SLUG, SUN_BANE_SLUG
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from world.character_creation.models import Beginnings
     from world.character_sheets.models import CharacterSheet
+    from world.distinctions.models import Distinction
     from world.magic.models.affinity import Resonance
     from world.magic.models.gifts import CharacterGift
     from world.species.models import Language, Species
@@ -252,11 +254,33 @@ def _grant_species_distinction_once(sheet, distinction) -> None:
 
     Uses the canonical grant seam; explicit rank=1 makes a re-finalize a no-op
     (set-only, never a rank-up) so double provisioning cannot escalate the price.
-    """
-    from world.distinctions.services import grant_distinction  # noqa: PLC0415
-    from world.distinctions.types import DistinctionOrigin  # noqa: PLC0415
 
-    grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
+    The items the distinction gives come with the first grant only, worn or held from the
+    start: a vampire arrives under the parasol and hood that keep the sun off (#6272).
+
+    Staff can change a living character's species, so the other sunlight card may be held
+    already. The bane replaces the allergy and the allergy never replaces the bane. A held
+    one is taken to have brought the items when it came, so the change brings none.
+    """
+    from world.distinctions.services import (  # noqa: PLC0415
+        delete_character_distinction,
+        grant_distinction,
+    )
+    from world.distinctions.types import DistinctionOrigin  # noqa: PLC0415
+    from world.items.services.equip import equip_at_every_free_slot  # noqa: PLC0415
+    from world.items.services.narrative_grants import apply_item_grants  # noqa: PLC0415
+
+    held = {row.distinction.slug: row for row in sheet.distinctions.select_related("distinction")}
+    if distinction.slug == SUN_ALLERGY_SLUG and SUN_BANE_SLUG in held:
+        return
+    outgrown = held.get(SUN_ALLERGY_SLUG) if distinction.slug == SUN_BANE_SLUG else None
+    if outgrown is not None:
+        delete_character_distinction(outgrown)
+    granted = grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
+    if distinction.slug in held or outgrown is not None:
+        return
+    for item in apply_item_grants(granted):
+        equip_at_every_free_slot(sheet, item)
 
 
 def total_species_gift_cost(species, base_species=None) -> int:
@@ -301,6 +325,18 @@ def species_gift_grants(
     )
 
 
+def forced_distinctions(grants: Sequence[SpeciesGiftGrant]) -> list[Distinction]:
+    """The cards these grants force on a character.
+
+    No one holds the sunlight bane and the sunlight allergy together, and a character can be
+    one species over another: a vampire who was Nox'alfar has the bane alone (#6272).
+    """
+    cards = [grant.drawback_distinction for grant in grants if grant.drawback_distinction]
+    if any(card.slug == SUN_BANE_SLUG for card in cards):
+        return [card for card in cards if card.slug != SUN_ALLERGY_SLUG]
+    return cards
+
+
 def provision_species_gifts(
     sheet: CharacterSheet, *, resonances: Sequence[Resonance] = ()
 ) -> list[CharacterGift]:
@@ -332,8 +368,8 @@ def provision_species_gifts(
             apply_condition_once(sheet.character, grant.drawback_condition)
         if grant.benefit_condition_id is not None:
             apply_condition_once(sheet.character, grant.benefit_condition)
-        if grant.drawback_distinction_id is not None:
-            _grant_species_distinction_once(sheet, grant.drawback_distinction)
+    for card in forced_distinctions(grants):
+        _grant_species_distinction_once(sheet, card)
     return minted
 
 

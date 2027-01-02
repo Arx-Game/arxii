@@ -282,7 +282,7 @@ describe('GameTopBar', () => {
   });
 
   describe('clock readout (#3412 S4)', () => {
-    it('renders season only (WeatherWidget already shows hh:mm), full date/time/phase in the title tooltip', () => {
+    it('renders season only (WeatherWidget already shows hh:mm), full date and time in the title tooltip', () => {
       mockUseClockQuery.mockReturnValue({
         data: {
           ic_datetime: '2026-08-20T12:00:00Z',
@@ -306,7 +306,7 @@ describe('GameTopBar', () => {
       expect(readout).not.toHaveTextContent('14:05');
       expect(readout).toHaveAttribute(
         'title',
-        'the 12th of the Month of Thawing, Year 1247, 14:05 (Day)'
+        'the 12th of the Month of Thawing, Year 1247, 14:05'
       );
       expect(screen.queryByText('(Paused)')).not.toBeInTheDocument();
     });
