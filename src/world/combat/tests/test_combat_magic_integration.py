@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
+from world.combat.services.techniques.technique_targets import target_prerequisite_refusal
 from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -33,7 +34,6 @@ from world.magic.factories import (
     GiftFactory,
     TechniqueFactory,
 )
-from world.magic.services.targeting import InvalidCastTarget
 from world.magic.types import CastCheck
 from world.mechanics.constants import PropertyHolder
 from world.mechanics.factories import (
@@ -425,112 +425,50 @@ class FullHappyPathTest(TestCase):
 
 
 class CombatTargetPrerequisitesTest(TestCase):
-    """resolve_combat_technique enforces Technique.target_prerequisites (#1793)."""
+    """target_prerequisite_refusal asks Technique.target_prerequisites (#1793).
 
-    def test_resolve_combat_technique_raises_when_target_missing_property(self) -> None:
-        participant, action, _opponent, _anima, technique, _room = _setup_pc_attacking_mook()
-        prereq = PrerequisiteFactory(
+    What a refused cast costs and what the room reads are in test_pc_live_reach.
+    """
+
+    def setUp(self) -> None:
+        self.participant, self.action, self.opponent, _, self.technique, _ = (
+            _setup_pc_attacking_mook()
+        )
+        self.prereq = PrerequisiteFactory(
             property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
         )
-        technique.target_prerequisites.add(prereq)
+        self.technique.target_prerequisites.add(self.prereq)
 
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = make_check_result(2)
-            with self.assertRaises(InvalidCastTarget):
-                resolve_combat_technique(
-                    participant=participant,
-                    action=action,
-                    fatigue_category=ActionCategory.PHYSICAL,
-                    cast_check=CastCheck(check_type=MagicMock(), extra_traits=()),
-                    offense_check_fn=None,
-                )
+    def _refusal(self) -> str | None:
+        return target_prerequisite_refusal(self.participant, self.action, self.technique)
 
-    def test_resolve_combat_technique_passes_when_target_meets_property(self) -> None:
-        participant, action, opponent, _anima, technique, _room = _setup_pc_attacking_mook()
-        prereq = PrerequisiteFactory(
-            property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
-        )
-        technique.target_prerequisites.add(prereq)
-        ObjectPropertyFactory(object=opponent.objectdb, property=prereq.property)
+    def test_a_single_target_is_refused_until_it_holds_the_property(self) -> None:
+        self.assertIsNotNone(self._refusal())
+        ObjectPropertyFactory(object=self.opponent.objectdb, property=self.prereq.property)
+        self.assertIsNone(self._refusal())
 
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = make_check_result(2)
-            resolve_combat_technique(
-                participant=participant,
-                action=action,
-                fatigue_category=ActionCategory.PHYSICAL,
-                cast_check=CastCheck(check_type=MagicMock(), extra_traits=()),
-                offense_check_fn=None,
-            )  # does not raise
+    def test_a_self_cast_asks_the_caster(self) -> None:
+        """A SELF cast declares no target, and the requirement still holds."""
+        self.technique.target_type = ActionTargetType.SELF
+        self.technique.save()
+        self.action.focused_opponent_target = None
+        self.action.save()
 
-    def test_resolve_combat_technique_self_type_raises_when_caster_missing_property(
-        self,
-    ) -> None:
-        """target_type=SELF techniques never populate focused_opponent/ally_target — the
-        real cast dispatcher's ``_target_spec_for_technique_action``
-        (``actions/player_interface.py``) returns no target picker for SELF techniques,
-        and ``test_affected_emitted_for_self_targeted_buff`` documents that
-        ``_build_affected_targets`` returns [] for exactly this shape. This mirrors
-        Task 5's non-combat SELF gap: the prerequisite must still be checked against
-        the caster directly, not skipped because the target list is empty."""
-        participant, action, _opponent, _anima, technique, _room = _setup_pc_attacking_mook()
-        technique.target_type = ActionTargetType.SELF
-        technique.save()
-        action.focused_opponent_target = None
-        action.save()
-
-        prereq = PrerequisiteFactory(
-            property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
-        )
-        technique.target_prerequisites.add(prereq)
-
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = make_check_result(2)
-            with self.assertRaises(InvalidCastTarget):
-                resolve_combat_technique(
-                    participant=participant,
-                    action=action,
-                    fatigue_category=ActionCategory.PHYSICAL,
-                    cast_check=CastCheck(check_type=MagicMock(), extra_traits=()),
-                    offense_check_fn=None,
-                )
-
-    def test_resolve_combat_technique_self_type_passes_when_caster_meets_property(
-        self,
-    ) -> None:
-        participant, action, _opponent, _anima, technique, _room = _setup_pc_attacking_mook()
-        technique.target_type = ActionTargetType.SELF
-        technique.save()
-        action.focused_opponent_target = None
-        action.save()
-
-        prereq = PrerequisiteFactory(
-            property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
-        )
-        technique.target_prerequisites.add(prereq)
+        self.assertIsNotNone(self._refusal())
         ObjectPropertyFactory(
-            object=participant.character_sheet.character, property=prereq.property
+            object=self.participant.character_sheet.character, property=self.prereq.property
         )
-
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = make_check_result(2)
-            resolve_combat_technique(
-                participant=participant,
-                action=action,
-                fatigue_category=ActionCategory.PHYSICAL,
-                cast_check=CastCheck(check_type=MagicMock(), extra_traits=()),
-                offense_check_fn=None,
-            )  # does not raise
+        self.assertIsNone(self._refusal())
 
 
 class CombatAoETargetPrerequisitesPreFlightTest(FightSetup, TestCase):
     """resolve_combat_technique must not pre-flight-block a legitimate AREA cast (#1793).
 
-    Second-pass review finding: _check_combat_target_prerequisites only ever saw
+    Second-pass review finding: the pre-flight check only ever saw
     action.focused_opponent_target — the arbitrary "first" opponent from a
     client-supplied focused_opponent_target_ids list (see
     RoundContext._resolve_focused_targets' "backward-compat" primary-opponent
-    comment) — and hard-raised InvalidCastTarget if THAT one opponent failed the
+    comment) — and refused the cast if THAT one opponent failed the
     prerequisite, even though other opponents in the same AREA cast legitimately
     pass. The property is deliberately placed on the SECOND (non-primary)
     opponent to prove the pre-flight check no longer wrongly raises; the silent
@@ -601,7 +539,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(FightSetup, TestCase):
                 fatigue_category=ActionCategory.PHYSICAL,
                 cast_check=CastCheck(check_type=MagicMock(), extra_traits=()),
                 offense_check_fn=None,
-            )  # must NOT raise InvalidCastTarget
+            )  # the cast still goes off
 
         hit_opponent_ids = {r.opponent_id for r in result.damage_results}
         self.assertIn(opponent_b.pk, hit_opponent_ids)

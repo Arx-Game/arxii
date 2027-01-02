@@ -3162,7 +3162,7 @@ def prerequisites_met(prereqs: Iterable[Prerequisite], caster: ObjectDB, target:
 
     Shared by both cast paths' target-prerequisite checks (#1793 second-pass dedup):
     magic's non-combat ``_target_meets_prerequisites``/``_check_target_prerequisites``
-    and combat's ``_check_combat_target_prerequisites``/
+    and combat's ``target_prerequisite_refusal``/
     ``_filter_by_target_prerequisites`` (all in ``world/magic/services/targeting.py``
     / ``world/combat/services.py`` respectively). For a SELF-relationship caller,
     pass ``caster`` as both ``caster`` and ``target``.
