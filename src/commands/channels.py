@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from world.channels.models import Channel, ChannelSubscription
 
 _USAGE = (
-    "Usage: channel [list] | channel join|leave|mute|unmute <name> | "
+    "Usage: channel [list] | channel join|leave|mute|unmute|who <name> | "
     "channel as <name>[=<number>] | channel <name>=<message>"
 )
 _SUBVERB_LIST = "list"
@@ -33,7 +33,86 @@ _SUBVERB_JOIN = "join"
 _SUBVERB_LEAVE = "leave"
 _SUBVERB_MUTE = "mute"
 _SUBVERB_UNMUTE = "unmute"
-_NAME_SUBVERBS = frozenset({_SUBVERB_JOIN, _SUBVERB_LEAVE, _SUBVERB_MUTE, _SUBVERB_UNMUTE})
+_SUBVERB_WHO = "who"
+_NAME_SUBVERBS = frozenset(
+    {_SUBVERB_JOIN, _SUBVERB_LEAVE, _SUBVERB_MUTE, _SUBVERB_UNMUTE, _SUBVERB_WHO}
+)
+# After a channel's own name ("pub off"), the words players bring from other MUDs.
+_WORD_ON = "on"
+_WORD_OFF = "off"
+_CHANNEL_WORDS = "one of: on, off, mute, unmute, who"
+
+
+def _account_of(command: ArxCommand) -> AccountDB:
+    """The caller's account: the caller itself with no puppet, else its account."""
+    caller = command.caller
+    account = caller if isinstance(caller, AccountDB) else caller.account
+    if account is None:
+        msg = "You must be logged in to use channels."
+        raise CommandError(msg)
+    return account
+
+
+def _run_as_account(command: ArxCommand, action: Action, **kwargs: Any) -> None:
+    """Run an account-authorized channel action and tell the caller its message. The tag has
+    an open browser tab read its channels again: joining or muting by typing changes them."""
+    result = action.run(actor=None, account=_account_of(command), **kwargs)
+    if result.message:
+        command.msg((result.message, {"channels_changed": True}))
+
+
+def _name_verb(command: ArxCommand, subverb: str, **channel: Any) -> None:
+    """Run ``join``, ``leave``, ``mute``, ``unmute`` or ``who`` on the channel the keyword
+    names (``channel_name`` or ``channel_id``)."""
+    from actions.definitions.channels import (  # noqa: PLC0415
+        JoinChannelAction,
+        LeaveChannelAction,
+        ListChannelPeopleAction,
+        SetChannelMuteAction,
+    )
+
+    if subverb == _SUBVERB_JOIN:
+        _run_as_account(command, JoinChannelAction(), **channel)
+    elif subverb == _SUBVERB_LEAVE:
+        _run_as_account(command, LeaveChannelAction(), **channel)
+    elif subverb == _SUBVERB_WHO:
+        _run_as_account(command, ListChannelPeopleAction(), **channel)
+    else:
+        muted = subverb == _SUBVERB_MUTE
+        _run_as_account(command, SetChannelMuteAction(), muted=muted, **channel)
+
+
+def use_channel(command: ArxCommand, channel: Channel, rest: str, *, typed: str) -> None:
+    """Do what a line that opens with a channel's name asks (#6266): one of the words ``on``,
+    ``off``, ``mute``, ``unmute`` or ``who``, or else a message to say there. ``typed`` is the
+    name as a player types it."""
+    from actions.definitions.channels import PostToChannelAction  # noqa: PLC0415
+
+    word = rest.lower()
+    if not rest:
+        command.msg(f"Usage: {typed} <message>, or {typed} and {_CHANNEL_WORDS}")
+    elif word == _WORD_ON:
+        muted = channel.subscriptions.filter(account=_account_of(command), muted=True).exists()
+        _name_verb(command, _SUBVERB_UNMUTE if muted else _SUBVERB_JOIN, channel_id=channel.pk)
+    elif word == _WORD_OFF:
+        _name_verb(command, _SUBVERB_LEAVE, channel_id=channel.pk)
+    elif word in {_SUBVERB_MUTE, _SUBVERB_UNMUTE, _SUBVERB_WHO}:
+        _name_verb(command, word, channel_id=channel.pk)
+    else:
+        _run_as_account(command, PostToChannelAction(), channel_id=channel.pk, body=rest)
+
+
+def use_named_channel(command: ArxCommand, line: str) -> bool:
+    """Whether ``line`` opened with the name of a channel this player may name, and was done."""
+    from world.channels.services import channel_opening  # noqa: PLC0415
+
+    account = command.caller.account
+    opening = channel_opening(account, line) if account is not None else None
+    if opening is None:
+        return False
+    channel, rest = opening
+    use_channel(command, channel, rest, typed=channel.display_name.lower())
+    return True
 
 
 class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its actions run with no actor, so there is nobody to find a channel for
@@ -46,6 +125,7 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         channel leave <name>
         channel mute <name>
         channel unmute <name>
+        channel who <name>
         channel as <name>
         channel as <name>=<number>
         channel <name>=<message>
@@ -53,6 +133,10 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
     Type 'channel' by itself to see the channels you can use. 'channel as <name>'
     lists who you can speak as there. Pick one by its number. Channel names are not
     case-sensitive.
+
+    A channel's own name is a command too. For a channel named Lantern Wardens, type
+    'lantern wardens <message>' to talk, or 'lantern wardens' and one of on, off, mute,
+    unmute or who. The Public channel also answers to 'pub'.
     """
 
     key = "channel"
@@ -79,7 +163,7 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         if first == _SUBVERB_LIST and not rest:
             self._list()
         elif first in _NAME_SUBVERBS and rest and "=" not in rest:
-            self._name_verb(first, rest)
+            _name_verb(self, first, channel_name=rest)
         elif first == _SUBVERB_AS and rest:
             self._identity(args, rest)
         elif "=" in args:
@@ -91,18 +175,10 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
     # Helpers
 
     def _account(self) -> AccountDB:
-        """The caller's account: the caller itself with no puppet, else its account."""
-        caller = self.caller
-        account = caller if isinstance(caller, AccountDB) else caller.account
-        if account is None:
-            msg = "You must be logged in to use channels."
-            raise CommandError(msg)
-        return account
+        return _account_of(self)
 
     def _run(self, action: Action, **kwargs: Any) -> None:
-        result = action.run(actor=None, account=self._account(), **kwargs)
-        if result.message:
-            self.msg(result.message)
+        _run_as_account(self, action, **kwargs)
 
     # ------------------------------------------------------------------
     # Subverbs
@@ -135,20 +211,6 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         tenure = subscription.display_tenure
         speaker = tenure.speaker_name if tenure is not None else "nobody chosen yet"
         return f"- {state}, speaking as {speaker}"
-
-    def _name_verb(self, subverb: str, name: str) -> None:
-        from actions.definitions.channels import (  # noqa: PLC0415
-            JoinChannelAction,
-            LeaveChannelAction,
-            SetChannelMuteAction,
-        )
-
-        if subverb == _SUBVERB_JOIN:
-            self._run(JoinChannelAction(), channel_name=name)
-        elif subverb == _SUBVERB_LEAVE:
-            self._run(LeaveChannelAction(), channel_name=name)
-        else:
-            self._run(SetChannelMuteAction(), channel_name=name, muted=subverb == _SUBVERB_MUTE)
 
     def _identity(self, args: str, rest: str) -> None:
         """``channel as <name>`` lists the choices; ``channel as <name>=<n>`` picks one.
@@ -193,3 +255,34 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         if not name:
             raise CommandError(_USAGE)
         self._run(PostToChannelAction(), channel_name=name, body=body)
+
+
+class CmdPub(ArxCommand):  # noqa: COMMAND_FORMS - an account command, as CmdChannel is
+    """Talk to everyone on the Public channel, out of character.
+
+    Syntax:
+        pub <message>
+        pub :<pose>
+        pub on
+        pub off
+        pub mute
+        pub unmute
+        pub who
+
+    'pub hi' shows "[Public] Ariel: hi". 'pub :waves.' shows "[Public] Ariel waves."
+    'pub off' leaves the channel and 'pub on' brings you back. 'pub who' lists the people
+    on it.
+    """
+
+    key = "pub"
+    locks = "cmd:all()"
+    help_category = "Comms"
+    action = None  # account actions, run with no actor
+
+    def func(self) -> None:
+        from world.channels.services import ensure_public_channel  # noqa: PLC0415
+
+        try:
+            use_channel(self, ensure_public_channel(), (self.args or "").strip(), typed=self.key)
+        except CommandError as err:
+            self.msg(str(err))

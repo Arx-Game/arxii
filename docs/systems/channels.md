@@ -175,7 +175,7 @@ channel and one ORG channel per existing non-covert, non-covenant org.
 - **Actions** (`actions/definitions/channels.py`): REGISTRY actions run with
   `actor=None, account=<AccountDB>`, so they work with no puppet:
   `post_to_channel`, `join_channel`, `leave_channel`, `set_channel_mute`,
-  `set_channel_identity`, and staff `delete_channel_message` /
+  `set_channel_identity`, `list_channel_people`, and staff `delete_channel_message` /
   `ban_channel_author`. `account` must be an `AccountDB` instance.
 - **`account` is server-supplied.** `dispatch_player_action` strips every key
   in `SERVER_SUPPLIED_KWARGS` (`actions/player_interface.py`) from client
@@ -187,10 +187,26 @@ channel and one ORG channel per existing non-covert, non-covenant org.
   account-authorized actions.
 - **Telnet** (`commands/channels.py`): `CmdChannel` (`channel`, aliases `chan`,
   `channels`; deliberately no `@channel` alias) on the `AccountCmdSet`:
-  `channel` / `channel list`, `channel join|leave|mute|unmute <name>`,
+  `channel` / `channel list`, `channel join|leave|mute|unmute|who <name>`,
   `channel as <name>[=<number>]`, `channel <name>=<message>`. Names match
   case-insensitively on `display_name`. Telnet has no moderation subverbs (its
   lines carry no message ids).
+- **A channel's own name is a command (#6266),** on telnet and on the web. `CmdPub`
+  (`pub`) is the short name for Public. Any other channel answers to its display name:
+  `CmdNoMatch` hands an unmatched line to `use_named_channel`, which matches only
+  channels the account may name, so to anyone else it is an unknown command.
+  After the name comes a message, or one of `on` (join, or unmute), `off` (leave),
+  `mute`, `unmute` and `who`. On the web `pub hi` works as typed, and every other
+  channel needs the slash (`/lantern wardens hi`), because a plain line is a pose.
+- **Poses (#6266).** A body that opens with a colon and a word is drawn as a pose:
+  `:waves.` is "[Public] Ariel waves." and `:'s here` is "[Public] Ariel's here". A
+  smiley stays speech. The stored body keeps its colon. `spoken_line`
+  (`world/channels/services.py`) and `afterSpeaker` (`frontend/src/channels/spokenLine.ts`)
+  are the two sides of the rule.
+- **`who` on a channel (#6266).** `people_on(viewer, channel)` filters `who_listing`,
+  so quiet mode, blocks and concealment apply as they do there. It names a player only
+  while they are in the world, unmasked, as the character they speak as on the channel.
+  Any other answer would tie a mask or a second character to the speaker.
 - **API** (`/api/channels/`, `world/channels/views.py`):
   - `channels/` (read-only): the account's accessible channels, each with its
     own `subscription` (or null); `channels/<id>/identities/` (the self-only

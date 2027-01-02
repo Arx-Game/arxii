@@ -680,6 +680,10 @@ function refreshFromTextFrame(kwargs: Record<string, unknown> | undefined) {
   if (kwargs?.type === 'gemit') {
     queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
   }
+  // The answer to a typed channel command, `pub off` say (#6266): the rail reads again.
+  if (kwargs?.channels_changed === true) {
+    queryClient.invalidateQueries({ queryKey: channelKeys.list() }).catch(() => {});
+  }
   // A line reporting a change to her conditions (#3771): the panel and cards read again.
   if (kwargs?.conditions_changed === true) {
     refreshPlaceState(queryClient);

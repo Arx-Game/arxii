@@ -73,15 +73,15 @@ describe('ChannelsPanel', () => {
     renderPanel([channel({})], [message(4), message(3, hidden), message(2, hidden), message(1)]);
     expect(screen.getAllByTestId('hidden-divider')).toHaveLength(1);
     expect(screen.getByText('2 hidden')).toBeInTheDocument();
-    expect(screen.getByText('line 1')).toBeInTheDocument();
-    expect(screen.getByText('line 4')).toBeInTheDocument();
+    expect(screen.getByText(/line 1/)).toBeInTheDocument();
+    expect(screen.getByText(/line 4/)).toBeInTheDocument();
   });
 
   it('a collapsed lane shows its header but no messages', () => {
     renderPanel([channel({ collapsed: true })], [message(1)]);
     expect(screen.getByRole('button', { name: 'Public' })).toBeInTheDocument();
     expect(screen.queryByTestId('channel-messages')).not.toBeInTheDocument();
-    expect(screen.queryByText('line 1')).not.toBeInTheDocument();
+    expect(screen.queryByText(/line 1/)).not.toBeInTheDocument();
   });
 
   it('a lane with no identity shows the identity picker instead of the composer', () => {
@@ -118,7 +118,7 @@ describe('ChannelsPanel', () => {
       act(() => {
         addMessageToCache(client, message(3));
       });
-      expect(await screen.findByText('line 3')).toBeInTheDocument();
+      expect(await screen.findByText(/line 3/)).toBeInTheDocument();
       expect(list.scrollTop).toBe(100);
 
       // Back at the bottom: the next message is followed.
@@ -127,7 +127,7 @@ describe('ChannelsPanel', () => {
       act(() => {
         addMessageToCache(client, message(4));
       });
-      expect(await screen.findByText('line 4')).toBeInTheDocument();
+      expect(await screen.findByText(/line 4/)).toBeInTheDocument();
       expect(list.scrollTop).toBe(1000);
     } finally {
       delete (proto as unknown as Record<string, unknown>).scrollHeight;

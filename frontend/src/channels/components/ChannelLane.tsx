@@ -13,6 +13,7 @@ import {
 } from '../queries';
 import type { ChannelMessage, JoinedChannel } from '../types';
 import { ChannelControls, IdentitySelect } from './ChannelControls';
+import { afterSpeaker } from '../spokenLine';
 import { MessageModeration } from './MessageModeration';
 import { useAccount } from '@/store/hooks';
 
@@ -194,8 +195,8 @@ export function ChannelLane({
                 </li>
               ) : (
                 <li key={row.message.id} className="group [overflow-wrap:anywhere]">
-                  <span className="font-medium">{row.message.speaker}:</span>{' '}
-                  <span>{row.message.body}</span>
+                  <span className="font-medium">{row.message.speaker}</span>
+                  <span>{afterSpeaker(row.message.body)}</span>
                   {isStaff ? (
                     <MessageModeration channelId={channel.id} messageId={row.message.id} />
                   ) : null}

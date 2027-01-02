@@ -6,6 +6,7 @@ import {
   patchCachedSubscription,
   removeMessageFromCache,
 } from '@/channels/queries';
+import { afterSpeaker } from '@/channels/spokenLine';
 import { queryClient } from '@/queryClient';
 
 /**
@@ -78,7 +79,7 @@ export function handleChannelMessagePayload(
     unread_count: sub.unread_count + 1,
   }));
   if (payload.notification_level === 'all') {
-    toast(`${payload.speaker} (${payload.channel_name}): ${clip(payload.body)}`);
+    toast(`[${payload.channel_name}] ${payload.speaker}${afterSpeaker(clip(payload.body))}`);
   }
   return undefined;
 }

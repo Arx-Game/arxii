@@ -1975,9 +1975,10 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
   - `accept wedding <id>`
   - `decline wedding <id>`
 - **`channels.py`**: `CmdChannel` (`channel`, also `chan`, `channels`):
-  - `channel list`, `channel join <name>`, `channel leave <name>`, `channel mute <name>`, `channel unmute <name>`
+  - `channel list`, `channel join <name>`, `channel leave <name>`, `channel mute <name>`, `channel unmute <name>`, `channel who <name>`
   - `channel as <name>` lists who you can speak as, and `channel as <name>=<number>` picks one
   - `channel <name>=<message>`
+- **`channels.py`**: `CmdPub` (`pub`): `pub <message>`, `pub :<pose>`, `pub on|off|mute|unmute|who`. Any channel's own name takes the same words (`use_named_channel`, run by `CmdNoMatch`)
 - **`account/staff_contact.py`**: `CmdPetition` (`petition`):
   - `petition status`
 - **`boards.py`**: `CmdBoard` (`board`): `board read`, `board remove`

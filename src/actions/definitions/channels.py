@@ -234,6 +234,41 @@ class SetChannelMuteAction(_AccountChannelAction):
 
 
 @dataclass
+class ListChannelPeopleAction(_AccountChannelAction):
+    """Name the people on a channel whom ``who`` shows this account."""
+
+    key: str = "list_channel_people"
+    name: str = "Who Is on a Channel"
+    icon: str = "users"
+    category: str = _CHANNELS_CATEGORY
+    action_category: ActionCategory = ActionCategory.SOCIAL
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB | None,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.channels.services import people_on  # noqa: PLC0415
+        from world.channels.types import ChannelError  # noqa: PLC0415
+
+        account = _account(kwargs)
+        if account is None:
+            return ActionResult(success=False, message=_MSG_NO_ACCOUNT)
+        channel = _resolve_channel(account, kwargs)
+        if channel is None:
+            return ActionResult(success=False, message=ChannelError.NO_SUCH_CHANNEL)
+        try:
+            names = people_on(account, channel)
+        except ChannelError as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        if not names:
+            return ActionResult(success=True, message=f"Nobody is on {channel.display_name}.")
+        return ActionResult(success=True, message=f"On {channel.display_name}: {', '.join(names)}")
+
+
+@dataclass
 class SetChannelIdentityAction(_AccountChannelAction):
     """Choose who to speak as in a joined channel.
 

@@ -412,7 +412,8 @@ indexed in `docs/systems/INDEX.md`; scenes are in `docs/systems/scenes.md`.
   `EventViewSet` / `EventInvitationViewSet`; no consent gate (ADR-0024).)
   `channels.py` (#3299, ADR-3299) - the player channel verbs, all REGISTRY, account-authorized
   (`actor=None` + an `AccountDB` instance as `account`; anything else refuses): `post_to_channel`,
-  `join_channel`, `leave_channel`, `set_channel_mute`, `set_channel_identity`, and staff
+  `join_channel`, `leave_channel`, `set_channel_mute`, `set_channel_identity`,
+  `list_channel_people` (#6266, a filter over `who_listing`), and staff
   `delete_channel_message` / `ban_channel_author`, wrapping `world.channels.services`. Shared by
   telnet `CmdChannel` and the `/api/channels/` views. Channels are our own OOC models (Evennia's
   `@channel` and `DEFAULT_CHANNELS` are retired); a speaker is a roster tenure chosen per channel,

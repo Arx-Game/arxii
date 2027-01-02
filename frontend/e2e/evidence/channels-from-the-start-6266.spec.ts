@@ -33,10 +33,19 @@ async function mockChannels(page: Page) {
   await page.route('**/api/channels/messages/?*', (route) =>
     route.fulfill({
       json: {
-        count: 1,
+        count: 2,
         next: null,
         previous: null,
         results: [
+          {
+            id: 2,
+            channel: 1,
+            speaker: 'Odo Brightwater',
+            body: ':waves from the bridge.',
+            created_at: '2027-01-01T20:01:00Z',
+            is_own: false,
+            is_hidden: false,
+          },
           {
             id: 1,
             channel: 1,
@@ -79,6 +88,31 @@ for (const staff of [false, true]) {
     await page.screenshot({ path: testInfo.outputPath(`play-${who}.png`) });
   });
 }
+
+test('the play page opens on everything, and the OOC chip filters channel lines out', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockRestRoutes(page);
+  await mockChannels(page);
+  await reachReadySession(page);
+
+  const chips = page.getByRole('toolbar', { name: 'Feed filters' }).getByRole('button', {
+    pressed: false,
+  });
+  await expect(chips).toHaveCount(0);
+  const lines = page.locator('[data-testid="feed-note"][data-kind="channel"]');
+  await expect(lines.nth(0)).toContainText('[Public] Odo Brightwater: Evening, all.');
+  await expect(lines.nth(1)).toContainText('[Public] Odo Brightwater waves from the bridge.');
+  await page.screenshot({ path: testInfo.outputPath('play-everything.png') });
+
+  const ooc = page.getByRole('toolbar', { name: 'Feed filters' }).getByRole('button', {
+    name: /^OOC/,
+  });
+  await ooc.click();
+  await expect(lines).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('play-ooc-off.png') });
+});
 
 test('the top bar has Channels beside Inbox and fits the widest viewer', async ({
   page,

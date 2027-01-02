@@ -15,6 +15,7 @@ from evennia.commands.cmdhandler import CMD_NOMATCH
 from evennia.commands.default.system import CmdAccounts as EvenniaCmdAccounts
 from evennia.utils.utils import list_to_string, string_suggestions
 
+from commands.channels import use_named_channel
 from commands.command import ArxCommand
 
 _SUGGESTION_CUTOFF = 0.7
@@ -38,7 +39,8 @@ class CmdAccounts(EvenniaCmdAccounts):  # noqa: COMMAND_FORMS - Evennia's staff 
 
 
 class CmdNoMatch(ArxCommand):  # noqa: COMMAND_FORMS - the CMD_NOMATCH system command: it answers a line no command matched, so there is no line of its own to read
-    """Answer an unmatched command name with Evennia's own text, typed ``error``."""
+    """Answer an unmatched command name with Evennia's own text, typed ``error``. A line that
+    opens with the name of one of the player's channels talks there instead (#6266)."""
 
     key = CMD_NOMATCH
     locks = "cmd:all()"
@@ -49,6 +51,8 @@ class CmdNoMatch(ArxCommand):  # noqa: COMMAND_FORMS - the CMD_NOMATCH system co
 
     def _execute(self) -> None:
         raw = self.args or ""
+        if use_named_channel(self, raw):
+            return
         text = f"Command '{raw}' is not available."
         suggestions: list[str] = []
         cmdset = self.cmdset

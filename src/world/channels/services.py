@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict
 from functools import partial
+import re
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -47,6 +48,7 @@ from world.scenes.constants import PersonaType
 from world.scenes.interaction_services import WEB_PROTOCOL_KEYS
 from world.scenes.models import Persona
 from world.scenes.mute_services import muted_sheet_ids_for, muter_player_ids_of
+from world.scenes.presence import who_listing
 from world.societies.houses.models import FealtyEdge
 from world.societies.houses.services import vassals_of
 from world.societies.models import Organization, OrganizationMembership
@@ -250,6 +252,20 @@ def channel_named(account: AccountDB, name: str) -> Channel | None:
     matches = list(findable_channels_for(account).filter(named).order_by("pk"))
     exact = [channel for channel in matches if channel.display_name == wanted]
     return (exact or matches or [None])[0]
+
+
+def channel_opening(account: AccountDB, line: str) -> tuple[Channel, str] | None:
+    """The channel whose name opens ``line``, and the rest of the line (#6266): "lantern
+    wardens hi" is that channel and "hi". Only channels the account may name count, and the
+    longest name wins. None when the line opens with no channel's name."""
+    typed = line.strip().lower()
+    for channel in sorted(
+        findable_channels_for(account), key=lambda c: len(c.display_name), reverse=True
+    ):
+        name = channel.display_name.lower()
+        if typed == name or typed.startswith(f"{name} "):
+            return channel, line.strip()[len(name) :].strip()
+    return None
 
 
 # ---------------------------------------------------------------- identity
@@ -467,6 +483,23 @@ def _account_ids_with_access(channel: Channel, account_ids: list[int]) -> set[in
     return staff | members
 
 
+#: A body that poses: a colon, then a word or ``'s``. Smileys (``:)``, ``:P``, ``:'(``) stay
+#: speech. ``frontend/src/channels/spokenLine.ts`` reads a body the same way.
+_POSE_BODY = re.compile(
+    r"^:\s*(?:(?P<words>[^\W\d_]{2}.*)|(?P<joined>['\u2019,]\s?[^\W\d_].*))$", re.DOTALL
+)
+
+
+def spoken_line(speaker: str, body: str) -> str:
+    """One channel line: "Ariel: hi", or "Ariel waves." for the body ``:waves.`` (#6266)."""
+    pose = _POSE_BODY.match(body)
+    if pose is None:
+        return f"{speaker}: {body}"
+    if pose["words"] is None:
+        return f"{speaker}{pose['joined']}"
+    return f"{speaker} {pose['words']}"
+
+
 def _send(subscription: ChannelSubscription, message: ChannelMessage, *, is_own: bool) -> None:
     channel = message.channel
     speaker = message.author_tenure.speaker_name
@@ -482,7 +515,7 @@ def _send(subscription: ChannelSubscription, message: ChannelMessage, *, is_own:
             notification_level=subscription.notification_level,
         )
     )
-    line = f"[{channel.display_name}] {speaker}: {message.body}"
+    line = f"[{channel.display_name}] {spoken_line(speaker, message.body)}"
     for session in subscription.account.sessions.all():
         if str(session.protocol_key or "") in WEB_PROTOCOL_KEYS:
             session.msg(channel_message=((), payload))
@@ -537,6 +570,29 @@ def deliver_channel_message(message: ChannelMessage) -> None:
 
 
 # ---------------------------------------------------------------- reading
+
+
+def people_on(viewer: AccountDB, channel: Channel) -> list[str]:
+    """Who ``viewer`` is told is on ``channel`` (#6266), by the name each speaks under.
+
+    Only someone ``who`` lists for this viewer as that same character counts. Quiet mode, a
+    block, concealment and a mask all leave a player out, and so does speaking as a character
+    who is not the one in play, which would tie the two together. A muted channel is not heard,
+    so its owner is not on it."""
+    _require_access(viewer, channel)
+    rows = list(
+        channel.subscriptions.filter(
+            muted=False,
+            display_tenure__in=RosterTenure.objects.current(),
+            display_tenure__roster_entry__character_sheet__personas__persona_type=PersonaType.PRIMARY,
+            display_tenure__roster_entry__character_sheet__personas__in=[
+                entry.persona_id for entry in who_listing(viewer)
+            ],
+        ).select_related("display_tenure__roster_entry__character_sheet__character")
+    )
+    allowed = _account_ids_with_access(channel, [row.account_id for row in rows])
+    names = [row.display_tenure.speaker_name for row in rows if row.account_id in allowed]
+    return sorted(names, key=str.lower)
 
 
 def history_for(account: AccountDB, channel: Channel) -> QuerySet[ChannelMessage]:

@@ -4005,6 +4005,30 @@ describe('CommandInput keeps a typed page off a channel', () => {
   );
 });
 
+describe('CommandInput sends pub to the Public channel (#6266)', () => {
+  const modes: Record<string, ComposerMode> = {
+    'the room': { command: 'pose', targets: [], label: 'Pose in The Hall' },
+    'a channel': { command: 'channel', targets: [], label: 'Gossip', channelId: 7 },
+  };
+
+  it.each([
+    ['pub hi', 'the room'],
+    ['/pub hi', 'the room'],
+    ['pub hi', 'a channel'],
+  ])('sends %s typed in %s as the command', (text, where) => {
+    sendMock.mockClear();
+    submitPoseMock.mockClear();
+    sessionStorage.clear();
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+    render(<CommandInput character="Alice" composerMode={modes[where]} />);
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'pub hi');
+    expect(submitPoseMock).not.toHaveBeenCalled();
+  });
+});
+
 // Regression for #6054: a whisper that was not sent came back as a pose after a switch to
 // another character, so one more press of Send would have shown it to the room.
 describe('CommandInput keeps a whisper private (#6054)', () => {
