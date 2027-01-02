@@ -135,8 +135,8 @@ def select_ambient_emit(
     ``select_weather_emit``; a season or time of day the room's area is held in beats
     the calendar's, ``season`` and ``phase``, #6056, #6267), excludes rows still in
     cooldown, excludes rows whose ``gate_stat_key`` doesn't clear against the room's
-    cascade-resolved value (Decision 3 — this is the whole "risk telegraph" mechanism, no second model), then weighted-random picks
-    among what's left. Returns None on no IC clock or no eligible row — best-effort, quiet.
+    cascade-resolved value (Decision 3 — this is the whole "risk
+    telegraph" mechanism, no second model), then weighted-random picks among what's left. Returns None on no IC clock or no eligible row — best-effort, quiet.
     """
     area = room.room_profile_or_none.area if room.room_profile_or_none is not None else None
     season = get_held_season(area) or season or get_ic_season()
