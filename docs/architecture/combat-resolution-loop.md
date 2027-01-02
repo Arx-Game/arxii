@@ -1420,9 +1420,7 @@ plan_opponent_round (NPC declaration, still DECLARING)
            attack is spent on the telegraph instead)
     no  → CombatOpponentAction.objects.create(round_number=N, ...)   # unchanged
 
-# ...zero or more rounds pass; the PendingOpponentAttack just sits there, and in each of
-# them, the landing round included, plan_opponent_round returns at once for this opponent:
-# no attack row, no second wind-up, no move row (the telegraph is its action)...
+# ...zero or more rounds pass; the PendingOpponentAttack just sits there...
 
 _resolve_pc_action (any PC's landed hit on the winding-up opponent, PC resolution loop)
   target = action.focused_opponent_target
@@ -1748,16 +1746,10 @@ resolve_round (status DECLARING)
 (`_build_npc_round_context`) and the same exclusions as before: no threat pool, a duel
 mirror, a calmed (NEUTRAL) opponent, a companion on HOLD. A BREAK retreats over the map since #4609 (see the slice 4 addendum).
 `plan_opponent_round` writes the attack rows and exactly one ADVANCE `CombatOpponentMove`,
-even when no entry is off cooldown or nobody is in reach. An opponent that declares a
-wind-up this round writes no move row. One that holds a wind-up from an earlier round that
-has not landed, the landing round included, is left out of planning in both functions: it
-gets no attack row, no second wind-up and no move row, because the telegraph is its action
-(#4576 slice 2, "NPC move plans", item 4). Its only blow in the landing round is the
-matured wind-up. One case is unchanged: in `plan_opponent_round` the BREAK branch runs
-before this check, so a broken winding-up opponent off the map still leaves at planning and
-its blow never lands; on the map it writes no RETREAT row while it winds up and the blow
-still lands. `ensure_opponent_plans` is idempotent; an opponent staff pre-selected
-(attack rows, no move row) gets only its move row.
+even when no entry is off cooldown or nobody is in reach. An opponent that declared a
+wind-up, or holds one that has not matured, writes no move row: the telegraph is its
+action. `ensure_opponent_plans` is idempotent; an opponent staff pre-selected (attack rows,
+no move row) gets only its move row.
 
 Selection narrows targets by reach after the move: for the chosen entry's delivery, only a
 target the opponent can strike from some position within its `speed_hops`
