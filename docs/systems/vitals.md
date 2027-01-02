@@ -45,9 +45,10 @@ reads the cause. `deal_harm` runs these steps, and no kind of harm can skip one:
 4. `harm.settled(result)` runs what a kind of harm adds after them.
 
 `HarmResult` says what the harm came to. `damage_dealt` is the whole harm, the part anima blocked
-included, and it sizes the injuries. `got_through` is what took health below 0. A harm of 0 lowers
-nothing and calls for no death check, but it still rolls a knockout for a character who is already
-at a fifth of their health or less.
+included, and it decides how bad the injury is. `health_lost` is the health the harm took, and it is
+the size of the wound: a harm that took none leaves no wound. `got_through` is what took health
+below 0. A harm of 0 lowers nothing and calls for no death check, but it still rolls a knockout for
+a character who is already at a fifth of their health or less.
 
 `SparingHarm` is the kind that stops at 1 health, for a place's harm. `SparedFall` is a fall that
 must not kill.

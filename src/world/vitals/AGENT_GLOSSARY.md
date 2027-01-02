@@ -29,7 +29,7 @@ The wound that collects one character's damage below the major-wound threshold i
 _Avoid_: small wound, scratch, light wound
 
 **Major wound** (#5436):
-The wound one blow at or past the major-wound threshold makes (`WoundKind.MAJOR`), whether or not its wound check applied a condition. Each such blow is a wound of its own and never adds to an earlier one. A passed check still leaves the wound, with no condition.
+The wound one blow at or past the major-wound threshold makes (`WoundKind.MAJOR`), whether or not its wound check applied a condition. Each such blow that took health is a wound of its own and never adds to an earlier one. A passed check still leaves the wound, with no condition.
 _Avoid_: permanent wound (the wound-check pool's older name)
 
 **Healable share** (#5436):

@@ -43,6 +43,7 @@ def _lower_health(sheet: CharacterSheet, vitals: CharacterVitals, harm: Harm) ->
 
     In a story its GM marked as non-lethal, a blow that would pass 0 stops at 1 health
     instead (#6146), and its injuries are judged by the whole blow, as ``SparingHarm``'s are.
+    Whatever judges the injury, ``health_lost`` is what health moved by, and a wound is that size.
     """
     from world.stories.services.lethality import is_in_non_lethal_story  # noqa: PLC0415
 
@@ -74,6 +75,7 @@ def _lower_health(sheet: CharacterSheet, vitals: CharacterVitals, harm: Harm) ->
     death = got_through > 0 and reaches("death")
     return HarmResult(
         damage_dealt=dealt,
+        health_lost=lost,
         got_through=got_through,
         health_after=vitals.health,
         max_health=vitals.max_health,

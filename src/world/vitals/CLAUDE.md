@@ -104,13 +104,12 @@ Life state, survival checks, dying, waking and mending:
   instance (rescue beats the check); seeding gap holds rather than kills.
 
 ### `wounds.py` (#5436, ADR-5436)
-Every point of fight damage lands in a wound a heal can partly mend; a heal names the wound it mends.
-- `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
-  threshold to the character's minor wound for the fight's current round (made on first damage). It does
-  nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
-  branch of `_process_wound_tier` (`deal_harm`: NPC blows, reflected blows, traps,
-  falls, battles, technique damage) and the condition damage tick (one call per target with the tick's
-  total). A hit at or past the threshold is a
+Every point of health lost in a fight lands in a wound a heal can partly mend; a heal names the wound it mends.
+- `record_minor_damage(sheet, amount) -> Wound | None` adds the health lost to a hit below the
+  major-wound threshold to the character's minor wound for the fight's current round (made on first damage). It does
+  nothing outside a fight, for `amount <= 0` and for a body with no sheet. Caller: the below-threshold
+  branch of `_process_wound_tier`, which every `deal_harm` reaches (blows, traps, falls, battles,
+  technique damage, condition damage ticks). A hit at or past the threshold that took health is a
   major `Wound` of its own (`_record_major_wound` in `harm/injuries.py`), made whether or not its check applied
   a condition.
 - **The healable share** (`wound_share`, `healable_left`): `NEVER_TO_FULL_FRACTION` (0.75) less

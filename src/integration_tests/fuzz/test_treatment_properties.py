@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from fractions import Fraction
 
+from django.test import tag
 from django.utils import timezone
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -41,7 +42,11 @@ from world.conditions.factories import (
     TreatmentTemplateFactory,
 )
 from world.conditions.models import ConditionInstance, TreatmentAttempt, TreatmentTemplate
-from world.conditions.services import has_condition, perform_treatment
+from world.conditions.services import (
+    get_treatment_candidates,
+    has_condition,
+    perform_treatment,
+)
 from world.conditions.test_helpers import forget_rolled_back_rows
 from world.conditions.types import TreatmentOutcome
 from world.magic.constants import PendingAlterationStatus, TargetKind
@@ -579,3 +584,62 @@ class WhatATreatmentIsRefusedFor(HypothesisTestCase):
             tend(first)
         self.assertEqual(tend(CharacterSheetFactory()), 10)
         self.assertEqual(CharacterVitals.objects.get(character_sheet=patient).health, 40)
+
+
+class AConditionNoWoundCarries(HypothesisTestCase):
+    """A blow that took no health can leave a wound condition and no wound (#6238).
+
+    The patient also has an open wound, whose own condition is another one.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.tending = Tending()
+        self.patient = self.tending.patient
+        CharacterVitalsFactory(character_sheet=self.patient, health=20, max_health=100)
+        self.gash = ConditionTemplateFactory()
+        self.condition = ConditionInstanceFactory(
+            target=self.patient.character, condition=self.gash, severity=9
+        )
+        self.wound = Wound.objects.create(
+            character_sheet=self.patient,
+            kind=WoundKind.MAJOR,
+            condition_instance=ConditionInstanceFactory(target=self.patient.character),
+            damage_taken=40,
+        )
+        self.treatment = TreatmentTemplateFactory(
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=self.gash,
+            once_per_scene_per_helper=False,
+            once_per_wound_per_helper=True,
+            mend_on_success=10,
+            **_reductions((1, 1, 1)),
+        )
+
+    def _offers(self) -> list[tuple[object, object]]:
+        """The condition and the wound of each offer of the treatment."""
+        found = get_treatment_candidates(self.tending.helper, self.patient, self.tending.scene)
+        return [
+            (offer["target_effect"], offer["wound"])
+            for offer in found
+            if offer["treatment"] == self.treatment
+        ]
+
+    @tag("regression")
+    def test_it_is_offered_beside_the_wounds_and_treated_alone(self) -> None:
+        """Regression for #6238. It could not be treated while any wound was open."""
+        self.assertEqual(self._offers(), [(None, self.wound), (self.condition, None)])
+
+        with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
+            result = perform_treatment(
+                helper_sheet=self.tending.helper,
+                target_sheet=self.patient,
+                scene=self.tending.scene,
+                treatment=self.treatment,
+                target_effect=self.condition,
+            )
+
+        self.assertEqual((result.severity_reduced, result.health_mended), (1, 0))
+        self.assertIsNone(result.attempt.target_wound)
+        # The healer's one try on the wound is still theirs; the one on the condition is spent.
+        self.assertEqual(self._offers(), [(None, self.wound)])

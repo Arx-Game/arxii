@@ -188,12 +188,13 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
     def rolls_of(self, capture: CheckCapture, check_type) -> int:
         return sum(1 for call in capture.calls if call.check_type.pk == check_type.pk)
 
-    def assertBlow(  # noqa: N802 - unittest style
+    def assertBlow(  # noqa: N802, PLR0913 - unittest style; one keyword per thing the blow did
         self,
         capture: CheckCapture,
         *,
         anima: int,
         health: int,
+        blocked: int,
         line: str,
         death_check: bool,
     ) -> None:
@@ -203,10 +204,10 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 1)
         # A death check that fails starts bleeding out, which rolls the same check again.
         self.assertEqual(self.rolls_of(capture, _ensure_death_check_type()) > 0, death_check)
-        # The whole blow counts for the injury, the blocked part included.
+        # The wound is the size of the health she lost: the blow less what her anima blocked.
         self.assertEqual(
             sum(w.damage_taken for w in Wound.objects.filter(character_sheet=self.sheet())),
-            self.blow,
+            self.blow - blocked,
         )
 
     # -- journeys ----------------------------------------------------------------------
@@ -218,6 +219,7 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             capture,
             anima=98,
             health=0,
+            blocked=10,
             line="Your anima blocks 10 damage. Cost: 2 anima.",
             death_check=False,
         )
@@ -231,6 +233,7 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             capture,
             anima=95,
             health=0,
+            blocked=10,
             line="Your anima blocks 10 damage. Cost: 5 anima.",
             death_check=False,
         )
@@ -243,6 +246,7 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             capture,
             anima=90,
             health=0,
+            blocked=10,
             line="Your anima blocks 10 damage. Cost: 10 anima.",
             death_check=False,
         )
@@ -254,6 +258,7 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             capture,
             anima=95,
             health=-5,
+            blocked=5,
             line="Your anima blocks 5 damage. Cost: 5 anima.",
             death_check=True,
         )
@@ -265,6 +270,7 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             capture,
             anima=100,
             health=-10,
+            blocked=0,
             line="Your anima blocks no damage.",
             death_check=True,
         )
@@ -277,6 +283,7 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             capture,
             anima=0,
             health=-6,
+            blocked=4,
             line="Your anima blocks 4 damage. Cost: 2 anima.",
             death_check=True,
         )

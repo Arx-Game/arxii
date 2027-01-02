@@ -7192,6 +7192,21 @@ def treatment_effect_for_wound(
     return instance if _condition_matches_treatment(treatment, instance) else None
 
 
+def conditions_without_a_wound(target_sheet: "CharacterSheet") -> list[ConditionInstance]:
+    """The live conditions on a patient that no ``Wound`` carries, oldest first (#6238).
+
+    A blow that took no health can leave a wound condition and no wound, so no offer made per
+    wound reaches it.
+    """
+    return list(
+        ConditionInstance.objects.filter(
+            target=target_sheet.character, resolved_at__isnull=True, wounds__isnull=True
+        )
+        .select_related("condition")
+        .order_by("pk")
+    )
+
+
 def get_treatment_candidates(
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
@@ -7211,9 +7226,10 @@ def get_treatment_candidates(
 
     A treatment that mends (``treatment_mends_wounds``) is offered once per open wound of the
     patient (#5436): ``wound`` is that ``Wound`` and ``target_effect`` its matching
-    condition, or None. A patient with no open wound is offered such a treatment against
-    each matching condition, as before, with ``wound`` None. Any other treatment is offered
-    against the target's open conditions and pending alterations, with ``wound`` None.
+    condition, or None. It is also offered against each matching condition that no wound
+    carries, with ``wound`` None. A patient with no open wound is offered it against each
+    matching condition. Any other treatment is offered against the target's open conditions
+    and pending alterations, with ``wound`` None.
 
     ``patient_here=False`` asks about the patient as somebody elsewhere: nothing the figure
     in the room is doing counts (#5403).
@@ -7238,11 +7254,13 @@ def get_treatment_candidates(
         ),
     ]
     wounds = open_wounds(target_sheet)
+    woundless = conditions_without_a_wound(target_sheet) if wounds else []
 
     candidates: list[dict[str, Any]] = []
     for treatment in TreatmentTemplate.objects.all():
         if treatment_mends_wounds(treatment) and wounds:
             candidates.extend(_wound_treatment_offers(context, treatment, wounds))
+            candidates.extend(_effect_treatment_offers(context, treatment, woundless))
         else:
             candidates.extend(_effect_treatment_offers(context, treatment, effects))
     return candidates
@@ -7684,8 +7702,9 @@ def _wound_to_mend(
 ) -> "Wound | None":
     """The wound a treatment mends, or None when it mends no wound (#5436).
 
-    The wound the healer named. Without one, the newest wound of the condition being treated,
-    else the patient's most healable one.
+    The wound the healer named. Without one, the newest wound of the condition being treated:
+    a condition no wound carries is eased alone, and the patient's other wounds are left for
+    their own treatment (#6238). With no condition either, the patient's most healable wound.
     """
     if not treatment_mends_wounds(treatment):
         return None
@@ -7694,9 +7713,7 @@ def _wound_to_mend(
     from world.vitals.wounds import choose_mend_wound  # noqa: PLC0415
 
     if isinstance(target_effect, ConditionInstance) and target_effect.pk is not None:
-        implied = target_effect.wounds.order_by("-created_at").first()
-        if implied is not None:
-            return implied
+        return target_effect.wounds.order_by("-created_at").first()
     return choose_mend_wound(target_sheet, None)
 
 
@@ -7954,7 +7971,8 @@ def perform_treatment(  # noqa: PLR0913
 
     A treatment that mends (``treatment_mends_wounds``) mends one wound (#5436):
     ``mend_wound_target``, which must be the patient's and open, else the newest wound of
-    ``target_effect`` when that is a condition, else the patient's most healable wound.
+    ``target_effect`` when that is a condition (none when no wound carries it), else the
+    patient's most healable wound.
     ``target_effect`` is the condition the treatment eases; it is None for a wound with no
     matching condition, and the type and parent gates and the severity easing are then
     skipped. The attempt records the wound, and a healer tends a wound once.
