@@ -863,23 +863,12 @@ def _ally_intercepting_for_me(
     intercepting ally — a subject's own guard-anyone INTERPOSE must not
     self-satisfy this situation).
 
-    Data source, verified: ``CombatRoundAction`` (``world/combat/models.py``
-    ~1094-1140) filtered to the SUBJECT's encounter (``ctx.resolution`` is
-    always the SUBJECT's resolution — see ``SituationContext`` docstring) +
-    the encounter's current ``round_number`` (the same ``AbstractRound``
-    scalar ``ambush_underway`` reads) + ``maneuver=CombatManeuver.INTERPOSE``
-    + ``is_ready=True``, restricted to ACTIVE participants. A declaration
-    "guards" the subject when its ``focused_ally_target_id`` is either the
-    subject's own participant id (a specific-ally guard) or ``None``
-    (guard-anyone, ``declare_interpose`` — ``world/combat/services.py:1846``
-    — allows either). Query budget: one declarations query (as above,
-    ``select_related`` the interposer's character sheet) + one BATCHED
-    ``CharacterCovenantRole`` membership query across every guarding
-    interposer's sheet id (never one query per candidate — "no queries in
-    loops"). Two queries total, fixed regardless of interposer count; then
-    ``can_act`` is asked of the guarding mates in turn up to the first who can act
-    (#6236: one knocked unconscious since she declared guards nobody). False
-    outside combat. Reads no params (absent from ``SITUATION_PARAM_SPECS``).
+    Reads ``interposes_guarding`` for the SUBJECT's encounter (``ctx.resolution`` is always
+    the SUBJECT's resolution, see ``SituationContext``) + ``is_ready=True``. Query budget:
+    one declarations query + one BATCHED ``CharacterCovenantRole`` membership query, fixed
+    regardless of interposer count; then ``can_act`` is asked of the guarding mates in turn
+    up to the first who can act (#6236: one knocked unconscious since she declared guards
+    nobody). False outside combat. Reads no params (absent from ``SITUATION_PARAM_SPECS``).
     """
     participant = _resolution_participant(ctx.resolution)
     if participant is None or ctx.holder is None:
@@ -892,32 +881,13 @@ def _ally_intercepting_for_me(
     if not holder_covenant_ids:
         return None
 
-    from world.combat.constants import CombatManeuver, ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatRoundAction  # noqa: PLC0415
+    from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+        interposes_guarding,
+    )
     from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    encounter = participant.encounter
-    declarations = list(
-        CombatRoundAction.objects.filter(
-            participant__encounter_id=encounter.pk,
-            participant__status=ParticipantStatus.ACTIVE,
-            round_number=encounter.round_number,
-            maneuver=CombatManeuver.INTERPOSE,
-            is_ready=True,
-        )
-        .exclude(participant_id=participant.pk)
-        .select_related("participant__character_sheet")
-    )
-    if not declarations:
-        return None
-
-    guarding = [
-        declaration
-        for declaration in declarations
-        if declaration.focused_ally_target_id is None
-        or declaration.focused_ally_target_id == participant.pk
-    ]
+    guarding = list(interposes_guarding(participant).filter(is_ready=True))
     if not guarding:
         return None
 

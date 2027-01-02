@@ -10,20 +10,15 @@ from world.combat.constants import (
     CombatManeuver,
     OpponentStatus,
     OpponentTier,
-    ParticipantStatus,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-from world.combat.services.declarations.declaration_validation import (
-    fight_moment_sentence,
-    refuse_who_cannot_act,
-)
+from world.combat.services.declarations.declaration_validation import refuse_who_cannot_declare
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
 from world.combat.types import ActionOutcome
 from world.conditions.constants import Allegiance
 from world.fatigue.constants import EffortLevel
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     pass
@@ -86,15 +81,7 @@ def declare_parley(
     """
 
     encounter = participant.encounter
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
-
-    if participant.status != ParticipantStatus.ACTIVE:
-        msg = "Cannot parley: participant is no longer active in this encounter."
-        raise ValueError(msg)
-
-    refuse_who_cannot_act(participant.character_sheet)
+    refuse_who_cannot_declare(participant, "parley")
 
     if opponent.encounter_id != encounter.pk or opponent.status != OpponentStatus.ACTIVE:
         msg = "Parley target must be an active opponent in this encounter."

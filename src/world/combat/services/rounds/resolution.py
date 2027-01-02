@@ -69,9 +69,7 @@ if TYPE_CHECKING:
     PerformCheckFn = Callable[..., CheckResult]
 
 
-def _count_down_vulnerability_windows(
-    encounter: CombatEncounter, open_at_round_start: frozenset[int]
-) -> None:
+def _count_down_vulnerability_windows(open_at_round_start: list[CombatOpponent]) -> None:
     """Take a round off each vulnerability window that was open as the round began.
 
     A window of N rounds is N rounds of attacks that benefit (#2016), so this runs once the
@@ -84,13 +82,7 @@ def _count_down_vulnerability_windows(
     hands back the same instance), so the payload kept the window open and the
     opponent's next full ``save()`` wrote the old count back (#4784).
     """
-    counting_down = list(
-        CombatOpponent.objects.filter(
-            encounter=encounter,
-            pk__in=open_at_round_start,
-            vulnerability_rounds_remaining__gt=0,
-        )
-    )
+    counting_down = [o for o in open_at_round_start if o.vulnerability_rounds_remaining > 0]
     for opponent in counting_down:
         opponent.vulnerability_rounds_remaining -= 1
     if counting_down:
@@ -253,11 +245,12 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # --- Vulnerability windows open as the round begins (#2016): each loses a round once
     # this round's attacks have met it, after the break-bar assessment below. A held boss
     # keeps its round (#5424). ---
-    windows_counting_down = frozenset(
-        CombatOpponent.objects.filter(encounter=encounter, vulnerability_rounds_remaining__gt=0)
-        .exclude(pk__in=[hold.boss.pk for hold in window_holds])
-        .values_list("pk", flat=True)
-    )
+    held_boss_ids = {hold.boss.pk for hold in window_holds}
+    windows_counting_down = [
+        opponent
+        for opponent in enc.opponents_cached
+        if opponent.vulnerability_rounds_remaining > 0 and opponent.pk not in held_boss_ids
+    ]
 
     # --- Wind-up maturation (#2637 design 5): before the round's
     # CombatOpponentAction rows are queried below, so a matured wind-up's
@@ -398,7 +391,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # --- Vulnerability window countdown (#2016): after the assessment, so a boss in its
     # window's last round is still out of that round's break-bar assessment, and a window
     # the assessment just opened keeps all of its rounds. ---
-    _count_down_vulnerability_windows(encounter, windows_counting_down)
+    _count_down_vulnerability_windows(windows_counting_down)
 
     # --- Round-tick: decrement rounds_remaining, tick DoT, fire expiry events,
     # and advance bleed-out for every active participant / opponent.

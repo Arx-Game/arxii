@@ -24,16 +24,17 @@ def _spawn_reinforcements(encounter: CombatEncounter, phase: BossPhase) -> None:
     spawn does, for the party as it stands at the phase change. Its tier needs its
     ``OpponentTierTemplate`` row.
     """
-    if phase.reinforcement_template_id is None or phase.reinforcement_count <= 0:
+    template = phase.reinforcement_template
+    if template is None:
         return
     for _ in range(phase.reinforcement_count):
         _svc.add_opponent(
             encounter,
-            name=phase.reinforcement_template.name,
-            tier=phase.reinforcement_template.tier,
-            threat_pool=phase.reinforcement_template.threat_pool,
+            name=template.name,
+            tier=template.tier,
+            threat_pool=template.threat_pool,
             auto_phases=False,
-            creature_template=phase.reinforcement_template,
+            creature_template=template,
         )
 
 

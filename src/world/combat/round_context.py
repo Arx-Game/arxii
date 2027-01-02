@@ -1033,8 +1033,11 @@ class CombatRoundContext(RoundContext):
             hazard_difficulty_points,
             reaction_style_fit,
         )
+        from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+            declared_maneuvers,
+            first_able,
+        )
         from world.fatigue.services import apply_fatigue  # noqa: PLC0415
-        from world.vitals.services import can_act  # noqa: PLC0415
 
         if self._encounter.status != RoundStatus.RESOLVING:
             return 1.0
@@ -1047,18 +1050,11 @@ class CombatRoundContext(RoundContext):
         if target_participant is None:
             return 1.0
 
-        actions = (
-            CombatRoundAction.objects.filter(
-                participant__encounter=self._encounter,
-                round_number=self._encounter.round_number,
-                maneuver=CombatManeuver.SUCCOR,
-                focused_ally_target=target_participant,
-                participant__status=ParticipantStatus.ACTIVE,
+        action = first_able(
+            declared_maneuvers(self._encounter, CombatManeuver.SUCCOR).filter(
+                focused_ally_target=target_participant
             )
-            .select_related("participant__character_sheet__character")
-            .order_by("pk")
         )
-        action = next((a for a in actions if can_act(a.participant.character_sheet)), None)
         if action is None:
             return 1.0
 

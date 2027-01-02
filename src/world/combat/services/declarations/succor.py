@@ -6,14 +6,10 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatParticipant, CombatRoundAction
-from world.combat.services.declarations.declaration_validation import (
-    fight_moment_sentence,
-    refuse_who_cannot_act,
-)
+from world.combat.services.declarations.declaration_validation import refuse_who_cannot_declare
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.mechanics.types import ChallengeResolutionResult
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -34,13 +30,7 @@ def declare_succor(
     """
 
     encounter = participant.encounter
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
-    if participant.status != ParticipantStatus.ACTIVE:
-        msg = "Cannot succor: participant is no longer active in this encounter."
-        raise ValueError(msg)
-    refuse_who_cannot_act(participant.character_sheet)
+    refuse_who_cannot_declare(participant, "succor")
     if ally.pk == participant.pk:
         msg = "Cannot succor yourself."
         raise ValueError(msg)

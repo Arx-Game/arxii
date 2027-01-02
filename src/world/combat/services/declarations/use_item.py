@@ -6,16 +6,12 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import ENTITY_TYPE_PC, CombatManeuver, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-from world.combat.services.declarations.declaration_validation import (
-    fight_moment_sentence,
-    refuse_who_cannot_act,
-)
+from world.combat.services.declarations.declaration_validation import refuse_who_cannot_declare
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.techniques.kindled_deed import award_unrolled
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -42,15 +38,7 @@ def declare_use_item(
     from flows.object_states.item_state import ItemState  # noqa: PLC0415
 
     encounter = participant.encounter
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
-
-    if participant.status != ParticipantStatus.ACTIVE:
-        msg = "Cannot use item: participant is no longer active in this encounter."
-        raise ValueError(msg)
-
-    refuse_who_cannot_act(participant.character_sheet)
+    refuse_who_cannot_declare(participant, "use item")
 
     character = participant.character_sheet.character
     # Same wrap-without-context call HoldsItemPrerequisite uses for possession checks.

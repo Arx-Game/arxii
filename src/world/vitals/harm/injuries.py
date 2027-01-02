@@ -102,8 +102,6 @@ def roll_injuries(
             major=meter_keys.MAJOR in selected("wound"),
             character_sheet=sheet,
             result=result,
-            damage_dealt=dealt,
-            wound_size=result.health_lost,
             damage_type=damage_type,
             harm=harm,
             vitals=vitals,
@@ -345,7 +343,6 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     wound_pool: ConsequencePool,
     extra_modifiers: int,
     harm: Harm,
-    wound_size: int,
     damage_type: DamageType | None,
 ) -> None:
     """Resolve the permanent-wound tier and record any wounds onto ``result``."""
@@ -367,7 +364,7 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     _record_major_wound(
         character_sheet,
         wounds,
-        wound_size,
+        result.health_lost,
         source_affinity=_wound_source_affinity(damage_type, harm.cause),
     )
     _record_combat_outcome(
@@ -476,8 +473,6 @@ def _process_wound_tier(  # noqa: PLR0913
     major: bool,
     character_sheet: CharacterSheet,
     result: HarmResult,
-    damage_dealt: int,
-    wound_size: int,
     damage_type: DamageType | None,
     harm: Harm,
     vitals: CharacterVitals,
@@ -485,10 +480,10 @@ def _process_wound_tier(  # noqa: PLR0913
 ) -> None:
     """Resolve the permanent-wound tier of a damage event.
 
-    ``damage_dealt`` is the whole blow: the caller judged major or minor by it, and it sets
-    how hard the wound check is. ``wound_size`` is the health the blow took, and is what the
-    wound records (ADR-0156): a blow that took none leaves no wound, though its check still
-    rolls.
+    ``result.damage_dealt`` is the whole blow: the caller judged major or minor by it, and it
+    sets how hard the wound check is. ``result.health_lost`` is the health the blow took, and
+    is what the wound records (ADR-0156): a blow that took none leaves no wound,
+    though its check still rolls.
 
     A hit below the major-wound threshold adds to the character's minor wound for the
     round (#5436). A hit at or past it makes a major wound of its own. The wound check
@@ -499,11 +494,11 @@ def _process_wound_tier(  # noqa: PLR0913
     from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
 
     if not major:
-        record_minor_damage(character_sheet, wound_size)
+        record_minor_damage(character_sheet, result.health_lost)
         return
     wound_difficulty = calculate_wound_difficulty(
         selected=True,
-        damage=damage_dealt,
+        damage=result.damage_dealt,
         max_health=vitals.max_health,
         level=level_for_character_scene(character_sheet.character),
     )
@@ -515,7 +510,7 @@ def _process_wound_tier(  # noqa: PLR0913
         _record_major_wound(
             character_sheet,
             [],
-            wound_size,
+            result.health_lost,
             source_affinity=_wound_source_affinity(damage_type, harm.cause),
         )
         return
@@ -527,7 +522,6 @@ def _process_wound_tier(  # noqa: PLR0913
         wound_pool=wound_pool,
         extra_modifiers=saves.wound,
         harm=harm,
-        wound_size=wound_size,
         damage_type=damage_type,
     )
 

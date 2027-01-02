@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from world.combat.constants import SustainedKind
+from django.db.models import Q
+
+from world.combat.constants import CombatManeuver, ParticipantStatus, SustainedKind
 from world.combat.models import (
     ClashContributionDeclaration,
     CombatEncounter,
@@ -17,6 +19,11 @@ from world.combat.services.declarations.declaration_validation import (
     _validate_no_pending_sustained,
     refuse_own_body,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from django.db.models import QuerySet
 
 
 def upsert_round_action(
@@ -70,6 +77,44 @@ def upsert_round_action(
         store_check_context(None, combat_round_action=action)
         action.extra_targets.all().delete()
     return action, created
+
+
+def declared_maneuvers(encounter: CombatEncounter, maneuver: str) -> QuerySet[CombatRoundAction]:
+    """This round's declarations of ``maneuver`` by ACTIVE participants, oldest first."""
+    return (
+        CombatRoundAction.objects.filter(
+            participant__encounter=encounter,
+            participant__status=ParticipantStatus.ACTIVE,
+            round_number=encounter.round_number,
+            maneuver=maneuver,
+        )
+        .select_related("participant__character_sheet__character")
+        .order_by("pk")
+    )
+
+
+def interposes_guarding(ward: CombatParticipant) -> QuerySet[CombatRoundAction]:
+    """This round's Interpose declarations that cover ``ward``: those naming her, and those
+    guarding anyone. Her own covers nobody here.
+
+    ``Q | Q``, not ``focused_ally_target__in=[ward, None]``: Django drops the ``None`` from an
+    ``__in`` list, so a guard-anyone declaration would never match (#2638).
+    """
+    return (
+        declared_maneuvers(ward.encounter, CombatManeuver.INTERPOSE)
+        .filter(Q(focused_ally_target=ward) | Q(focused_ally_target__isnull=True))
+        .exclude(participant=ward)
+    )
+
+
+def first_able(actions: Iterable[CombatRoundAction]) -> CombatRoundAction | None:
+    """The first of ``actions`` whose maker can still act.
+
+    Someone knocked unconscious since declaring is still ACTIVE, and helps nobody (#6236).
+    """
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    return next((a for a in actions if can_act(a.participant.character_sheet)), None)
 
 
 def object_action_participant_ids(encounter: CombatEncounter, round_number: int) -> set[int]:

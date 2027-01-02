@@ -20,13 +20,12 @@ from world.combat.services.declarations.declaration_validation import (
     _validate_target_kind_alignment,
     _validate_technique_reach,
     _validate_volatile_target,
-    fight_moment_sentence,
+    refuse_closed_declaration,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.sustained_declaration import (
     _sync_sustained_technique_declaration,
 )
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -132,9 +131,7 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
         raise DeclarationRefusedError(msg, code=ActionDispatchError.CANNOT_ACT)
 
     # Encounter status check
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_closed_declaration(encounter)
 
     # Lethal-duel risk-acknowledgement gate (#568 Task 12b). A PC placed into a
     # lethal DUEL by create_lethal_duel is deliberately not auto-acknowledged, and

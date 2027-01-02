@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef
 
 from flows.constants import EventName
 from flows.events.payloads import DamagePreApplyPayload, DamageSource
@@ -52,6 +52,7 @@ from world.combat.services.damage.interpose_dispatch import (
 from world.combat.services.damage.soak import _duel_mirror_pc_reduction
 from world.combat.services.damage.swarm import _apply_swarm_damage, _zero_opponent_damage_result
 from world.combat.services.declarations.redirect import _redirect_away, _redirect_to_object
+from world.combat.services.declarations.round_action import declared_maneuvers, interposes_guarding
 from world.combat.services.encounter.threat import _accumulate_damage_threat
 from world.combat.types import OpponentDamageResult
 from world.covenants.defense import wards_bypassed
@@ -435,29 +436,9 @@ def _try_interpose(
     if encounter.status != RoundStatus.RESOLVING:
         return
 
-    # Bug fix (#2638, discovered while building the sibling sent-flying catch
-    # query): Django's `field__in=[x, None]` silently DROPS the None entry —
-    # it compiles to a bare `IN (x)`, never `x OR field IS NULL` — so a
-    # guard-anyone (`focused_ally_target=None`) declaration could never
-    # actually fire here, even though `ally_intercepted_for_me` and
-    # `_ensure_interpose_challenges` both correctly treat it as armed cover.
-    # Q(...) | Q(...) is required to express the OR NULL branch.
-    # Within a precedence tier, participant id and declaration id provide stable
-    # ordering rather than relying on database insertion order. Exclude
-    # self-interpose before selection so a victim's broad declaration cannot
-    # shadow a backup.
-    actions = list(
-        CombatRoundAction.objects.filter(
-            Q(focused_ally_target=participant) | Q(focused_ally_target__isnull=True),
-            participant__encounter=encounter,
-            round_number=encounter.round_number,
-            maneuver=CombatManeuver.INTERPOSE,
-            participant__status=ParticipantStatus.ACTIVE,
-        )
-        .exclude(participant=participant)
-        .select_related("participant__character_sheet__character")
-        .order_by("participant_id", "pk")
-    )
+    # Within a precedence tier the participant id orders them (a participant has one
+    # declaration a round).
+    actions = list(interposes_guarding(participant).order_by("participant_id"))
     named_actions = [a for a in actions if a.focused_ally_target_id == participant.pk]
     anyone_actions = [a for a in actions if a.focused_ally_target_id is None]
 
@@ -544,15 +525,9 @@ def _try_interpose_for_opponent(
         return
 
     actions = (
-        CombatRoundAction.objects.filter(
-            participant__encounter=encounter,
-            round_number=encounter.round_number,
-            maneuver=CombatManeuver.INTERPOSE,
-            focused_ally_target__isnull=True,
-            participant__status=ParticipantStatus.ACTIVE,
-        )
-        .select_related("participant__character_sheet__character")
-        .order_by("participant_id", "pk")
+        declared_maneuvers(encounter, CombatManeuver.INTERPOSE)
+        .filter(focused_ally_target__isnull=True)
+        .order_by("participant_id")
     )
     for action in actions:
         if _dispatch_interpose_action(action, pre_payload.target, pre_payload):

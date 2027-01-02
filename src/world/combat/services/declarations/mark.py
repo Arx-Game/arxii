@@ -6,8 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
-from world.scenes.constants import RoundStatus
+from world.combat.services.declarations.declaration_validation import refuse_closed_declaration
 
 if TYPE_CHECKING:
     from world.combat.models import CombatMark
@@ -35,9 +34,7 @@ def declare_mark(
     from world.vitals.services import is_dead  # noqa: PLC0415
 
     encounter = participant.encounter
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_closed_declaration(encounter)
 
     if participant.status != ParticipantStatus.ACTIVE:
         msg = "Cannot mark: participant is no longer active in this encounter."
