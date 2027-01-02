@@ -33,7 +33,6 @@ from evennia_extensions.cached_property import (
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
-    BUILT_REWARD_GROUP_RULES,
     DURABLE_EXTERNAL_ACTS,
     LEGEND_REWARD_MIN_TIER,
     MAX_PERCENT_REPLACE,
@@ -65,9 +64,6 @@ _MISSION_OPTION_ROUTE_MODEL = "arxii.MissionOptionRoute"
 _ERR_REWARD_NO_PARENT = "Exactly one of route or candidate must be set; both are null."
 _ERR_REWARD_BOTH_PARENTS = "Cannot set both route and candidate — pick one."
 _REWARD_BOTH_PARENTS_SET = 2
-
-# Shown to an author who picks a reward rule the payout cannot split by yet.
-_ERR_REWARD_RULE_NOT_BUILT = "This reward rule is not built yet. Choose All Equal."
 
 # Cross-app FK string for the reusable consequence primitive (missions FK to
 # it by reference only). Centralized to avoid the duplicated-literal SonarCloud
@@ -289,6 +285,7 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         level_band_min: int,
         level_band_max: int,
         percent_replace: int,
+        reward_group_rule: str,
     ) -> None:
         """Pure validator for MissionTemplate's cross-field invariants.
 
@@ -303,20 +300,11 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             errors["level_band_min"] = "level_band_min cannot exceed level_band_max."
         if percent_replace > MAX_PERCENT_REPLACE:
             errors["percent_replace"] = f"percent_replace cannot exceed {MAX_PERCENT_REPLACE}."
+        # The payout raises NotImplementedError on the other rules, so the mission could not end.
+        if reward_group_rule != RewardGroupRule.ALL_EQUAL:
+            errors["reward_group_rule"] = "This reward rule is not built yet. Choose All Equal."
         if errors:
             raise ValidationError(errors)
-
-    @staticmethod
-    def validate_reward_group_rule_is_built(value: str) -> str:
-        """Refuse a reward rule the payout cannot split by yet.
-
-        Called where an author sets the rule: ``MissionTemplateSerializer`` and the
-        admin form. It is not part of ``clean()``, which ``save()`` runs, so a row
-        already stored with an unbuilt rule can still be saved and copied.
-        """
-        if value not in BUILT_REWARD_GROUP_RULES:
-            raise ValidationError(_ERR_REWARD_RULE_NOT_BUILT)
-        return value
 
     def clean(self) -> None:
         # validate_invariants is the single source of truth for cross-field
@@ -327,6 +315,7 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             level_band_min=self.level_band_min,
             level_band_max=self.level_band_max,
             percent_replace=self.percent_replace,
+            reward_group_rule=self.reward_group_rule,
         )
 
     def save(self, *args: object, **kwargs: object) -> None:

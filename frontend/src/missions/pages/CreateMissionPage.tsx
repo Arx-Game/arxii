@@ -40,9 +40,6 @@ import {
 import { useCreateMissionTemplate, usePredicateLeaves } from '../queries';
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import type { ArcScope, MissionVisibility } from '../types';
-import type { components } from '@/generated/api';
-
-type RewardGroupRule = components['schemas']['RewardGroupRuleEnum'];
 
 type CooldownUnit = 'hours' | 'days' | 'weeks';
 
@@ -50,12 +47,6 @@ const ARC_SCOPES: { value: ArcScope; label: string }[] = [
   { value: 'global', label: 'Global' },
   { value: 'org', label: 'Org' },
   { value: 'giver', label: 'Giver' },
-];
-
-const REWARD_RULES: { value: RewardGroupRule; label: string }[] = [
-  { value: 'all_equal', label: 'All equal' },
-  { value: 'by_role', label: 'By role' },
-  { value: 'by_participation', label: 'By participation' },
 ];
 
 const VISIBILITIES: { value: MissionVisibility; label: string }[] = [
@@ -160,7 +151,6 @@ export function CreateMissionPage() {
   const [percentReplace, setPercentReplace] = useState(0);
   const [cooldownAmount, setCooldownAmount] = useState(1);
   const [cooldownUnit, setCooldownUnit] = useState<CooldownUnit>('days');
-  const [rewardRule, setRewardRule] = useState<RewardGroupRule>('all_equal');
   const [visibility, setVisibility] = useState<MissionVisibility>('restricted');
   const [availabilityRule, setAvailabilityRule] = useState<PredicateNode>({});
   const [categories, setCategories] = useState<number[]>([]);
@@ -203,7 +193,6 @@ export function CreateMissionPage() {
         arc_scope: arcScope,
         percent_replace: percentReplace,
         cooldown: cooldownToISO(cooldownAmount, cooldownUnit),
-        reward_group_rule: rewardRule,
         visibility,
         availability_rule:
           visibility === 'restricted' ? coercePredicate(availabilityRule, leaves.data ?? []) : {},
@@ -336,20 +325,6 @@ export function CreateMissionPage() {
                 <SelectItem value="hours">Hours</SelectItem>
                 <SelectItem value="days">Days</SelectItem>
                 <SelectItem value="weeks">Weeks</SelectItem>
-              </SelectContent>
-            </Select>
-          </FormRow>
-          <FormRow label="Reward rule" error={fieldErrors.reward_group_rule}>
-            <Select value={rewardRule} onValueChange={(v) => setRewardRule(v as RewardGroupRule)}>
-              <SelectTrigger id="field-reward-rule">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {REWARD_RULES.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
               </SelectContent>
             </Select>
           </FormRow>

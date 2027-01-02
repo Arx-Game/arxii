@@ -73,17 +73,6 @@ that NPC's Functionary (`report.report_mission`, `ReportStyle`). Without one, it
 
 Reward lines are routed by `services/rewards.py`. The `RUMOR` sink is not built.
 
-**Reward rule:** `MissionTemplate.reward_group_rule` (`RewardGroupRule`) says how a reward
-shared by the party is split. Only `ALL_EQUAL` is built (`BUILT_REWARD_GROUP_RULES`).
-`BY_ROLE` and `BY_PARTICIPATION` are planned: the payout raises `NotImplementedError` on
-them, so a run of such a mission cannot finish an ending that pays the party. The template
-API and the admin form therefore refuse to save either one
-(`MissionTemplate.validate_reward_group_rule_is_built`). The Create Mission page still lists
-all three, and shows the API's refusal under the "Reward rule" select when a save sends an
-unbuilt one. The model still stores all three, so a row saved earlier keeps its rule:
-it can be edited through the API when the rule is not sent, and the admin will not save it
-until the rule is changed.
-
 **Legend-risk floor (ADR-0107):** a `LEGEND_POINTS` reward or a renown award with any risk
 needs a template `risk_tier` of at least `LEGEND_REWARD_MIN_TIER` (2), checked in `clean()`.
 `SOLO_WARNING_RISK_TIER` (4) adds a warning for a solo character, and

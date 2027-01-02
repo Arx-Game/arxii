@@ -22,6 +22,7 @@ from world.missions.constants import (
     MissionVisibility,
     NodeLocationMode,
     ReportStyle,
+    RewardGroupRule,
 )
 from world.missions.models import (
     MissionCategory,
@@ -147,17 +148,6 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
             self.instance, MissionTemplate.objects.all(), value, "mission"
         )
 
-    def validate_reward_group_rule(self, value: str) -> str:
-        """Refuse a rule the payout cannot split by yet, so no mission is saved that cannot end.
-
-        Runs only when the field is sent, so a PATCH of another field still saves a row
-        that already holds an unbuilt rule.
-        """
-        try:
-            return MissionTemplate.validate_reward_group_rule_is_built(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
-
     def validate(self, attrs: dict) -> dict:
         """Run ``MissionTemplate._validate_invariants()`` so cross-field rules surface as DRF 400.
 
@@ -181,6 +171,7 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
                 level_band_min=int(field("level_band_min", 0)),
                 level_band_max=int(field("level_band_max", 0)),
                 percent_replace=int(field("percent_replace", 0)),
+                reward_group_rule=str(field("reward_group_rule", RewardGroupRule.ALL_EQUAL)),
             )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict) from exc

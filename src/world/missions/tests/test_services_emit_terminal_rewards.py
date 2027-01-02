@@ -297,10 +297,9 @@ class EmitTerminalRewardsStubSealedRulesTests(TestCase):
         )
 
     def _setup_for_rule(self, rule: str) -> tuple[object, object, object, object]:
-        template = MissionTemplateFactory(
-            name=f"stub-{rule}-tmpl",
-            reward_group_rule=rule,
-        )
+        template = MissionTemplateFactory(name=f"stub-{rule}-tmpl")
+        # Set in memory only: save() refuses a rule with no payout.
+        template.reward_group_rule = rule
         node = MissionNodeFactory(template=template, key="entry", is_entry=True)
         option = MissionOptionFactory(
             node=node,
@@ -349,10 +348,8 @@ class EmitTerminalRewardsStubSealedRulesTests(TestCase):
         # broadcast template, even if the route also has contract-only rows
         # that *would* succeed on their own — we do not want partial
         # emission. The whole call must abort.
-        template = MissionTemplateFactory(
-            name="stub-partial-tmpl",
-            reward_group_rule=RewardGroupRule.BY_ROLE,
-        )
+        template = MissionTemplateFactory(name="stub-partial-tmpl")
+        template.reward_group_rule = RewardGroupRule.BY_ROLE
         node = MissionNodeFactory(template=template, key="entry", is_entry=True)
         option = MissionOptionFactory(
             node=node,
