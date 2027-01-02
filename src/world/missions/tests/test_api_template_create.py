@@ -5,7 +5,7 @@ category PK acceptance, default field handling, and the name-collision
 auto-suffix behavior.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -110,6 +110,17 @@ class MissionTemplateCreateTests(TestCase):
         # 100 is the documented max for percent_replace.
         res = self.client.post(URL, self._valid_body(percent_replace=100), format="json")
         self.assertEqual(res.status_code, 201, res.content)
+
+    @tag("regression")
+    def test_rejects_unbuilt_reward_rules(self) -> None:
+        """Regression for #6239. A rule with no payout is refused, so no mission is left endless."""
+        for rule in (RewardGroupRule.BY_ROLE, RewardGroupRule.BY_PARTICIPATION):
+            with self.subTest(rule=rule):
+                res = self.client.post(
+                    URL, self._valid_body(reward_group_rule=rule.value), format="json"
+                )
+                self.assertEqual(res.status_code, 400, res.content)
+                self.assertIn("reward_group_rule", res.json())
 
     def test_rejects_negative_cooldown(self) -> None:
         """ISO 8601 accepts a leading sign — guard at the validator layer."""

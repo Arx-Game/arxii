@@ -285,6 +285,7 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         level_band_min: int,
         level_band_max: int,
         percent_replace: int,
+        reward_group_rule: str,
     ) -> None:
         """Pure validator for MissionTemplate's cross-field invariants.
 
@@ -299,6 +300,9 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             errors["level_band_min"] = "level_band_min cannot exceed level_band_max."
         if percent_replace > MAX_PERCENT_REPLACE:
             errors["percent_replace"] = f"percent_replace cannot exceed {MAX_PERCENT_REPLACE}."
+        # The payout raises NotImplementedError on the other rules, so the mission could not end.
+        if reward_group_rule != RewardGroupRule.ALL_EQUAL:
+            errors["reward_group_rule"] = "This reward rule is not built yet. Choose All Equal."
         if errors:
             raise ValidationError(errors)
 
@@ -311,6 +315,7 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             level_band_min=self.level_band_min,
             level_band_max=self.level_band_max,
             percent_replace=self.percent_replace,
+            reward_group_rule=self.reward_group_rule,
         )
 
     def save(self, *args: object, **kwargs: object) -> None:

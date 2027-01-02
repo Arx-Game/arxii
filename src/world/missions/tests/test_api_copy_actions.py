@@ -19,6 +19,7 @@ from world.missions.constants import (
     NodeLocationMode,
     OptionKind,
     OptionSource,
+    RewardGroupRule,
 )
 from world.missions.factories import (
     MissionNodeFactory,
@@ -38,6 +39,7 @@ from world.missions.models import (
     MissionRenownAward,
     MissionTemplate,
 )
+from world.missions.services.copy import copy_template
 from world.npc_services.factories import NPCRoleFactory
 from world.societies.constants import RenownMagnitude
 from world.societies.factories import OrganizationFactory, PhilosophicalArchetypeFactory
@@ -88,6 +90,12 @@ class CopyTemplateActionTests(TestCase):
         # regardless of the source's visibility/rule.
         self.assertEqual(response.data["visibility"], MissionVisibility.RESTRICTED)
         self.assertEqual(response.data["availability_rule"], {})
+
+    @tag("regression")
+    def test_copy_resets_an_unbuilt_reward_rule(self) -> None:
+        """Regression for #6239. Copying an old mission does not make another that cannot end."""
+        self.source.reward_group_rule = RewardGroupRule.BY_ROLE
+        self.assertEqual(copy_template(self.source).reward_group_rule, RewardGroupRule.ALL_EQUAL)
 
     def test_copy_duplicates_all_nodes(self) -> None:
         res = self.client.post(

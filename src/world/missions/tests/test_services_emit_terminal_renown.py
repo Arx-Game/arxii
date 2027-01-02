@@ -168,8 +168,8 @@ class EmitRenownAwardsBroadcastTests(TestCase):
 
     def test_by_role_stub_sealed_raises(self) -> None:
         instance, route, deed, _ = _make_holder_setup()
+        # Set in memory only: save() refuses a rule with no payout.
         instance.template.reward_group_rule = RewardGroupRule.BY_ROLE
-        instance.template.save(update_fields=["reward_group_rule"])
         MissionRenownAward.objects.create(
             route=route,
             magnitude=RenownMagnitude.MODERATE,

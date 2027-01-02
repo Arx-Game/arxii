@@ -34,7 +34,7 @@ from collections import deque
 
 from django.db import transaction
 
-from world.missions.constants import DURABLE_EXTERNAL_ACTS, MissionVisibility
+from world.missions.constants import DURABLE_EXTERNAL_ACTS, MissionVisibility, RewardGroupRule
 from world.missions.models import (
     MissionNode,
     MissionNodeSupportOption,
@@ -349,7 +349,8 @@ def copy_template(source: MissionTemplate, *, new_name: str | None = None) -> Mi
         "arc_scope": source.arc_scope,
         "percent_replace": source.percent_replace,
         "cooldown": source.cooldown,
-        "reward_group_rule": source.reward_group_rule,
+        # The only rule with a payout; an old source may hold another, which save() refuses.
+        "reward_group_rule": RewardGroupRule.ALL_EQUAL,
         # Copies always land staff-only: RESTRICTED + empty rule admits no PC
         # (#870 — the emergent in-testing state). The source's rule is NOT
         # carried over, since under visibility=eligibility it would make the
