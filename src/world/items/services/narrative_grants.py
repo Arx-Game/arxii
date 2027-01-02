@@ -62,9 +62,11 @@ def apply_item_grants(char_dist: CharacterDistinction) -> list[ItemInstance]:
     """Mint a distinction's authored keepsakes into its holder's inventory (#4398).
 
     Called once per picked distinction by character creation's finalize
-    (``_create_distinction_modifiers_bulk``), beside the inheritance. Deliberately
-    not a ``reconcile_*``: a keepsake is minted exactly once, so this must never run
-    from a path that can repeat (a staff grant in play, a re-sync). A retired template
+    (``_create_distinction_modifiers_bulk``), beside the inheritance, and the first time a
+    species puts its weakness on a character (``_grant_species_distinction_once``, which
+    also puts the items on, #6272). Deliberately not a ``reconcile_*``: a keepsake is
+    minted exactly once, so this must never run from a path that can repeat (a staff grant
+    in play, a re-sync). A retired template
     (``is_active=False``) is skipped, since retiring is how staff withdraw a template.
 
     Returns the instances minted, empty when the distinction carries none.

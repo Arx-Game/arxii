@@ -40,7 +40,7 @@ def join_public(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0269_area_held_phase"),
+        ("arxii", "0270_gate_cost_and_hub"),
     ]
 
     operations = [

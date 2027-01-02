@@ -376,7 +376,12 @@ Minted once, by `apply_item_grants` (`world/items/services/narrative_grants.py`,
 same `grant_touchstone_item_to_character` primitive the GM item award uses, which puts the
 pendant in the character's inventory) from character creation's `_create_distinction_modifiers_bulk`, beside `apply_starting_grant`. It is not a
 `reconcile_*`: a keepsake is where a character started, so a distinction added in play mints
-nothing and no repeatable path may call it. The player sees it before picking:
+nothing and no repeatable path may call it. The one other caller is the species path
+(`_grant_species_distinction_once`, `world/species/services.py`, #6272): the first time a
+species puts its weakness on a character, the weakness brings its items, and they are put on
+at every slot nothing else fills (`equip_at_every_free_slot`, `world/items/services/equip.py`).
+Items from a picked card stay in the inventory. A later staff change to such a species brings
+the items too, once. The player sees it before picking:
 `DistinctionListSerializer.effects_summary` adds `Comes with <template>` (via
 `Distinction.cached_item_grants`, prefetched with its templates by the list viewset).
 Authored in the plain admin (Distinction Item Grants); exported with the content as

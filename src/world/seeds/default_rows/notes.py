@@ -80,7 +80,8 @@ GROUP_NOTES: dict[str, str] = {
     "Intensity tiers": "Casting at higher intensity no longer lowers control.",
     "Flee results": "A flee roll can draw one of its three results.",
     "Sunlight and hunger": (
-        "A new vampire is harmed by sunlight, and a new dhampir sickened by it. Both must feed: "
+        "A new vampire is harmed by sunlight, and a new dhampir or Nox'alfar sickened by it. "
+        "Vampires and dhampirs must feed: "
         "rest no longer restores their anima, and hunger takes 1 a week. The names read "
         "PLACEHOLDER until they are written."
     ),
@@ -174,6 +175,11 @@ GROUP_NOTES: dict[str, str] = {
     "Claws and fangs": (
         "A new Khati, Leoi, Cinderi, Lycan or Vampire has claws or fangs they cannot drop. The "
         "names read PLACEHOLDER until they are written."
+    ),
+    "Parasol and hooded cloak": (
+        "A new vampire, dhampir or Nox'alfar starts out holding a black parasol and wearing a "
+        "black hooded cloak against the sun. Their descriptions read PLACEHOLDER until they are "
+        "written."
     ),
     "Front-line vow": (
         "Players can swear a new vow that deals damage at the front. Its name reads PLACEHOLDER "

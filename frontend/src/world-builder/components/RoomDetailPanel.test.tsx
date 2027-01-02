@@ -170,6 +170,7 @@ describe('RoomDetailPanel', () => {
       room_id: 5,
       kind_name: 'Mirror',
       name: 'a mirror',
+      is_network_open: true,
     });
   });
 });

@@ -529,7 +529,6 @@ from world.combat.services.techniques.technique_resolver import (
 )
 from world.combat.services.techniques.technique_targets import (
     _build_affected_targets,
-    _check_combat_target_prerequisites,
     _resolve_condition_target,
     _resolve_enemy_condition_targets,
     _resolve_primary_target_sheet,
@@ -604,7 +603,6 @@ __all__ = [
     "_cancel_pending_certain_death_if_abandoned",
     "_character_has_death_deferred",
     "_check_boss_transitions",
-    "_check_combat_target_prerequisites",
     "_check_encounter_completion",
     "_classify_encounter_outcome",
     "_clear_sent_flying_marker",

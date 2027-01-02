@@ -159,8 +159,15 @@ def _npc_waiters(encounter: CombatEncounter) -> list[CombatOpponentMove]:
 
 
 def _pc_waiter_eligible(action: CombatRoundAction, mover: Combatant) -> bool:
-    """An ACTIVE PC who can act, hostile to an NPC mover, whose strike reaches it now."""
+    """An ACTIVE PC who can act, hostile to an NPC mover, whose strike reaches it now.
+
+    A mover that fails the technique's target prerequisites draws nothing, so the strike
+    keeps waiting for one that qualifies.
+    """
     from world.combat.reach import technique_can_reach  # noqa: PLC0415
+    from world.combat.services.techniques.technique_targets import (  # noqa: PLC0415
+        _filter_by_target_prerequisites,
+    )
 
     participant = action.participant
     if not isinstance(mover, CombatOpponent) or is_stopped(participant):
@@ -169,9 +176,10 @@ def _pc_waiter_eligible(action: CombatRoundAction, mover: Combatant) -> bool:
         return False
     if mover.objectdb is None:
         return True  # an unplaced combatant stays lenient
-    return technique_can_reach(
-        participant.character_sheet.character, action.focused_action, mover.objectdb
-    )
+    character = participant.character_sheet.character
+    if not _filter_by_target_prerequisites(character, action.focused_action, [mover]):
+        return False
+    return technique_can_reach(character, action.focused_action, mover.objectdb)
 
 
 def _npc_waiter_eligible(move: CombatOpponentMove, mover: Combatant) -> bool:

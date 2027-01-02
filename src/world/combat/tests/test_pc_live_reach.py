@@ -4,11 +4,16 @@ NPCs move in their own slots, so a target a PC declared against may have left re
 the PC's slot. A single target out of reach fizzles with a narration line and costs
 nothing; an area cast keeps only the targets still in reach; unplaced combatants stay
 lenient. Driven through ``resolve_round`` with a real technique and a real pipeline.
+
+The slot asks the technique's target prerequisites (#1793) the same way: a target, or the
+caster of a self-targeted cast, that does not qualify fizzles that one cast for free.
 """
 
 from __future__ import annotations
 
-from django.test import TestCase
+from unittest.mock import patch
+
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
 from actions.constants import ActionTargetType
@@ -20,21 +25,34 @@ from world.combat.constants import ActionCategory
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
+from world.combat.services.rounds.waiting_strikes import _pc_waiter_eligible
 from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
 from world.magic.factories import (
+    BinaryEffectTypeFactory,
     EffectTypeFactory,
     GiftFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
-from world.mechanics.factories import CharacterEngagementFactory
+from world.mechanics.constants import PropertyHolder
+from world.mechanics.factories import (
+    AerialPropertyFactory,
+    CharacterEngagementFactory,
+    ObjectPropertyFactory,
+    PrerequisiteFactory,
+)
+from world.scenes.constants import RoundStatus
 from world.scenes.models import Interaction
 
 FIZZLE_SUFFIX = "'s strike finds no one in reach."
+# What the room reads of a cast stopped before it went off (#4801).
+FALTERS_SUFFIX = " falters before it can be cast."
+# The sentence a cast outside a fight is refused with (`validate_cast_target`, #1793).
+NOT_THIS_TARGET = "Target does not meet this technique's targeting requirement."
 
 
 def _hit(*args, **kwargs):
@@ -44,7 +62,9 @@ def _hit(*args, **kwargs):
 class PcLiveReachTests(FightSetup, TestCase):
     """Area casts and unplaced pairs; no journey casts an area technique.
 
-    The single-target fizzle and in-reach cases are journeys now (``HobbsStrikeFindsNoOne``).
+    The single-target reach fizzle and in-reach cases are journeys now
+    (``HobbsStrikeFindsNoOne``). The two target-prerequisite tests at the end are the
+    failing-first evidence of a bug fix, kept beside the journeys that cover the same rule.
     Uses setUp: factories create Evennia objects, which setUpTestData cannot deepcopy."""
 
     fight_options = {"opponents": 0, "pc_anima": 20}
@@ -169,3 +189,102 @@ class PcLiveReachTests(FightSetup, TestCase):
         self.assertEqual(self._anima(), anima_before)
         self.assertEqual(self._fatigue(), fatigue_before)
         self.assertEqual(self._lines(), [f"{self._persona_name()}{FIZZLE_SUFFIX}"])
+
+    def _only_reaches_the_airborne(self, technique) -> None:
+        """Staff gate the technique on a property its target must hold (#1793)."""
+        technique.target_prerequisites.add(
+            PrerequisiteFactory(
+                property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
+            )
+        )
+
+    def _resolve_and_hear_the_caster(self) -> list[str]:
+        """Resolve the round; return the plain lines the caster was told once it committed."""
+        with (
+            patch.object(self.caster, "msg") as told,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(self.encounter, offense_check_fn=_hit)
+        return [call.args[0] for call in told.call_args_list if call.args]
+
+    def _faltered_rows(self) -> list[str]:
+        return [
+            i.content
+            for i in Interaction.objects.filter(scene=self.encounter.scene)
+            if FALTERS_SUFFIX in i.content
+        ]
+
+    @tag("regression")
+    def test_a_target_that_does_not_qualify_fizzles_the_cast_free(self) -> None:
+        """Regression for #6227. The cast raised out of ``resolve_round``, so the whole
+        round failed for everybody instead of this one cast faltering at no cost."""
+        technique = self._technique()
+        self._only_reaches_the_airborne(technique)
+        opponent, _ = self._opponent()
+        declare_action(
+            self.participant,
+            focused_action=technique,
+            focused_category=ActionCategory.PHYSICAL,
+            effort_level=EffortLevel.MEDIUM,
+            focused_opponent_target=opponent,
+        )
+        health_before = opponent.health
+        anima_before, fatigue_before = self._anima(), self._fatigue()
+
+        told = self._resolve_and_hear_the_caster()
+
+        opponent.refresh_from_db()
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.status, RoundStatus.BETWEEN_ROUNDS)
+        self.assertEqual(opponent.health, health_before)
+        self.assertEqual(self._anima(), anima_before)
+        self.assertEqual(self._fatigue(), fatigue_before)
+        self.assertEqual(
+            self._faltered_rows(), [f"{self._persona_name()}’s {technique.name}{FALTERS_SUFFIX}"]
+        )
+        self.assertIn(NOT_THIS_TARGET, told)
+
+    @tag("regression")
+    def test_a_self_cast_its_caster_does_not_qualify_for_fizzles_free(self) -> None:
+        """Regression for #6227. A self-targeted cast names no target, and the caster is
+        the one the requirement is asked of: it failed the whole round the same way."""
+        technique = TechniqueFactory(
+            gift=GiftFactory(),
+            effect_type=BinaryEffectTypeFactory(),
+            target_type=ActionTargetType.SELF,
+            action_category=ActionCategory.PHYSICAL,
+            anima_cost=3,
+            action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
+            damage_profile=False,
+        )
+        self._only_reaches_the_airborne(technique)
+        self._opponent()  # somebody to fight, so the round does not end the fight
+        declare_action(
+            self.participant,
+            focused_action=technique,
+            focused_category=ActionCategory.PHYSICAL,
+            effort_level=EffortLevel.MEDIUM,
+        )
+        anima_before, fatigue_before = self._anima(), self._fatigue()
+
+        told = self._resolve_and_hear_the_caster()
+
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.status, RoundStatus.BETWEEN_ROUNDS)
+        self.assertEqual(self._anima(), anima_before)
+        self.assertEqual(self._fatigue(), fatigue_before)
+        self.assertEqual(
+            self._faltered_rows(), [f"{self._persona_name()}’s {technique.name}{FALTERS_SUFFIX}"]
+        )
+        self.assertIn(NOT_THIS_TARGET, told)
+
+    def test_a_waiting_strike_keeps_waiting_for_a_mover_that_qualifies(self) -> None:
+        """A mover its technique cannot be cast at does not use the held strike up."""
+        technique = self._technique()
+        self._only_reaches_the_airborne(technique)
+        opponent, body = self._opponent()
+        action = CombatRoundAction(participant=self.participant, focused_action=technique)
+
+        self.assertFalse(_pc_waiter_eligible(action, opponent))
+        ObjectPropertyFactory(object=body, property=AerialPropertyFactory())
+        self.assertTrue(_pc_waiter_eligible(action, opponent))

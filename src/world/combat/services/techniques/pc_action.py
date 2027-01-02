@@ -35,7 +35,10 @@ from world.combat.services.techniques.kindled_deed import (
 from world.combat.services.techniques.npc_regard import _maybe_record_npc_regard_on_defeat
 from world.combat.services.techniques.pc_broadcast import _record_and_broadcast_pc_action
 from world.combat.services.techniques.spectacle import _maybe_apply_spectacle_for_action
-from world.combat.services.techniques.technique_targets import finds_no_one_in_reach
+from world.combat.services.techniques.technique_targets import (
+    finds_no_one_in_reach,
+    target_prerequisite_refusal,
+)
 from world.combat.services.techniques.weakness_selection import (
     _maybe_create_weakness_selection_for_cast,
 )
@@ -205,6 +208,29 @@ def _broadcast_cast_stopped(
     pre-cast trigger stopped it: nothing was spent or rolled. The room hears that it
     faltered; the caster is told why.
     """
+    if action.declared_by_compulsion:
+        reason = "Your compulsion's strike faltered at the edge of Soulfray."
+    elif combat_result.technique_use_result.soulfray_warning is not None:
+        reason = (
+            "Your Soulfray worsened before your turn and stopped the cast. "
+            "Accept the Soulfray risk when you declare to cast through it."
+        )
+    else:
+        reason = "Something here stopped your cast before it left your hands."
+    _broadcast_cast_faltered(participant, action, technique, reason)
+
+
+def _broadcast_cast_faltered(
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    technique: Technique,
+    reason: str,
+) -> None:
+    """Tell the room that a cast faltered before it went off, and its caster the ``reason``.
+
+    For a cast that spent and rolled nothing: one stopped at its gates (#4801), or one whose
+    target does not meet the technique's target prerequisites when its turn comes.
+    """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         target_persona_for_round_action,
@@ -227,15 +253,6 @@ def _broadcast_cast_stopped(
         unattributed_narration="",
         target_personas=[target_persona] if target_persona is not None else None,
     )
-    if action.declared_by_compulsion:
-        reason = "Your compulsion's strike faltered at the edge of Soulfray."
-    elif combat_result.technique_use_result.soulfray_warning is not None:
-        reason = (
-            "Your Soulfray worsened before your turn and stopped the cast. "
-            "Accept the Soulfray risk when you declare to cast through it."
-        )
-    else:
-        reason = "Something here stopped your cast before it left your hands."
     transaction.on_commit(lambda: character.msg(reason))
 
 
@@ -363,7 +380,8 @@ def resolve_pc_technique(
     ``_resolve_pc_main_action`` reaches it after the maneuver dispatch; a waiting strike
     (#4608) calls it directly when it fires, so defenses, ramparts, fatigue, anima and
     the log line behave exactly as for any attack. Reach is re-checked live first: a
-    target out of reach fizzles for free.
+    target out of reach fizzles for free. So does a target that does not meet the
+    technique's target prerequisites (#1793): the cast falters and the round goes on.
     """
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
     outcome.participant_id = participant.pk
@@ -380,6 +398,14 @@ def resolve_pc_technique(
     # fatigue or anima. The player chose the target, so the action does not retarget.
     if finds_no_one_in_reach(participant, action, technique):
         _broadcast_fizzle_no_one_in_reach(participant, action)
+        return outcome
+
+    # Nothing asks the technique's target prerequisites at declaration, and a property can
+    # come or go before this slot. A target that fails them fizzles this one cast for free,
+    # as a target out of reach does; the round goes on for everybody else.
+    refusal = target_prerequisite_refusal(participant, action, technique)
+    if refusal is not None:
+        _broadcast_cast_faltered(participant, action, technique, refusal)
         return outcome
 
     from world.magic.services.cast_observation import noticing_cast  # noqa: PLC0415

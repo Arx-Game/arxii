@@ -719,8 +719,8 @@ class CombatTechniqueResolver:
         AREA and FILTERED_GROUP additionally run technique.target_prerequisites
         through ``aoe_opponent_candidates`` (silent filter, #1793) — the
         SINGLE/SELF branch does not, since that case is hard-gated pre-flight by
-        ``_check_combat_target_prerequisites`` in ``resolve_combat_technique``
-        before this method is ever reached for an AoE-independent enumeration.
+        ``target_prerequisite_refusal`` in ``resolve_pc_technique``
+        before this method is reached.
 
         AREA additionally drops any opponent whose EFFECTIVE allegiance is
         ALLY_OF_CASTER (a summon, or a charmed NPC) — a PC's AoE spares the party's

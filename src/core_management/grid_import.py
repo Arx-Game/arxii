@@ -44,6 +44,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia_extensions.models import RoomProfile
     from world.areas.models import Area
 
@@ -1417,7 +1419,9 @@ def _import_ambient_emits(
             _upsert_ambient_emit_row(row_data, area, room_by_fixture_key, result)
 
 
-def load_grid_bundles(content_root: Path | None = None) -> GridImportResult:
+def load_grid_bundles(
+    content_root: Path | None = None, *, rooms_loaded: Callable[[], None] | None = None
+) -> GridImportResult:
     """Read every ``fixtures/grid/*.json`` bundle and upsert the graph it describes.
 
     Raises ``ContentError`` (from ``core_management.content_fixtures``) on structural
@@ -1428,6 +1432,9 @@ def load_grid_bundles(content_root: Path | None = None) -> GridImportResult:
     clue slug or portal anchor kind name. Never deletes an AUTHORED area/room/exit
     or a fixture-keyed clue/clue-trigger/portal-anchor absent from the bundles —
     those surface as ``reports`` lines instead (see module docstring).
+
+    ``rooms_loaded`` runs once the rooms exist and before the clue and anchor rows,
+    which may name content that itself waits for a room (#6274).
     """
     from core_management.content_fixtures import ContentError  # noqa: PLC0415
     from core_management.content_repo import resolve_content_root  # noqa: PLC0415
@@ -1444,6 +1451,8 @@ def load_grid_bundles(content_root: Path | None = None) -> GridImportResult:
     result = GridImportResult()
     grid_dir = root / "fixtures" / "grid"
     if not grid_dir.is_dir():
+        if rooms_loaded is not None:
+            rooms_loaded()
         return result
 
     bundles = _read_bundles(grid_dir)
@@ -1457,6 +1466,8 @@ def load_grid_bundles(content_root: Path | None = None) -> GridImportResult:
     _import_room_flags(bundles, room_by_fixture_key, result)
     _import_ambient_emits(bundles, area_by_path, room_by_fixture_key, result)
     _report_missing_authored(area_by_slug, room_by_fixture_key, result)
+    if rooms_loaded is not None:
+        rooms_loaded()
     _import_clue_and_anchor_sidecars(bundles, room_by_fixture_key, result)
     _report_missing_clue_and_anchor_sidecars(bundles, result)
 
