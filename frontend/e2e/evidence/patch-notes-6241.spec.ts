@@ -18,10 +18,28 @@ const NOTES = [
   { version: 'v0.2.0', published_at: '2027-01-05T12:00:00Z', text: 'PLACEHOLDER older notes.' },
 ];
 
-async function answer(page: Page, notes: object) {
+const ACCOUNT = {
+  id: 1,
+  username: 'Reader',
+  display_name: 'Reader',
+  email: '',
+  email_verified: true,
+  last_login: null,
+  can_create_characters: false,
+  is_staff: false,
+  is_gm: false,
+  available_characters: [],
+  pending_applications: [],
+  selected_entry_id: null,
+  selected_entry: null,
+};
+
+async function answer(page: Page, notes: object, account?: object) {
   await page.route('**/api/**', (route) => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === '/api/user/') return route.fulfill({ status: 200, body: '' });
+    if (pathname === '/api/user/') {
+      return route.fulfill(account ? { json: account } : { status: 200, body: '' });
+    }
     if (pathname === '/api/patch-notes/') return route.fulfill(notes);
     return route.fulfill({ json: [] });
   });
@@ -44,6 +62,16 @@ for (const [name, width] of [
     await shoot(page, info, `01-notes-${name}.png`);
   });
 }
+
+test('a player opens the page from the account menu', async ({ page }, info) => {
+  await answer(page, { json: NOTES }, ACCOUNT);
+  await page.goto('/feedback');
+  await page.getByRole('button', { name: 'Reader' }).click();
+  await shoot(page, info, '04-account-menu.png');
+  await page.getByRole('menuitem', { name: 'Patch Notes' }).click();
+  await expect(page).toHaveURL(/\/patch-notes$/);
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('v0.3.0');
+});
 
 test('the page before any version has notes', async ({ page }, info) => {
   await answer(page, { json: [] });

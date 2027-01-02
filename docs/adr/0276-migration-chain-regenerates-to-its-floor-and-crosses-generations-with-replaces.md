@@ -69,7 +69,7 @@ them production has not yet recorded leaves it partially recorded, which the
 guard refuses. Generation 2 was cut on 2026-09-06 from a tip one migration past
 production (`0228_codex_entry_filing`, #3651, merged after the last deploy), and
 the next deploy failed at `migrate` with `227 of 228`. If `main` is ahead of
-production by a migration, press the button first, then cut. Its review unit is
+production by a migration, press the button with `ref` = `main` first, then cut. Its review unit is
 the inliner's `--check` counts, the three
 tails read in full, the drop report, and the `just verify-regeneration` output,
 not the hundred generated chunk files.

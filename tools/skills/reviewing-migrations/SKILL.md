@@ -142,9 +142,10 @@ git fetch origin tag <that version>
 git merge-base --is-ancestor <COMMITS[N]> <that version> && echo deployed
 ```
 
-When the note says `main`, or an old run has no note, use the run's `headSha`.
+When the note says `none (dry run)`, that run deployed nothing: read the one before it. When
+the note says `main`, or a run from before #6241 has no note, use the run's `headSha`.
 
-If it is not an ancestor, press the button before enqueueing. If the deploy has
+If it is not an ancestor, press the button with `ref` = `main` before enqueueing. If the deploy has
 already failed, recovery is two presses of the button's `ref` input
 (`infra/README.md`, "Recovering a guard-refused database").
 

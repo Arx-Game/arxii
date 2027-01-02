@@ -32,6 +32,9 @@ app_repo: "https://github.com/Arx-Game/arxii.git"  # public; no credential neede
 # generated group_vars). A SHA forgoes the shallow clone (Ansible only
 # shallow-clones branches and tags) and warns, which is harmless.
 app_ref: main
+# True when nobody typed a version and app_ref is the newest release.
+app_ref_is_latest: false
+app_compare_url: https://api.github.com/repos/Arx-Game/arxii/compare
 app_service: arxii
 # Evennia is a forking Twisted daemon; it writes its PID file relative to
 # the gamedir (server/server.pid), NOT relative to app_current.
@@ -43,8 +46,7 @@ app_portal_pidfile: /opt/arxii/current/src/server/portal.pid
 
 # Release-local paths (Task D). Pre-flip deploy steps (uv sync, frontend
 # build, migrate, collectstatic) must run against the RELEASE directory,
-# NOT `current`/app_gamedir — the symlink hasn't been flipped to this
-# release yet, so a failure here must not touch what's already live.
+# NOT `current`/app_gamedir, which does not exist on a first converge.
 # Mirrors app_current/app_gamedir one level down.
 #
 # ONE folder for every ref (#6241), and it keeps the name production's running
@@ -77,12 +79,10 @@ app_frontend_dir: "{{ app_release_dir }}/frontend"
 # vite.config.ts `build.outDir` — see frontend/vite.config.ts.
 app_frontend_dist_index: "{{ app_release_dir }}/src/web/static/dist/index.html"
 # Rebuild-decision fingerprint (#2236 review): written next to dist/ after a
-# successful frontend build, recording the Node major + pnpm version used.
-# The skip check used to be "checkout changed OR dist missing" only — a
-# dist/ bundle built under an OLDER app_frontend_node_major/
-# app_frontend_pnpm_version pin would silently survive forever on an
-# unchanged checkout even after those defaults were bumped. This marker
-# makes a toolchain-pin bump also force a rebuild.
+# successful frontend build. A bundle built from another commit or with another
+# Node major or pnpm version is rebuilt, also when this run's checkout changed
+# nothing because an earlier run died before its build.
+app_frontend_built_from: "{{ app_checkout.after }} {{ app_frontend_node_major }} {{ app_frontend_pnpm_version }}"
 app_frontend_toolchain_marker: "{{ app_release_dir }}/src/web/static/dist/.arxii-toolchain"
 
 # Reload hardening (2026-08-23 standup failure: the SSH connection died on

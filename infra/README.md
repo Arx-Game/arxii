@@ -81,12 +81,13 @@ file parses as YAML before handing it to Ansible — already a transitive depend
   goes up for an ordinary release; the third goes up for an urgent fix between releases.
 - **`latest` is GitHub's own "latest" release.** Drafts and releases ticked "Pre-release" are
   never it, and never on the page. Until a first release is published, `latest` deploys `main`.
-- **After pressing `main` for an urgent fix, publish a release that contains it.** Otherwise the
-  next ordinary press puts the older release back.
+- **After pressing `main` for an urgent fix, publish a release that contains it.** Until then an
+  ordinary press refuses, because the newest release is older than what is live.
 - **Going back to an older version returns the code, never the database.** The older code then
-  runs on the newer tables, which works only if nothing it reads was dropped.
-- **What is deployed now** is the "Deployed version" note on the last green run's page. The
-  run's own commit is only the branch it was started from.
+  runs on the newer tables. That works only if no newer migration dropped or renamed something
+  it reads, or added a required column without a `db_default`, because its inserts then fail.
+- **What is deployed now** is the "Deployed version" note on the last green run's page. Skip a
+  run whose note says `none (dry run)`. The run's own commit is only the branch it was started from.
 
 ## Human prerequisites checklist (do these once, before pressing the button)
 
@@ -357,8 +358,10 @@ after the box itself is provisioned, the app_deploy role runs (in order):
 6. **Atomic symlink** `/opt/arxii/current → /opt/arxii/releases/main` — done
    **last** among the release-prep steps, only after the venv, frontend
    build, migrations, and static collection all succeed against the new
-   release directory. A failure at any earlier step leaves `current`
-   pointing at the last-good release instead of a half-prepared one.
+   release directory. Only a first deploy changes the link, because every
+   version uses that one folder. After a later deploy fails, the running game
+   keeps the code it has in memory, but the folder holds the new files and a
+   restart would start them. Press again with a version that works.
 7. **Superuser check + create**. If any superuser already exists in the DB
    (the *common* case after the first run), the create step is **skipped
    entirely** — your existing superuser is untouched, password unchanged.

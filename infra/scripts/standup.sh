@@ -52,6 +52,7 @@ DRY_RUN=0
 # release), a version tag, `main` or a commit SHA. resolve_latest_release turns
 # `latest` into a tag; preflight has the shape rule.
 APP_REF="${ARXII_APP_REF:-latest}"
+APP_REF_IS_LATEST=false
 readonly RELEASES_URL="https://github.com/Arx-Game/arxii/releases"
 
 log()  { printf '[standup] %s\n' "$*"; }
@@ -132,7 +133,8 @@ resolve_latest_release() {
   target="$(curl -fsS --max-time 30 -o /dev/null -w '%{redirect_url}' "${RELEASES_URL}/latest")" \
       || fail "could not ask GitHub for the newest release; try again, or name a version"
   case "${target}" in
-    "${RELEASES_URL}/tag/"?*) APP_REF="${target#"${RELEASES_URL}/tag/"}"; log "latest release: ${APP_REF}" ;;
+    "${RELEASES_URL}/tag/"?*)
+      APP_REF="${target#"${RELEASES_URL}/tag/"}"; APP_REF_IS_LATEST=true; log "latest release: ${APP_REF}" ;;
     "${RELEASES_URL}") APP_REF=main; log "no release is published yet; deploying main" ;;
     *) fail "GitHub did not name the newest release (answered '${target}'); name a version instead" ;;
   esac
@@ -284,6 +286,8 @@ main() {
     log "  9. ansible-playbook -i '${INVENTORY}' '${ANSIBLE_DIR}/site.yml' (writer keys inline env)"
     log " 10. smoke.sh on the box over SSH: read-only checks of the live site; a failure turns the run red and undoes nothing"
     log "No changes made."
+    # A green dry run deployed nothing, and its note says so (see the real one below).
+    [[ -z "${GITHUB_ACTIONS:-}" ]] || printf '::notice title=Deployed version::none (dry run)\n'
     exit 0
   fi
 
@@ -439,6 +443,8 @@ admin_authorized_keys: ${authorized_keys_json}
 # standup.yml's "ref" input; the newest release on every ordinary press.
 # Shape-checked in preflight.
 app_ref: "${APP_REF}"
+# True when nobody typed it: the role then refuses to go back to older code.
+app_ref_is_latest: ${APP_REF_IS_LATEST}
 # #3863: restart both Evennia daemons instead of reloading, from standup.yml's
 # "full_restart" input; false on every ordinary press. Validated in preflight
 # to the literal true/false (an unquoted YAML boolean here, on purpose).

@@ -63,6 +63,7 @@ case "$url" in
   */ws/) printf 101 ;;
   */static/*) printf 200 ;;
   https://github.com/*/releases/latest) [ -n "$GITHUB_DOWN" ] && exit 22
+     [ -n "$GITHUB_ODD" ] && { printf '%s' "$GITHUB_ODD"; exit; }
      printf '%s' "${url%/latest}${NEWEST_RELEASE:+/tag/$NEWEST_RELEASE}" ;;
   */admin/login/) printf '302 https://play.standin.example/login?next=%%2Fadmin%%2F' ;;
   *) echo page >> "$CALLS"
@@ -136,10 +137,11 @@ class Deploy:
             timeout=60,
         )
 
-    def deployed_ref(self) -> str:
-        """The release the converge was told to check out."""
+    def deployed_ref(self) -> tuple[str, bool]:
+        """The release the converge was told to check out, and whether nobody typed it."""
         text = (self.infra / "ansible/inventory/group_vars/arxii_prod.yml").read_text()
-        return yaml.safe_load(text)["app_ref"]
+        told = yaml.safe_load(text)
+        return told["app_ref"], told["app_ref_is_latest"]
 
     def steps(self) -> list[str]:
         lines = self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -228,7 +230,7 @@ def test_an_ordinary_press_deploys_the_newest_release(deploy):
     run = deploy.press(NEWEST_RELEASE="v0.3.0")
 
     assert run.returncode == 0, run.stdout + run.stderr
-    assert deploy.deployed_ref() == "v0.3.0"
+    assert deploy.deployed_ref() == ("v0.3.0", True)
     assert "::notice title=Deployed version::v0.3.0" in run.stdout
 
 
@@ -236,14 +238,14 @@ def test_a_typed_version_is_deployed_instead_of_the_newest(deploy):
     run = deploy.press(NEWEST_RELEASE="v0.3.0", ARXII_APP_REF="v0.2.0")
 
     assert run.returncode == 0, run.stdout + run.stderr
-    assert deploy.deployed_ref() == "v0.2.0"
+    assert deploy.deployed_ref() == ("v0.2.0", False)
 
 
 def test_main_is_deployed_until_a_release_exists(deploy):
     run = deploy.press()
 
     assert run.returncode == 0, run.stdout + run.stderr
-    assert deploy.deployed_ref() == "main"
+    assert deploy.deployed_ref() == ("main", False)
 
 
 def test_a_press_that_cannot_learn_the_newest_release_changes_nothing(deploy):
@@ -254,8 +256,17 @@ def test_a_press_that_cannot_learn_the_newest_release_changes_nothing(deploy):
     assert deploy.steps() == []
 
 
+def test_an_answer_that_names_no_release_changes_nothing(deploy):
+    run = deploy.press(GITHUB_ODD="https://github.com/login")
+
+    assert run.returncode == 1
+    assert "did not name the newest release (answered 'https://github.com/login')" in run.stderr
+    assert deploy.steps() == []
+
+
 def test_a_dry_run_names_the_version_it_would_deploy(deploy):
     run = deploy.press("--dry-run", NEWEST_RELEASE="v0.3.0")
 
     assert run.returncode == 0
     assert "app_ref=v0.3.0" in run.stdout
+    assert "::notice title=Deployed version::none (dry run)" in run.stdout
