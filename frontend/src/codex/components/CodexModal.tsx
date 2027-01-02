@@ -161,7 +161,10 @@ export function CodexModal({ entryId, open, onOpenChange }: CodexModalProps) {
     >
       <DialogContent
         {...NO_DESCRIPTION}
-        className={cn('sm:max-w-md', entry && !entry.is_public && 'codex-restricted')}
+        className={cn(
+          'max-h-[85vh] overflow-y-auto sm:max-w-md',
+          entry && !entry.is_public && 'codex-restricted'
+        )}
       >
         {renderEntry()}
       </DialogContent>

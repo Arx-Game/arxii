@@ -203,6 +203,8 @@ def _upsert_single_area(area_data: dict, parent: Area | None, bundle_name: str) 
                 "climate": climate,
                 # Absent from a bundle written before #6056.
                 "season": area_data.get("season", ""),
+                # Absent from a bundle written before #6267.
+                "phase": area_data.get("phase", ""),
                 "dominant_society": society,
                 "description": area_data["description"],
                 "color": area_data["color"],

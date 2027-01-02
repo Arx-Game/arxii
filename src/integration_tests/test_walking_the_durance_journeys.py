@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import cast
 
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -56,7 +57,10 @@ from world.progression.selectors import current_path_for_character
 from world.progression.services.advancement import _DURANCE_REGISTRATION_SERVICE_PATH
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
-from world.seeds.character_creation import ensure_canonical_fallback_room
+from world.seeds.character_creation import (
+    ensure_canonical_fallback_room,
+    ensure_durance_registration_ritual,
+)
 from world.societies.factories import LegendEntryFactory, OrganizationFactory
 from world.societies.models import LegendEntry
 from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
@@ -68,6 +72,7 @@ from world.vitals.models import CharacterVitals
 STATUS = "/api/progression/durance/status/"
 CONVENE = "/api/progression/durance/convene/"
 ORATION = "I have stood in the crucible."
+OPENING_CALL = "One stands before us in Durance. Speak thy name and testament."
 NOT_BOUGHT = "You have not purchased the unlock for Duelist level 3 (cost 50 XP)."
 
 
@@ -103,6 +108,8 @@ class DuranceCase(JourneyCase):
                 character=sheet, character_class=CharacterClassFactory(), level=10, is_primary=True
             )
             CharacterPathHistoryFactory(character=sheet, path=reeds)
+        tamsin.character.location = hall
+        tamsin.character.save()
         site = DuranceTrainingSiteFactory(room_profile=hall.room_profile, officiant=tamsin)
 
         cls.hall_pk, cls.duelist_pk, cls.unlock_pk = hall.pk, duelist.pk, unlock.pk
@@ -117,6 +124,8 @@ class DuranceCase(JourneyCase):
         """A level-2 Duelist on the Path of Reeds, with the legend asked and 80 XP."""
         character = cls.make_player(name, room=ObjectDB.objects.get(pk=cls.hall_pk))
         sheet = character.sheet_data
+        sheet.durance_entered_at = timezone.now()
+        sheet.save()
         CharacterClassLevelFactory(
             character=sheet,
             character_class=CharacterClass.objects.get(pk=cls.duelist_pk),
@@ -288,6 +297,9 @@ class ConveningAtTheTrainingSite(DuranceCase):
         )
 
         self.assertIn("The rite is complete", told)
+        # The trainer opened the rite aloud, and the scene keeps the line.
+        called = Interaction.objects.get(scene_id=self.scene_pk, content=OPENING_CALL)
+        self.assertEqual(called.persona.character_sheet_id, self.tamsin_pk)
         # Her testament is a pose of the scene, under her own name. Hobb's page is not pushed it
         # as she speaks it: he reads it when the scene is read back.
         spoken = Interaction.objects.get(scene_id=self.scene_pk, content__startswith=ORATION)
@@ -326,6 +338,48 @@ class ConveningAtTheTrainingSite(DuranceCase):
         self.assertEqual(spoken.data["detail"], "The rite is complete.")
         self.assertEqual(self.level_of(self.wren), 3)
         self.assertFalse(RitualSession.objects.exists())
+
+    def test_convening_twice_opens_one_rite(self) -> None:
+        self.buy(self.wren)
+        self.telnet(self.wren, "durance convene")
+        session = RitualSession.objects.get()
+
+        self.assertIn(f"ritual join {session.pk}", self.telnet(self.wren, "durance convene"))
+
+        self.assertEqual(RitualSession.objects.count(), 1)
+        self.assertEqual(Interaction.objects.filter(content=OPENING_CALL).count(), 1)
+
+    def test_a_testament_spoken_elsewhere_leaves_the_rite_waiting(self) -> None:
+        """A refused rite takes the answer back, so they can return and speak it here."""
+        self.buy(self.wren)
+        self.telnet(self.wren, "durance convene")
+        session = RitualSession.objects.get()
+        wren = self.wren
+        hall, wren.location = wren.location, self.make_room("The Ford")
+        wren.save()
+        join = f"ritual join {session.pk} testament={ORATION}"
+        client = self.api(self.account_of(self.wren))
+        url = f"/api/magic/rituals/sessions/{session.pk}/"
+        refusal = "Wren must be in the same room as Tamsin."
+        self.assertIn(refusal, self.telnet(self.wren, join))
+        answer = {"participant_kwargs": {"testament": ORATION}}
+        refused = client.post(f"{url}accept/", answer, format="json")
+        self.assertEqual((refused.status_code, refused.data["detail"]), (400, refusal))
+        self.assert_still_level_two()
+        # The page still reads her as invited, which is what offers her the answer again.
+        states = {
+            row["character_sheet_id"]: row["state"] for row in client.get(url).data["participants"]
+        }
+        self.assertEqual(states[self.wren_pk], ParticipantState.INVITED)
+        wren.location = hall
+        wren.save()
+
+        spoken = client.post(f"{url}accept/", answer, format="json")
+
+        self.assertEqual(
+            (spoken.status_code, spoken.data["detail"]), (200, "The rite is complete.")
+        )
+        self.assertEqual(self.level_of(self.wren), 3)
 
     def test_unmet_legend_refuses_before_a_session_opens(self) -> None:
         shortfall = "Legend 0 of 12, from dangerous deeds at level 2 or higher"
@@ -368,6 +422,15 @@ class ConveningAtTheTrainingSite(DuranceCase):
             self.assertIn(no_trainer, self.telnet(self.wren, "durance convene"))
             site.is_active = True
             site.save()
+        with self.subTest("the trainer is out of the room"):
+            tamsin = ObjectDB.objects.get(pk=self.tamsin_pk)
+            hall, tamsin.location = tamsin.location, self.make_room("The Stair")
+            tamsin.save()
+            self.assertIn("No training site here.", self.telnet(self.wren, "durance"))
+            self.assertFalse(client.get(STATUS).data["site_present"])
+            self.assertIn(no_trainer, self.telnet(self.wren, "durance convene"))
+            tamsin.location = hall
+            tamsin.save()
         with self.subTest("no trainer in the room: she has left the hall"):
             wren = self.wren
             wren.location = self.make_room("The Ford")
@@ -451,6 +514,19 @@ class LedByAnotherPlayer(DuranceCase):
         self.assertIn(line, self.telnet(self.maren, f"ritual fire {session}"))
         self.assertTrue(RitualSession.objects.filter(pk=session).exists())
         self.assertFalse(ClassLevelAdvancement.objects.exists())
+
+    def test_everyone_must_be_with_the_officiant(self) -> None:
+        self.buy(self.wren)
+        session = self._joined()
+        for mover in (self.wren, self.maren):
+            with self.subTest(mover.key):
+                hall, mover.location = mover.location, self.make_room("The Ford")
+                mover.save()
+                self._refused(session, "Wren must be in the same room as Maren.")
+                mover.location = hall
+                mover.save()
+
+        self.assertIn("is complete.", self.telnet(self.maren, f"ritual fire {session}"))
 
     def test_the_legend_is_asked_for_first_and_then_the_unlock(self) -> None:
         """Both are needed: XP unlocks and never grants (#2116)."""
@@ -540,6 +616,8 @@ class TheFirstRiteWithNobodyAbove(JourneyCase):
         starting = ("Steel", "Whispers", "the Voice", "the Chosen", "Tomes")
         paths = [PathFactory(name=f"Path of {name}", stage=PathStage.PROSPECT) for name in starting]
         RitualOfTheDuranceFactory()
+        ensure_durance_registration_ritual()
+        OrganizationFactory(name="Shroudwatch Academy")
         sites = seed_durance_officiants()
         self.assertEqual({site.training_path_id for site in sites}, {path.pk for path in paths})
         seed_durance_officiants()
@@ -556,6 +634,22 @@ class TheFirstRiteWithNobodyAbove(JourneyCase):
             character=wren.sheet_data, character_class=duelist, target_level=2
         )
 
+        # The first rite a trainer leads for her is the registration, whatever their Path.
+        self.watch(wren)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertIn("ritual join", self.telnet(wren, "durance convene"))
+        self.assertShownRow(wren, OPENING_CALL)
+        session = RitualSession.objects.get()
+        self.assertEqual(session.ritual.name, "Ritual of the Durance: Registration")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertIn(
+                "The rite is complete",
+                self.telnet(wren, f"ritual join {session.pk} testament={ORATION}"),
+            )
+        self.assertShownRow(wren, ORATION)
+        self.assertIsNotNone(wren.sheet_data.durance_entered_at)
+        self.assertEqual(CharacterClassLevel.objects.get(character_id=wren.pk).level, 1)
+
         self.assertIn("ritual join", self.telnet(wren, "durance convene"))
         session = RitualSession.objects.get()
         self.assertEqual(session.initiator.character.key, "Path of the Voice Trainer")
@@ -569,6 +663,21 @@ class TheFirstRiteWithNobodyAbove(JourneyCase):
 
 class EnteringTheDurance(JourneyCase):
     """The intake rite (#2479): registration at the Academy, once for each character."""
+
+    def test_with_no_academy_the_rite_is_refused(self) -> None:
+        """Nobody is told they registered when there is nothing to register with."""
+        room = self.make_room("The Intake Hall")
+        ensure_durance_registration_ritual()
+        maren = self.make_player("Maren", room=room)
+        wren = self.make_player("Wren", room=room)
+        self.telnet(maren, "ritual draft Ritual of the Durance: Registration invite=Wren")
+        session = RitualSession.objects.get()
+        self.telnet(wren, f"ritual join {session.pk}")
+
+        told = self.telnet(maren, f"ritual fire {session.pk}")
+
+        self.assertIn("Registration is closed because there is no Academy.", told)
+        self.assertTrue(RitualSession.objects.exists())
 
     def test_newcomers_join_one_open_cohort_and_only_once(self) -> None:
         room = self.make_room("The Intake Hall")

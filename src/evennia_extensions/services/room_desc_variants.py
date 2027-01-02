@@ -12,7 +12,8 @@ def resolve_room_description(profile: RoomProfile, ic_now: datetime | None) -> s
 
     Most-specific-wins: (season, phase) > (season, None) > (None, phase). ``None``
     means "no variant applies"; the caller keeps whatever base description it
-    already has. ``ic_now`` is ``None`` when the game clock has never been set
+    already has. A season or time of day the room's area is held in beats the one of
+    ``ic_now`` (#6056, #6267). ``ic_now`` is ``None`` when the game clock has never been set
     (e.g. pre-launch); that always resolves to ``None`` with no error, per #3291
     Decision 2.
     """
@@ -23,9 +24,10 @@ def resolve_room_description(profile: RoomProfile, ic_now: datetime | None) -> s
         phase_from_ic_time,
         season_from_ic_time,
     )
+    from world.weather.services import get_held_phase, get_held_season  # noqa: PLC0415
 
-    season = season_from_ic_time(ic_now)
-    phase = phase_from_ic_time(ic_now)
+    season = get_held_season(profile.area) or season_from_ic_time(ic_now)
+    phase = get_held_phase(profile.area) or phase_from_ic_time(ic_now)
 
     variants = {
         (variant.season, variant.phase): variant.description

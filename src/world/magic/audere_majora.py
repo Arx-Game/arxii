@@ -752,7 +752,9 @@ def _speak_to_the_room(interaction: Interaction) -> None:
         send_text_to_non_web(listener, line)
 
 
-def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
+def _post_declaration(
+    character: ObjectDB, text: str, *, as_self: bool = False, mode: str | None = None
+):
     """Create a POSE interaction for a declaration, posed by the face worn (#5403).
 
     The room gets it live once the transaction commits.
@@ -761,13 +763,18 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     under the character's own name (an honor, a Durance testament): a mask posing text that
     the record signs with the real name would tie the two together.
 
-    Returns (scene, interaction) on success.
-    Returns (None, None) when there is no active scene at the character's location.
+    ``mode`` is an ``InteractionMode``, a pose unless given.
+
+    Returns (scene, interaction) on success; the scene is None when no scene runs in the
+    room, and the pose is then written in the room itself, as an ordinary pose is (#6264).
     Returns (scene, None) when the character has no persona.
     Returns (scene, None) when text is empty — callers must enforce non-empty text.
     """
     from world.scenes.constants import InteractionMode  # noqa: PLC0415
-    from world.scenes.interaction_services import create_interaction  # noqa: PLC0415
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        create_interaction,
+        room_profile_of,
+    )
     from world.scenes.models import Persona, Scene  # noqa: PLC0415
 
     scene = Scene.objects.active_for_room(character.location).first()
@@ -775,7 +782,8 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     if not text.strip():
         return scene, None
 
-    if scene is None:
+    room = room_profile_of(character.location) if scene is None else None
+    if scene is None and room is None:
         return None, None
 
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -789,8 +797,9 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     interaction = create_interaction(  # noqa: UNDELIVERED - _speak_to_the_room delivers it
         persona=persona,
         content=text,
-        mode=InteractionMode.POSE,
+        mode=mode or InteractionMode.POSE,
         scene=scene,
+        room=room,
     )
     transaction.on_commit(partial(_speak_to_the_room, interaction))
     return scene, interaction

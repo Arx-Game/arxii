@@ -990,11 +990,14 @@ export async function addDraftComment(draftId: number, text: string): Promise<Ap
 }
 
 // Staff-facing
+/** Staff's list of applications in any of `statuses`; every application when none. */
 export async function getApplications(
-  statusFilter?: string
+  statuses: readonly string[] = [],
+  page = 1
 ): Promise<PaginatedResponse<DraftApplication>> {
-  const params = statusFilter ? `?status=${statusFilter}` : '';
-  const res = await apiFetch(`${BASE_URL}/applications/${params}`);
+  const params = new URLSearchParams({ page: String(page) });
+  if (statuses.length) params.append('status__in', statuses.join(','));
+  const res = await apiFetch(`${BASE_URL}/applications/?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to load applications');
   return res.json();
 }

@@ -15,6 +15,7 @@ from __future__ import annotations
 from unittest import mock
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -86,6 +87,8 @@ class DuranceSiteConvenedAutoFireOnRestAcceptTests(TestCase):
         _wire_path(self.trainer_sheet, self.path)
 
         _, self.inductee_account, self.inductee_sheet = _make_tenure_with_account()
+        self.inductee_sheet.durance_entered_at = timezone.now()
+        self.inductee_sheet.save()
         self.inductee_class = CharacterClassFactory()
         _set_primary_level(self.inductee_sheet, character_class=self.inductee_class, level=2)
         _wire_path(self.inductee_sheet, self.path)

@@ -95,8 +95,8 @@ class ClassLevelAdvancement(AbstractClassLevelAdvancement, SharedMemoryModel):
 class DuranceTrainingSite(SharedMemoryModel):
     """A room registered as a Durance training site, bound to a trainer-of-record.
 
-    The trainer (an officiant CharacterSheet, possibly off-stage) lets an inductee
-    self-conduct their Durance at this room without a live higher-level PC. The
+    The trainer (an officiant CharacterSheet standing in the room) lets an inductee
+    self-conduct their Durance here without a live higher-level PC. The
     actual eligibility gate is the unchanged ``assert_can_officiate`` on the trainer.
     """
 

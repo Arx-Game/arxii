@@ -28,6 +28,7 @@ describe('account play storage cleanup', () => {
   it('clears all account-scoped play rows on logout without touching unscoped legacy data', () => {
     localStorage.setItem('arx:play-preferences:v2:account:1', 'one');
     localStorage.setItem('arx:play-anchors:v2:account:2', 'two');
+    localStorage.setItem('arxii:cg-typed:7:staff-note', 'typed');
     localStorage.setItem('arx:play-preferences:v1', 'legacy');
     sessionStorage.setItem('arx:play-draft:v2:1:9:room:7', 'one');
 
@@ -35,6 +36,7 @@ describe('account play storage cleanup', () => {
 
     expect(localStorage.getItem('arx:play-preferences:v2:account:1')).toBeNull();
     expect(localStorage.getItem('arx:play-anchors:v2:account:2')).toBeNull();
+    expect(localStorage.getItem('arxii:cg-typed:7:staff-note')).toBeNull();
     expect(sessionStorage.getItem('arx:play-draft:v2:1:9:room:7')).toBeNull();
     expect(localStorage.getItem('arx:play-preferences:v1')).toBe('legacy');
   });

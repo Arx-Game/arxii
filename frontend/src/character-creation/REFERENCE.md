@@ -24,6 +24,8 @@ character-creation/
 │                              #   `/traditions/?beginning_id=&path_id=`
 ├── api.ts                   # API fetch functions using apiFetch
 ├── queries.ts               # React Query hooks
+├── useKeptState.ts          # Typed text a button sends later (the note for staff, Feedback,
+│                              #   a new marking), kept in the browser until then (#6265)
 ├── cg.css                   # Scoped under `.interview`; realm is an ink, paper
 │                              #   pinned to Arx (#3540)
 ├── CharacterCreationPage.tsx # Main page component. While the application is submitted or
@@ -255,7 +257,8 @@ character-creation/
     │   └── StrikingFeatures.tsx # The Striking features block (#5283); see its section below
     ├── MarkingsEditor.tsx   # Markings (#2985): the form is closed until "Add marking"
     │                        #   opens it, and its ✕ closes it unsaved; "Save marking" adds
-    │                        #   the marking (owner ruling 2026-12-07). It asks name, kind
+    │                        #   the marking (owner ruling 2026-12-07). One left half written
+    │                        #   opens again (#6265, `useKeptState.ts`). It asks name, kind
     │                        #   and region on one line, kind and region as dropdowns
     │                        #   (#5241). Removing a
     │                        #   marking also refetches the draft and its CG points: the

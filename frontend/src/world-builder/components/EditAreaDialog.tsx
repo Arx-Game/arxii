@@ -1,6 +1,6 @@
 /**
  * EditAreaDialog — the #3269 Phase C area-metadata editor: the `edit_area`
- * action finally gets a UI. Name/level/slug plus realm/climate/season/society (by
+ * action finally gets a UI. Name/level/slug plus realm/climate/season/time of day/society (by
  * name, from the manager catalogs), description, colour tag, ward permit
  * eligibility. Shows the effective (inherited) climate and warns when
  * setting a climate below REGION level (per-ward climates roll their own
@@ -83,6 +83,7 @@ export function EditAreaDialog({
   const [realm, setRealm] = useState(area.realm ?? '');
   const [climate, setClimate] = useState(area.climate ?? '');
   const [season, setSeason] = useState(area.season);
+  const [phase, setPhase] = useState(area.phase);
   const [drawnWith, setDrawnWith] = useState(String(area.drawn_with ?? CLEAR));
   const [society, setSociety] = useState(area.dominant_society ?? '');
   const [description, setDescription] = useState(area.description ?? '');
@@ -96,6 +97,7 @@ export function EditAreaDialog({
       setRealm(area.realm ?? '');
       setClimate(area.climate ?? '');
       setSeason(area.season);
+      setPhase(area.phase);
       setDrawnWith(String(area.drawn_with ?? CLEAR));
       setSociety(area.dominant_society ?? '');
       setDescription(area.description ?? '');
@@ -114,6 +116,7 @@ export function EditAreaDialog({
       realm: named(realm),
       climate: named(climate),
       season: named(season),
+      phase: named(phase),
       // Sent only when it changes: it needs a warrant for the other city too.
       drawn_with_id: map === (area.drawn_with ?? 0) ? undefined : map,
       dominant_society: named(society),
@@ -167,6 +170,12 @@ export function EditAreaDialog({
             value={season}
             options={catalogs.seasons}
             onChange={setSeason}
+          />
+          <NamedSelect
+            label="Time of day"
+            value={phase}
+            options={catalogs.phases}
+            onChange={setPhase}
           />
           {/* A part of a city is always on that city's map, so only a whole place may choose. */}
           {catalogs.cities.some((city) => city.id === area.id) && (

@@ -31,7 +31,7 @@ import { dispatchRoomBuilder } from '@/buildings/api';
 import { dispatchCanvasAction } from '@/map-canvas/dispatch';
 import { buildingKeys, useBuildingForRoomQuery } from '@/buildings/queries';
 import { BuildingBuilderDialog } from '@/buildings/components/BuildingBuilderDialog';
-import { RitualProposedChip } from '@/rituals/components/RitualProposedChip';
+import { RoomRituals } from '@/rituals/components/RoomRituals';
 import { RoomHeader } from './room-panel/RoomHeader';
 import { RoomDescription } from './room-panel/RoomDescription';
 import { CharactersList } from './room-panel/CharactersList';
@@ -379,7 +379,9 @@ export function RoomPanel({
         roomStateResyncError={roomStateResyncError}
       />
 
-      {scene && <RitualProposedChip sceneId={scene.id} />}
+      {characterId != null && (
+        <RoomRituals key={characterId} characterId={characterId} roomId={room.id} />
+      )}
 
       {mayEditRoom && (
         <Dialog open={editOpen} onOpenChange={setEditOpen}>

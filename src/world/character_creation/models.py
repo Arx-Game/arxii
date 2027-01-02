@@ -49,6 +49,7 @@ from world.character_creation.constants import (
     STRIKING_FEATURE_COST,
     STRIKING_FEATURES_FREE,
     TECHNIQUE_PERSONALIZATIONS_KEY,
+    WITH_STAFF_STATUSES,
     AnchorSource,
     ApplicationStatus,
     BeatAudience,
@@ -2984,7 +2985,7 @@ class DraftApplication(SharedMemoryModel):
     @property
     def is_locked(self) -> bool:
         """Draft is locked (read-only for player) when submitted or in review."""
-        return self.status in (ApplicationStatus.SUBMITTED, ApplicationStatus.IN_REVIEW)
+        return self.status in WITH_STAFF_STATUSES
 
     @property
     def is_terminal(self) -> bool:

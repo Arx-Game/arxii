@@ -7,7 +7,7 @@
  * written. Post-submission renders the second night plate (design law §1).
  */
 
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
@@ -43,16 +43,15 @@ const submit = vi.fn();
 const resubmit = vi.fn();
 let resubmitError: Error | null = null;
 let submittedLast = 0;
+let noteSent = () => {};
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
   return {
     ...actual,
-    useSubmitDraft: () => ({
-      mutate: submit,
-      isPending: false,
-      isError: false,
-      submittedAt: submittedLast,
-    }),
+    useSubmitDraft: (onSent: () => void) => {
+      noteSent = onSent;
+      return { mutate: submit, isPending: false, isError: false, submittedAt: submittedLast };
+    },
     useAddToRoster: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
     useUnsubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
     useWithdrawDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
@@ -190,6 +189,7 @@ function renderReview(
 
 describe('ReviewStage', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     submit.mockClear();
     resubmit.mockClear();
     resubmitError = null;
@@ -705,6 +705,24 @@ describe('ReviewStage', () => {
       );
       expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
     });
+  });
+
+  // Regression for #6265.
+  it('keeps the note for staff while the player looks at another stage, until it is sent', async () => {
+    const note = () => screen.getByLabelText('Notes for staff (optional)');
+    const first = renderReview(spentDraft);
+    await userEvent.type(note(), 'See my Gift');
+    first.unmount();
+    const second = renderReview(spentDraft);
+    expect(note()).toHaveValue('See my Gift');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Submit for Review' }));
+    expect(submit.mock.calls[0][0]).toMatchObject({ submissionNotes: 'See my Gift' });
+    act(() => noteSent());
+    expect(note()).toHaveValue('');
+    second.unmount();
+    renderReview(spentDraft);
+    expect(note()).toHaveValue('');
   });
 
   it('forgets a refusal once a later door is answered (#5773)', () => {

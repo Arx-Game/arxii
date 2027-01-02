@@ -61,7 +61,7 @@ def seed_combo_palette() -> None:
         },
     )
     if effect_types.get("ranged_attack") is not None:
-        _ensure_slots(combo_1, [effect_types["ranged_attack"]])
+        _ensure_slots(combo_1, [effect_types["ranged_attack"], effect_types["ranged_attack"]])
 
     # --- Combo 2: Shield and Spear (2-slot, Defense + Attack) ---
     combo_2, _ = ComboDefinition.objects.get_or_create(

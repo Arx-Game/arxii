@@ -329,6 +329,13 @@ def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
         if season and season not in Season.values:
             return f"No season named '{season}'. Options: {', '.join(Season.labels)}."
         area.season = season
+    if kwargs.get("phase") is not None:
+        from world.game_clock.constants import TimePhase  # noqa: PLC0415
+
+        phase = str(kwargs["phase"]).strip().lower()
+        if phase and phase not in TimePhase.values:
+            return f"No time of day named '{phase}'. Options: {', '.join(TimePhase.labels)}."
+        area.phase = phase
     return _apply_area_map(area, kwargs) or _apply_area_grid(area, kwargs)
 
 
@@ -666,7 +673,8 @@ class EditAreaAction(_WorldBuilderAction):
     ``drawn_with_id`` (a city whose map shows this place, 0 clears, #6062)/
     ``parent_id``, plus the Phase C metadata (#3269): ``realm``/``climate``/
     ``dominant_society`` (names; empty string clears), ``season`` (held all
-    year, ``""`` gives it back to the calendar, #6056), ``description``,
+    year, ``""`` gives it back to the calendar, #6056), ``phase`` (held at one
+    time of day, ``""`` gives it back to the clock, #6267), ``description``,
     ``color``, ``permit_eligibility``, ``grid_x``/``grid_y`` (parent-local
     ward placement), and ``art_id`` (#3535 — a ``Media`` pk hung as the
     area's ``art``; falsy takes it down, absent leaves it untouched; rooms

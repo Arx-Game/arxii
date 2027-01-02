@@ -4,6 +4,7 @@
  * setting per account, shared by the Atlas's map view and the map's own tab. A convenience,
  * so unreadable storage just means open, and All.
  */
+import { readJSON, writeJSON } from '@/lib/localJson';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
@@ -15,7 +16,6 @@ import {
   type MapTier,
   type MapView,
 } from './mapViews';
-import { readJSON, writeJSON } from './useAtlasState';
 
 interface MapLayout {
   panelOpen: boolean;

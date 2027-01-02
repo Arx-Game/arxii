@@ -1,6 +1,6 @@
 /**
- * RitualProposedChip (#2159 Task 7) — a transient badge shown in the
- * `/game` scene surface (`RoomPanel`) and `SceneDetailPage` while a
+ * RitualProposedChip (#2159 Task 7) — a transient badge shown in
+ * `SceneDetailPage` (the room has `RoomRituals`) while a
  * PENDING/READY `RitualSession` has this scene as its captured origin
  * (`RitualSession.scene`, #2159 Task 5).
  *

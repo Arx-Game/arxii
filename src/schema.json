@@ -4954,6 +4954,15 @@ paths:
           * `approved` - Approved
           * `denied` - Denied
           * `withdrawn` - Withdrawn
+      - in: query
+        name: status__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
       tags:
       - character-creation
       security:
@@ -5100,7 +5109,11 @@ paths:
   /api/character-creation/applications/pending-count/:
     get:
       operationId: character_creation_applications_pending_count_retrieve
-      description: Get the count of pending applications.
+      description: |-
+        Count the applications waiting on staff: submitted, and claimed but not decided.
+
+        A claimed application still counts, so one a reviewer took and left keeps the staff
+        alert up. One sent back for revisions waits on its player and does not count.
       tags:
       - character-creation
       security:
@@ -25955,6 +25968,10 @@ paths:
         schema:
           type: string
       - in: query
+        name: character
+        schema:
+          type: integer
+      - in: query
         name: participation_rule
         schema:
           type: string
@@ -26079,14 +26096,8 @@ paths:
       description: |-
         Accept invitation, supplying participant_kwargs + references.
 
-        Mirrors telnet's ``ritual join`` auto-fire behavior (#3045): a
-        site-convened session (e.g. a Durance opened via ``durance convene`` /
-        ``DuranceConveneView``) has no live initiator to issue a separate
-        ``fire`` call, so this checks the same
-        ``adapter.should_auto_fire(session=...)`` telnet's ``_maybe_auto_fire``
-        does and fires immediately when true. Every other adapter's
-        ``should_auto_fire`` returns False, so this is a no-op for ordinary
-        (non-Durance, non-site-convened) sessions.
+        A session opened at a training site is performed at once, as telnet's ``ritual join``
+        does (``join_session``, #3045): its NPC officiant cannot call ``fire``.
       parameters:
       - in: path
         name: id
@@ -37407,6 +37418,10 @@ paths:
         on the Available shelf. ``withdraw`` is the one action that belongs to the player
         who applied, and to nobody else.
       parameters:
+      - in: query
+        name: all
+        schema:
+          type: boolean
       - name: page
         required: false
         in: query
@@ -110036,6 +110051,9 @@ components:
         season:
           type: string
           readOnly: true
+        phase:
+          type: string
+          readOnly: true
         drawn_with:
           type: integer
           readOnly: true
@@ -110098,6 +110116,7 @@ components:
       - origin
       - parent
       - permit_eligibility
+      - phase
       - realm
       - season
       - slug
@@ -110190,6 +110209,10 @@ components:
           type: array
           items:
             type: string
+        phases:
+          type: array
+          items:
+            type: string
         cities:
           type: array
           items:
@@ -110236,6 +110259,7 @@ components:
       - feature_kinds
       - npc_roles
       - permit_options
+      - phases
       - realms
       - resonances
       - seasons

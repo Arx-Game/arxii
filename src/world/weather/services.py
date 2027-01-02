@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from evennia_extensions.models import RoomProfile
 from world.areas.services import containing_areas
-from world.game_clock.constants import Season
+from world.game_clock.constants import Season, TimePhase
 from world.game_clock.services import (
     get_ic_now,
     get_ic_phase,
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
 
     from world.areas.models import Area
-    from world.game_clock.constants import TimePhase
     from world.weather.models import Climate
 
 
@@ -88,6 +87,14 @@ def get_held_season(area: Area | None) -> Season | None:
     for node in containing_areas(area):
         if node.season:
             return Season(node.season)
+    return None
+
+
+def get_held_phase(area: Area | None) -> TimePhase | None:
+    """The time of day staff hold ``area`` at, from the nearest area that sets one (#6267)."""
+    for node in containing_areas(area):
+        if node.phase:
+            return TimePhase(node.phase)
     return None
 
 
@@ -173,7 +180,8 @@ def eligible_weather_types(area: Area | None) -> list[WeatherType]:
     A type with a ``min``/``max_temperature`` is only eligible where the region's *effective*
     climate temperature (baseline + current seasonal shift) falls within the band — so blizzards
     never roll in the tropics. Types with no bounds are always eligible. Where the area is held
-    in a season, a type whose lines are all for other seasons does not come (#6056).
+    in a season or at a time of day, a type that has lines but none for it does not come (#6056,
+    #6267).
     """
     climate = get_effective_climate(area)
     base = climate.temperature if climate is not None else 0
@@ -185,18 +193,20 @@ def eligible_weather_types(area: Area | None) -> list[WeatherType]:
         if weather_type.max_temperature is not None and temperature > weather_type.max_temperature:
             continue
         eligible.append(weather_type)
-    held = get_held_season(area)
-    return eligible if held is None else _in_season(eligible, held)
+    season, phase = get_held_season(area), get_held_phase(area)
+    flags = [f"in_{season.value}"] if season else []
+    flags += [f"at_{phase.value}"] if phase else []
+    return _with_a_line_for(eligible, flags) if flags else eligible
 
 
-def _in_season(weather_types: list[WeatherType], season: Season) -> list[WeatherType]:
-    """``weather_types`` without those whose lines are all for other seasons."""
-    in_season: dict[int, bool] = {}
-    for type_id, fits in WeatherEmit.objects.filter(weather_type__in=weather_types).values_list(
-        "weather_type_id", f"in_{season.value}"
+def _with_a_line_for(weather_types: list[WeatherType], flags: list[str]) -> list[WeatherType]:
+    """``weather_types`` without those that have lines, none of them with all of ``flags``."""
+    fitting: dict[int, bool] = {}
+    for type_id, *fits in WeatherEmit.objects.filter(weather_type__in=weather_types).values_list(
+        "weather_type_id", *flags
     ):
-        in_season[type_id] = in_season.get(type_id, False) or fits
-    return [weather for weather in weather_types if in_season.get(weather.pk, True)]
+        fitting[type_id] = fitting.get(type_id, False) or all(fits)
+    return [weather for weather in weather_types if fitting.get(weather.pk, True)]
 
 
 def apply_weather_exposure(state: RegionWeatherState) -> None:
@@ -307,7 +317,7 @@ def select_weather_emit(
     """Pick a weighted-random atmospheric emit for a region's current weather (#1522).
 
     Resolves the region's effective weather, then filters its emits to those flagged for the
-    area's held season, or else the calendar's, *and* the time-of-day phase, when not supplied.
+    area's held season and time of day, or else the calendar's and the clock's, when not supplied.
     Returns None if there's no weather, no IC clock, or no matching emit. This is the *selection*
     seam; pushing the line to the room is a later slice.
     """
@@ -317,7 +327,7 @@ def select_weather_emit(
     if season is None:
         season = get_held_season(area) or get_ic_season()
     if phase is None:
-        phase = get_ic_phase()
+        phase = get_held_phase(area) or get_ic_phase()
     if season is None or phase is None:
         return None
     emits = list(
@@ -339,16 +349,18 @@ def _room_area(room: DefaultObject) -> Area | None:
 def current_conditions(room: DefaultObject) -> ConditionsSummary:
     """IC time + the weather holding at a room, for the ``time`` command and frontend (#1522).
 
-    Reads the IC clock (time/phase/season) and the room's effective weather (most-specific-wins),
+    Reads the IC clock (time/phase/season) and the room's effective weather (most-specific-wins);
+    a time of day the area is held at beats the clock's (#6267),
     plus one season/phase-appropriate emit line. Any field is None when its source is absent (no
     game clock, or no weather designated for the location).
     """
     area = _room_area(room)
     state = get_effective_weather(area)
     emit = select_weather_emit(area) if state is not None else None
+    ic_phase = get_ic_phase()
     return ConditionsSummary(
         ic_time=get_ic_now(),
-        phase=get_ic_phase(),
+        phase=ic_phase and (get_held_phase(area) or ic_phase),
         season=get_ic_season(),
         moon_phase=get_moon_phase(),
         weather_type=state.weather_type if state is not None else None,
@@ -361,7 +373,9 @@ def clear_weather_with_no_source() -> None:
 
     Without this the last roll would stand over the area for good, hiding its region's.
     """
-    for state in RegionWeatherState.objects.filter(area__climate=None, area__season=""):
+    for state in RegionWeatherState.objects.filter(
+        area__climate=None, area__season="", area__phase=""
+    ):
         clear_region_weather(state.area)
 
 

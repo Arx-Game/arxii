@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from commands.ritual import CmdRitual
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import (
     CharacterClassFactory,
@@ -76,6 +76,10 @@ def _setup_durance_participants(path):
 
     inductee_char = CharacterFactory(db_key="DuranceInductee")
     inductee_sheet = CharacterSheetFactory(character=inductee_char)
+    room = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
+    for character in (officiant_char, inductee_char):
+        character.location = room
+        character.save()
     inductee_class = CharacterClassFactory()
     CharacterClassLevelFactory(
         character=inductee_sheet,

@@ -20,6 +20,7 @@ from world.game_clock.constants import TimePhase
 from world.game_clock.services import get_ic_phase, get_moon_illumination
 from world.species.moon_constants import BASE_MOON_FULL, MOON_FORM_CLARITY_MAX_BONUS
 from world.species.sun_exposure import _shade_value, _sky_exposed
+from world.weather.services import get_held_phase
 
 
 class MoonPull(NamedTuple):
@@ -43,10 +44,13 @@ def felt_moon_pull(character, room) -> MoonPull:
 
 
 def _base_moonlight(room) -> int:
-    """Moonlight reaching *room*'s occupants before shade — NIGHT only."""
+    """Moonlight reaching *room*'s occupants before shade — NIGHT only.
+
+    An area held at night has the moon at every hour (#6267).
+    """
     if not _sky_exposed(room):
         return 0
-    if get_ic_phase() != TimePhase.NIGHT:
+    if (get_held_phase(room.room_profile.area) or get_ic_phase()) != TimePhase.NIGHT:
         return 0
     illumination = get_moon_illumination()
     if illumination is None:

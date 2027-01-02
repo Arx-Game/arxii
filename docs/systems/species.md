@@ -254,7 +254,7 @@ rename entry, or the name-keyed upsert creates a duplicate row.
 Sun vulnerability is a graded continuum, not a boolean:
 
 - **`sun_exposure.felt_sun_exposure(character, room) -> SunExposure`** — one
-  non-negative residual with a full breakdown: base (IC phase × sky exposure —
+  non-negative residual with a full breakdown: base (the area's time of day × sky exposure —
   `is_outdoor`, authored ROOFED/SEALED enclosure blocks; only the sun ever
   counts) − graded shade (radiant cascade `effective_value` + position
   shelter) − clothing coverage (non-revealing garments protect their equipped

@@ -82,6 +82,7 @@ test('a new character picks a fighting style on the sheet', async ({ page }, inf
   await warden.click();
   await expect(list.getByText(WARDEN.description)).toBeVisible();
   await expect(list.getByText('Covenant of the Durance')).toBeInViewport();
+  await expect(list.getByRole('region', { name: 'Warden' }).getByText('Warden')).toBeVisible();
   await page.screenshot({ path: info.outputPath('3-a-vow-open.png'), animations: 'disabled' });
   await warden.click();
   await expect(list.getByText(WARDEN.description)).toHaveCount(0);

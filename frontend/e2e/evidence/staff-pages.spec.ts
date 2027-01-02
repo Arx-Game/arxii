@@ -6,7 +6,8 @@ import { mockRestRoutes } from '../support/gameHarness';
  * The staff pages: the inbox shows only the category clicked, with each one's open count;
  * every page has a trail up and a Back arrow beside its title; a red alert stands on every
  * staff page while a character application waits; and new and roster characters' applications
- * share one list. The API is answered by fixtures.
+ * share one list, which opens on every application still in progress, a claimed one included.
+ * The API is answered by fixtures.
  */
 type Category =
   | 'player_feedback'
@@ -73,6 +74,17 @@ const FRESH_APPLICATION = {
   expires_at: null,
 };
 
+/** Claimed and left: still in progress, so it stays in the default list. */
+const CLAIMED_APPLICATION = {
+  ...FRESH_APPLICATION,
+  id: 3,
+  draft: 4,
+  draft_name: 'Brannoc',
+  status: 'in_review',
+  reviewer: 9,
+  reviewer_name: 'Wren',
+};
+
 const ROSTER_APPLICATION = {
   id: 12,
   character_name: 'Sabella Velenosa',
@@ -129,9 +141,10 @@ test('staff pages: the category clicked, Back, the applications alert and one li
     route.fulfill({ json: { count: 1 } })
   );
   await page.route('**/api/character-creation/applications/?*', async (route) => {
-    const status = new URL(route.request().url()).searchParams.get('status');
+    const asked = new URL(route.request().url()).searchParams.get('status__in') ?? '';
+    const rows = [FRESH_APPLICATION, CLAIMED_APPLICATION];
     await route.fulfill({
-      json: page1(status === 'submitted' ? [FRESH_APPLICATION] : []),
+      json: page1(asked ? rows.filter((row) => asked.split(',').includes(row.status)) : rows),
     });
   });
   await page.route('**/api/roster/applications/?*', async (route) => {
@@ -206,15 +219,18 @@ test('staff pages: the category clicked, Back, the applications alert and one li
     'href',
     '/staff/applications/1'
   );
+  // The one a reviewer claimed is still here, with who holds it.
+  await expect(fresh.getByRole('link', { name: /Brannoc/ })).toContainText('Wren');
+  await expect(fresh.getByRole('link', { name: /Brannoc/ })).toContainText('In Review');
   await expect(roster.getByRole('link', { name: /Sabella Velenosa/ })).toHaveAttribute(
     'href',
     '/staff/roster-applications/12'
   );
   await page.screenshot({ animations: 'disabled', path: info.outputPath('applications.png') });
 
-  // A roster application is never "in review", so that filter shows new characters only.
-  await page.getByRole('button', { name: 'In Review' }).click();
-  await expect(page).toHaveURL(/\?status=in_review$/);
+  // A closed status shows only its own.
+  await page.getByRole('button', { name: 'Approved' }).click();
+  await expect(page).toHaveURL(/\?status=approved$/);
   await expect(fresh.getByText('No applications.')).toBeVisible();
-  await expect(roster).toHaveCount(0);
+  await expect(roster.getByText('No applications.')).toBeVisible();
 });

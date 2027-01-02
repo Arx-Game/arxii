@@ -429,11 +429,13 @@ export function useDeleteDraft() {
   });
 }
 
-export function useSubmitDraft() {
+/** `onSent` runs even when the player has left the stage before the answer comes (#6265). */
+export function useSubmitDraft(onSent: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ draftId, submissionNotes }: { draftId: number; submissionNotes: string }) =>
       submitDraftForReview(draftId, submissionNotes),
+    onSuccess: onSent,
     // Refused or not: the answer can be lost after the server took the character in, and only
     // reading again shows that it is with staff.
     onSettled: (_data, _error, { draftId }) => {
@@ -954,12 +956,14 @@ export function useUnsubmitDraft() {
   });
 }
 
-export function useResubmitDraft() {
+/** `onSent`: as on `useSubmitDraft`. */
+export function useResubmitDraft(onSent: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ draftId, comment }: { draftId: number; comment?: string }) =>
       resubmitDraft(draftId, comment),
     onSuccess: () => {
+      onSent();
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.all });
     },
   });

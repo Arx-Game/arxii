@@ -29,6 +29,7 @@ from actions.constants import ActionTargetType
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
+from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
@@ -887,6 +888,29 @@ class MoonTrigger(_ControlLossCase):
             + rolled(self.trigger.check_type.name, "You", "Failure")
             + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
+
+    def test_the_moon_pulls_at_noon_where_it_is_always_night(self) -> None:
+        """Noon under a full moon: nothing by the clock, the full pull once the area is held."""
+        profile = self.wynn.location.room_profile
+        profile.area = AreaFactory()
+        profile.save()
+        self.watch(self.wynn)
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            _night_full_moon(),
+            patch("world.species.moon_pull.get_ic_phase", return_value=TimePhase.DAY),
+            force_check_outcome(self.failure) as capture,
+        ):
+            moon_reconcile_tick()
+            self.assertEqual(capture.calls, [])
+
+            profile.area.phase = TimePhase.NIGHT
+            profile.area.save()
+            moon_reconcile_tick()
+
+        # The same as by night: 18 + 8 x 10 - 16 x level 1 - min(48, 8 x thread level 2) = 66
+        self.assertEqual(capture.target_difficulty, 66)
+        self.assertIn("The moon pulls at you.", self.said(self.wynn))
 
     def test_a_held_roll_leaves_the_lycan_themself(self) -> None:
         """The seeded Success band applies nothing and moves no control, so the game says
