@@ -153,7 +153,7 @@ def _hidden(face: dict, name: str) -> bool:
 
 
 def _trait_words(entries: list) -> str:
-    return "\n".join(f"{entry['trait']}|{entry['value']}" for entry in entries)
+    return "\n".join(f"{entry['trait']}|{entry['value']}|{entry['plain']}" for entry in entries)
 
 
 @dataclass(frozen=True)
@@ -320,7 +320,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
             presented_traits(sheet),
             get_presented_appearance(sheet.character),
         ):
-            words += [f"{t.normalized}|{t.descriptor}|{t.display}" for t in traits]
+            words += [f"{t.normalized}|{t.descriptor}|{t.display}|{t.plain}" for t in traits]
         for claims in (appearance.claims, shown_claims(sheet)):
             words += [
                 claims.species.name if claims.species else "",
@@ -506,7 +506,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
         appearance = resolve_appearance(sheet, reveal=AppearanceReveal(keys=keys))
         words = [f"{line.label}|{line.value}|{line.real}" for line in appearance.box]
         words += [line.text for line in appearance.oddities]
-        words += [f"{t.normalized}|{t.descriptor}|{t.display}" for t in appearance.traits]
+        words += [f"{t.normalized}|{t.descriptor}|{t.display}|{t.plain}" for t in appearance.traits]
         sent = "\n".join(words)
 
         for word in self._forbidden_fields(face):
