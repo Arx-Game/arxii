@@ -69,9 +69,10 @@ COVERED = (
 )
 
 
-#: What the maintainer wrote for the two stages that do not burn (#6280).
+#: What the maintainer wrote for these stages (#6280).
 STRUCK_LINE = "You feel uncomfortable at the exposure to sunlight."
 SICK_LINE = "You feel ill from exposure to sunlight."
+SEARING_LINE = "The sunlight sears through your skin, causing agonizing harm."
 
 
 class _UnderTheSky(JourneyCase):
@@ -110,7 +111,8 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
             grant_distinction(who.sheet_data, card, origin=DistinctionOrigin.SPECIES)
 
     def sweep(self, phase: str) -> None:
-        with self.sky(phase):
+        # A condition tells its line when the change commits, which a test never does.
+        with self.sky(phase), self.captureOnCommitCallbacks(execute=True):
             sun_reconcile_tick()
 
     def sun_on(self, who: ObjectDB) -> tuple[int, str] | None:
@@ -148,6 +150,7 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
         self.assertTold(self.sabine, f"{SUNLIGHT_EXPOSURE_NAME} is burning you")
         self.assertTold(self.sabine, "hazard retreat")
         # She is told of the stage she is in and none of the milder ones (#6280).
+        self.assertTold(self.sabine, SEARING_LINE)
         for line in (STRUCK_LINE, SICK_LINE):
             self.assertNotTold(self.sabine, line)
         self.assertNotTold(self.hobb, "is burning")

@@ -181,13 +181,13 @@ def ensure_sunlight_exposure_content() -> "ConditionTemplate":
                 (
                     SUNLIGHT_STAGE_BURNING,
                     BURNING_SEVERITY_THRESHOLD,
-                    "PLACEHOLDER: exposed skin blisters under direct sun.",
+                    "Your exposed skin begins to blister under direct sunlight.",
                     SUNLIGHT_EXPOSURE_DAMAGE,
                 ),
                 (
                     SUNLIGHT_STAGE_SEARING,
                     SEARING_SEVERITY_THRESHOLD,
-                    "PLACEHOLDER: the sun sears unprotected flesh.",
+                    "The sunlight sears through your skin, causing agonizing harm.",
                     SUNLIGHT_SEARING_DAMAGE,
                 ),
             ),
