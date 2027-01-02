@@ -7,7 +7,7 @@
  * saving writes the full four-field state (clearing a field is a real edit).
  * Never offered for the PRIMARY face — the real bio lives on the sheet.
  *
- * "How this face looks" (#4033, #4889) sits above the bio: the face's portrait (picked,
+ * "Appearance" (#4033, #4889) sits above the bio: the face's portrait (picked,
  * uploaded or removed at once) and, for a persona, its own description, saved with the
  * sheet. The same dialog opens on an alternate self from the form switcher; a self with no
  * persona has no description or bio, so it shows only the portrait.
@@ -140,8 +140,8 @@ export function GuiseSheetDialog({
           )}
         </DialogHeader>
         <div className="space-y-3">
-          <section className="space-y-2 border-b pb-3" aria-label="How this face looks">
-            <h3 className="section-label">How this face looks</h3>
+          <section className="space-y-2 border-b pb-3" aria-label="Appearance">
+            <h3 className="section-label">Appearance</h3>
             <div className="flex flex-wrap items-center gap-3">
               <PersonaAvatar
                 source={{ name: faceName, thumbnailMediaUrl: portraitUrl }}

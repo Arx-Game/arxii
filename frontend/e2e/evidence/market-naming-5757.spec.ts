@@ -38,7 +38,7 @@ for (const [name, size] of [
       route.fulfill({ json: { count: 2, next: null, previous: null, results: PIECES } })
     );
     await page.goto('/market');
-    await expect(page.getByText('Waiting for a name')).toBeVisible();
+    await expect(page.getByText('Unnamed items')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`waiting-${name}.png`) });
 
     await page.getByRole('button', { name: 'Name it' }).first().click();

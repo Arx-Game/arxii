@@ -274,7 +274,7 @@ describe('FamilyPage', () => {
   it('prints the roll in full-formal names, one list per generation, with the dagger and the link', () => {
     givenTree(katta());
     const { container } = renderPage();
-    const roll = screen.getByRole('region', { name: 'The roll' });
+    const roll = screen.getByRole('region', { name: 'Family members' });
     expect(within(roll).getAllByRole('list')).toHaveLength(2);
     expect(within(roll).getByText('Alarysa mar Katta')).toBeInTheDocument();
     expect(within(roll).getByText('Emperor Galleron ne Valeweep mal Katta')).toBeInTheDocument();

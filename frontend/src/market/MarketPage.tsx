@@ -235,7 +235,7 @@ function UnnamedPieces({ characterId, naming, onNaming }: UnnamedPiecesProps) {
       {pieces.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Waiting for a name</CardTitle>
+            <CardTitle>Unnamed items</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2 text-sm">

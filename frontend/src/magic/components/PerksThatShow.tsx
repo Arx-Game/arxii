@@ -30,7 +30,7 @@ export function PerksThatShow({
 
   return (
     <section className="space-y-2" data-testid="perks-that-show">
-      <SectionHeading>Perks that show</SectionHeading>
+      <SectionHeading>Visible perks</SectionHeading>
       {perks.map((perk) => (
         <label key={perk.holding_id} className="flex items-center gap-2 text-sm">
           <input

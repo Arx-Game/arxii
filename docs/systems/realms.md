@@ -85,7 +85,7 @@ holds, which is the capability gain ADR-0227 said was missing.
   motto, each a link. Reached from World › Realms, one plain link.
 - `/realms/:slug` (`RealmPage`): the realm's palette for the visit (`setForcedRealm`,
   restored on leaving), the testament in movements with their motto lines, a sticky
-  rail above it (Testament, Societies, Houses and organizations, Names spoken here,
+  rail above it (Testament, Societies, Houses and organizations, Renown and legend,
   Characters), the hub sections with an empty line each, and a hand-off to
   `/roster?realm=<slug>` (the roster page reads the slug and offers a realm select).
 - Copy on the page is interface chrome (plain labels); the only prose is the testament.

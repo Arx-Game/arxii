@@ -283,8 +283,8 @@ describe('WaitingSheetPage', () => {
     renderPage();
     expect(screen.getByText('Bonuses')).toBeInTheDocument();
     expect(screen.getByTestId('bonus-groups')).toHaveTextContent('martial');
-    const speaks = screen.getByText('Speaks', { selector: 'dt' }).nextElementSibling;
-    expect(speaks).toHaveTextContent('Arvani');
+    const languages = screen.getByText('Languages', { selector: 'dt' }).nextElementSibling;
+    expect(languages).toHaveTextContent('Arvani');
   });
 
   it('draws Estate from the payload: the purse, what they carry, the home and its key', async () => {
@@ -298,7 +298,7 @@ describe('WaitingSheetPage', () => {
     expect(screen.getByRole('heading', { name: 'Keyring' })).toBeInTheDocument();
     expect(screen.getAllByText('A room above the Drillyard')).toHaveLength(2);
     // Nothing that needs a character in play.
-    expect(screen.queryByRole('heading', { name: 'The law' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Crimes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Agreements' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'wardrobe' })).not.toBeInTheDocument();
   });
@@ -311,7 +311,7 @@ describe('WaitingSheetPage', () => {
     expect(locked).toHaveTextContent('20 XP');
     expect(screen.getByTestId('languages-list')).toHaveTextContent('Arvani');
     expect(screen.queryByRole('heading', { name: 'Messages' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Changes to the sheet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Updates and history' })).not.toBeInTheDocument();
   });
 
   it('draws Knowledge as the character’s own secrets, with no clues or gossip', async () => {

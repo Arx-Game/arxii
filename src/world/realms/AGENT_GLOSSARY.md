@@ -14,7 +14,7 @@ Canonical terms for `world.realms`. See `AGENT_GLOSSARY_MAP.md` for the map.
   realm page. _Avoid_: realm tree, realm menu (the World menu holds one link).
 - **Realm page** — `/realms/<slug>`: the testament plus four windows onto rows kept for
   other reasons (societies, houses and organizations, the boards, the roster).
-- **Names spoken here** — the realm page's two boards, by renown and by legend, over the
+- **Renown and legend** — the realm page's two boards, by renown and by legend, over the
   realm's Active-roster characters; names and band labels, never a number. Not a
   leaderboard: #676's per-realm addition, kept diegetic in shape (ADR-0285).
 - **Shop window** (of an organization) — the fields a house would put on its gate: name,

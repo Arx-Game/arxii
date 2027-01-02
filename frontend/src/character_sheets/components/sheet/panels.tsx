@@ -324,7 +324,7 @@ export function EstatePanel({
         <PurseBlock balance={purse ? (purse.balance ?? 0) : null} />
         <LiveCarriedBlock sheetId={sheetId} />
         <Stack>
-          <Heading>The law</Heading>
+          <Heading>Crimes</Heading>
           <CrimeTab characterSheetId={sheetId} />
         </Stack>
       </div>
@@ -374,7 +374,7 @@ export function DomainsBlock({ domains }: { domains: CharacterSheetDomain[] }) {
   if (domains.length === 0) return null;
   return (
     <Stack>
-      <Heading>Their houses hold</Heading>
+      <Heading>House holdings</Heading>
       <Entries>
         {domains.map((domain) => (
           <Entry
@@ -539,7 +539,7 @@ export function GrowthPanel({
           <AdvancementTab characterId={sheetId} isActiveCharacter={isActiveCharacter} />
         </Stack>
         <Stack>
-          <Heading>Changes to the sheet</Heading>
+          <Heading>Updates and history</Heading>
           <UpdatesTab characterId={sheetId} isMyCharacter={isMyCharacter} />
         </Stack>
       </Stack>

@@ -52,7 +52,7 @@ function avatarSource(p: SwitchablePersona): PersonaAvatarSource {
  * fabricated bio, authored via `POST /api/personas/set-profile/`.
  *
  * The worn face's looks open in `DetailsBoxDialog` (#5403): "Physical characteristics…"
- * for a non-primary face, "Perks that show…" for the primary one when it holds a perk, whose
+ * for a non-primary face, "Visible perks…" for the primary one when it holds a perk, whose
  * name is then the button when it is the only face. While a kit disguise is worn as a
  * persona, "Disguise: (persona name)" opens its editor again.
  *
@@ -110,7 +110,7 @@ export function PersonaSwitcher({
         <button
           type="button"
           className="min-w-0 truncate text-left text-sm font-medium hover:underline"
-          title="Perks that show"
+          title="Visible perks"
           onClick={() => setDetailsOpen(true)}
         >
           {worn.name}
@@ -169,7 +169,7 @@ export function PersonaSwitcher({
           )}
           {hasEditor && (
             <DropdownMenuItem onSelect={() => setDetailsOpen(true)}>
-              {primaryWorn ? 'Perks that show…' : 'Physical characteristics…'}
+              {primaryWorn ? 'Visible perks…' : 'Physical characteristics…'}
             </DropdownMenuItem>
           )}
           {kit.data && (

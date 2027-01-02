@@ -89,7 +89,7 @@ export function CharacterSheetPage() {
   // leaving them to a panel of their own.
   const { data: titles } = usePersonaTitles(titlesPersonaId);
 
-  // The "Speaks" line. `useMyLanguages` is scoped server-side to the viewer's ACTIVE
+  // The "Languages" line. `useMyLanguages` is scoped server-side to the viewer's ACTIVE
   // character, not to whichever owned character this page is showing, so it is only
   // honest on the active one — an owned alt would otherwise be labelled with the
   // active character's languages. Off entirely for anyone else.
@@ -184,7 +184,7 @@ export function CharacterSheetPage() {
                   languages={
                     // Trained languages only (#4090): a condition can raise
                     // comprehension of a tongue the character never speaks, so
-                    // "Speaks" stays scoped to fluency > 0, same as the picker.
+                    // "Languages" stays scoped to fluency > 0, same as the picker.
                     (() => {
                       const spoken = (myLanguages ?? []).filter((row) => row.fluency > 0);
                       return isActiveCharacter && spoken.length

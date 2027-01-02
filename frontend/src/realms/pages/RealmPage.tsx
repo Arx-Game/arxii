@@ -4,7 +4,7 @@
  * Opens on the testament (the realm's pitch, authored as movements that each end on a
  * motto line), in the realm's own palette for the visit, with a rail above it that
  * jumps to the hub sections: Crowns (each crown with its ruler, government, charter
- * and claimants, #6197), Societies, Houses and organizations, Names spoken here
+ * and claimants, #6197), Societies, Houses and organizations, Renown and legend
  * (two boards: renown and legend; names and the phrase the world speaks, never a
  * number), Characters (the roster filtered to the realm). Every hub section reads
  * rows kept for other reasons; the only authored thing here is the testament.
@@ -34,7 +34,7 @@ const SECTIONS = [
   { id: 'crowns', label: 'Crowns' },
   { id: 'societies', label: 'Societies' },
   { id: 'houses', label: 'Houses and organizations' },
-  { id: 'names', label: 'Names spoken here' },
+  { id: 'names', label: 'Renown and legend' },
   { id: 'characters', label: 'Characters' },
 ] as const;
 
@@ -322,7 +322,7 @@ export function RealmPage() {
       </section>
 
       <section id="names" className="realm-section">
-        <h2>Names spoken here</h2>
+        <h2>Renown and legend</h2>
         <div className="realm-boards">
           <Board title="By renown" rows={boards?.renown} />
           <Board title="By legend" rows={boards?.legend} />

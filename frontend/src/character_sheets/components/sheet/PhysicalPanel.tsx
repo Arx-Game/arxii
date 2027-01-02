@@ -160,7 +160,7 @@ export function PhysicalPanel({
 
       {appearance.description && (
         <Stack>
-          <Heading>As they appear</Heading>
+          <Heading>Physical description</Heading>
           <Prose>
             <p>{appearance.description}</p>
           </Prose>

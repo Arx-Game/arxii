@@ -243,7 +243,7 @@ function HouseSection({ orgId, house }: { orgId: number; house: HouseDetail }) {
           )}
           {house.features.length > 0 && (
             <div>
-              <h3 className="mb-1 font-semibold">Ways of the House</h3>
+              <h3 className="mb-1 font-semibold">House features</h3>
               <ul className="space-y-1">
                 {house.features.map((feature) => (
                   <li key={feature.slug}>

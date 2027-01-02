@@ -93,7 +93,7 @@ function DossierInner({ orgId }: { orgId: number }) {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-lg">Standing Instruments</CardTitle>
+          <CardTitle className="text-lg">Pacts and betrothals</CardTitle>
         </CardHeader>
         <CardContent className="text-sm">
           {data.pacts.length === 0 && data.betrothals.length === 0 ? (
@@ -183,7 +183,7 @@ function DossierInner({ orgId }: { orgId: number }) {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-lg">Recent Turns of Fortune</CardTitle>
+          <CardTitle className="text-lg">Recent changes</CardTitle>
         </CardHeader>
         <CardContent className="text-sm">
           {data.recent_shifts.length === 0 ? (

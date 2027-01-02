@@ -55,13 +55,13 @@ function renderEstate(domains: CharacterSheetDomain[], keyring: CharacterSheetKe
 describe('Estate domains', () => {
   it('draws nothing at all when the character’s houses hold no land', () => {
     renderEstate([]);
-    expect(screen.queryByText('Their houses hold')).not.toBeInTheDocument();
+    expect(screen.queryByText('House holdings')).not.toBeInTheDocument();
     expect(screen.queryByText(/no domains/i)).not.toBeInTheDocument();
   });
 
   it('names the land, whose it is, and where to find it', () => {
     renderEstate([THORNMERE]);
-    expect(screen.getByText('Their houses hold')).toBeInTheDocument();
+    expect(screen.getByText('House holdings')).toBeInTheDocument();
     expect(screen.getByText('Thornmere')).toBeInTheDocument();
     expect(screen.getByText('House du Verane')).toBeInTheDocument();
     expect(screen.getByText('The Lantern Ward')).toBeInTheDocument();

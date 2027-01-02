@@ -15,7 +15,7 @@
  * Lists TRAINED languages only (`fluency > 0`, #4090): a condition can raise
  * what a character understands but never lets them speak a tongue they were
  * never taught, so a condition-only row is filtered out here the same way it
- * is on the sheet's "Speaks" line.
+ * is on the sheet's "Languages" line.
  */
 import {
   DropdownMenu,

@@ -426,7 +426,7 @@ Tests: `components/__tests__/ThreadPerks.test.tsx`,
 
 ### `components/PerksThatShow.tsx` (#5403)
 
-"Perks that show": one checkbox per held perk for one persona. It is controlled
+"Visible perks": one checkbox per held perk for one persona. It is controlled
 (`characterSheetId`, `personaId`, `choices`, `onChange`) and writes nothing; the persona editor
 that mounts it saves the choices with its own Save. Renders nothing with no held perks.
 

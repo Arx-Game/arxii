@@ -51,7 +51,7 @@ interface SheetPanelProps {
   /** One rumor about this character, for a viewer who cannot read the guidelines. */
   rumor: string | null;
   /**
-   * The "Speaks" line, or null for no row. The page passes this only for the viewer's
+   * The "Languages" line, or null for no row. The page passes this only for the viewer's
    * ACTIVE character, because the languages endpoint is scoped to that character rather
    * than to whichever owned sheet is open.
    */
@@ -101,9 +101,9 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
       value: choice('gender', 'Gender', identity.gender?.name ?? unknown.get('gender')),
     },
     { label: 'Path', value: identity.path?.name },
-    { label: 'Keeps faith with', value: identity.worship?.name },
-    { label: 'Lives', value: sheet.current_residence?.name },
-    { label: 'Speaks', value: languages },
+    { label: 'Worships', value: identity.worship?.name },
+    { label: 'Home', value: sheet.current_residence?.name },
+    { label: 'Languages', value: languages },
   ];
 
   const hasGuidelines =
@@ -162,13 +162,13 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
       <div className="refsheet-columns-even">
         {((sheet.appearance.description || '') !== '' || editing) && (
           <Stack>
-            <Heading>As they appear</Heading>
+            <Heading>Physical description</Heading>
             <Prose>
               <p>
                 <StaffEditable
                   field="description"
                   kind="prose"
-                  label="As they appear"
+                  label="Physical description"
                   display={sheet.appearance.description}
                 />
               </p>
@@ -244,7 +244,7 @@ function GiftBlock({ magic }: { magic: CharacterSheetPayload['magic'] }) {
   );
 }
 
-/** Where they come from: the formative ties, then the background prose. */
+/** Background: the formative ties, then the background prose. */
 function OriginsBlock({
   story,
   editing,
@@ -256,14 +256,14 @@ function OriginsBlock({
   if (groups.length === 0 && !story.background && !editing) return null;
   return (
     <Stack>
-      <Heading>Where they come from</Heading>
+      <Heading>Background</Heading>
       {(story.background || editing) && (
         <Prose>
           <p>
             <StaffEditable
               field="background"
               kind="prose"
-              label="Where they come from"
+              label="Background"
               display={story.background}
             />
           </p>
