@@ -244,7 +244,7 @@ function GiftBlock({ magic }: { magic: CharacterSheetPayload['magic'] }) {
   );
 }
 
-/** Where they come from: the formative ties, then the background prose. */
+/** Background: the formative ties, then the background prose. */
 function OriginsBlock({
   story,
   editing,
@@ -256,14 +256,14 @@ function OriginsBlock({
   if (groups.length === 0 && !story.background && !editing) return null;
   return (
     <Stack>
-      <Heading>Where they come from</Heading>
+      <Heading>Background</Heading>
       {(story.background || editing) && (
         <Prose>
           <p>
             <StaffEditable
               field="background"
               kind="prose"
-              label="Where they come from"
+              label="Background"
               display={story.background}
             />
           </p>

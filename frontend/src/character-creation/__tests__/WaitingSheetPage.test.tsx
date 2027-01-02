@@ -298,7 +298,7 @@ describe('WaitingSheetPage', () => {
     expect(screen.getByRole('heading', { name: 'Keyring' })).toBeInTheDocument();
     expect(screen.getAllByText('A room above the Drillyard')).toHaveLength(2);
     // Nothing that needs a character in play.
-    expect(screen.queryByRole('heading', { name: 'The law' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Crimes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Agreements' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'wardrobe' })).not.toBeInTheDocument();
   });

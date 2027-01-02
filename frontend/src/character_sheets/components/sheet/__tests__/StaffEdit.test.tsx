@@ -175,15 +175,15 @@ describe('staff edit mode', () => {
     sessionStorage.setItem('arx.staffEditMode', '1');
     renderSheet(sheet());
 
-    await user.click(screen.getByRole('button', { name: 'Edit Where they come from' }));
-    const box = screen.getByRole('textbox', { name: 'Where they come from' });
+    await user.click(screen.getByRole('button', { name: 'Edit Background' }));
+    const box = screen.getByRole('textbox', { name: 'Background' });
     expect(box).toHaveValue('Raised at the quay.');
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('textbox', { name: 'Where they come from' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Background' })).not.toBeInTheDocument();
     expect(patchStaffEdit).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Edit Where they come from' }));
-    const again = screen.getByRole('textbox', { name: 'Where they come from' });
+    await user.click(screen.getByRole('button', { name: 'Edit Background' }));
+    const again = screen.getByRole('textbox', { name: 'Background' });
     await user.clear(again);
     await user.type(again, 'Raised on the river.');
     fireEvent.keyDown(again, { key: 'Enter', ctrlKey: true });
@@ -192,9 +192,7 @@ describe('staff edit mode', () => {
       expect(patchStaffEdit).toHaveBeenCalledWith(20, { background: 'Raised on the river.' })
     );
     await waitFor(() =>
-      expect(
-        screen.queryByRole('textbox', { name: 'Where they come from' })
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Background' })).not.toBeInTheDocument()
     );
   });
 
@@ -241,8 +239,8 @@ describe('staff edit mode', () => {
     sessionStorage.setItem('arx.staffEditMode', '1');
     renderSheet(sheet());
 
-    await user.click(screen.getByRole('button', { name: 'History of Where they come from' }));
-    const history = await screen.findByRole('region', { name: 'Where they come from history' });
+    await user.click(screen.getByRole('button', { name: 'History of Background' }));
+    const history = await screen.findByRole('region', { name: 'Background history' });
     expect(await within(history).findByText('Raised at the old quay.')).toBeInTheDocument();
     expect(within(history).queryByText('Fire.')).not.toBeInTheDocument();
 
