@@ -836,10 +836,10 @@ class StageTriggers(_ControlLossCase):
         self.assertToldNothingOfControl(witness)
 
 
-def _full_moon(phase: str = TimePhase.NIGHT):
+def _night_full_moon():
     return patch.multiple(
         "world.species.moon_pull",
-        get_ic_phase=lambda: phase,
+        get_ic_phase=lambda: TimePhase.NIGHT,
         get_moon_illumination=lambda: 1.0,
     )
 
@@ -874,7 +874,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _full_moon(),
+            _night_full_moon(),
             force_check_outcome(self.failure) as capture,
         ):
             moon_reconcile_tick()
@@ -897,7 +897,8 @@ class MoonTrigger(_ControlLossCase):
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _full_moon(TimePhase.DAY),
+            _night_full_moon(),
+            patch("world.species.moon_pull.get_ic_phase", return_value=TimePhase.DAY),
             force_check_outcome(self.failure) as capture,
         ):
             moon_reconcile_tick()
@@ -917,7 +918,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _full_moon(),
+            _night_full_moon(),
             force_check_outcome(self.success) as capture,
         ):
             moon_reconcile_tick()
@@ -955,7 +956,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(tam)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _full_moon(),
+            _night_full_moon(),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):
             moon_reconcile_tick()
@@ -989,7 +990,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _full_moon(),
+            _night_full_moon(),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):
             moon_reconcile_tick()
@@ -1006,7 +1007,7 @@ class MoonTrigger(_ControlLossCase):
             modifier_value=-10,
         )
         with (
-            _full_moon(),
+            _night_full_moon(),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):
             moon_reconcile_tick()
