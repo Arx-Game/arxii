@@ -9,7 +9,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
-from world.channels.factories import ChannelMessageFactory, ChannelSubscriptionFactory
+from world.channels.factories import ChannelMessageFactory
 from world.channels.services import ensure_public_channel, provision_org_channel
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
@@ -32,9 +32,8 @@ class ChannelApiContractTests(TestCase):
 
         other = PlayerDataFactory()
         cls.outsider = other.account
-        cls.foreign_subscription = ChannelSubscriptionFactory(
-            account=cls.outsider, channel=cls.public
-        )
+        # Every account starts in Public (#6266).
+        cls.foreign_subscription = cls.outsider.channel_subscriptions.get(channel=cls.public)
         cls.org_message = ChannelMessageFactory(channel=cls.org_channel, author_tenure=cls.member)
         cls.staff = AccountFactory(is_staff=True)
 

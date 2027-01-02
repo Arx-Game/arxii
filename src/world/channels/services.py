@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict
 from functools import partial
+import re
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -47,12 +48,14 @@ from world.scenes.constants import PersonaType
 from world.scenes.interaction_services import WEB_PROTOCOL_KEYS
 from world.scenes.models import Persona
 from world.scenes.mute_services import muted_sheet_ids_for, muter_player_ids_of
+from world.scenes.presence import who_listing
 from world.societies.houses.models import FealtyEdge
 from world.societies.houses.services import vassals_of
 from world.societies.models import Organization, OrganizationMembership
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
+    from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import PlayerData
 
@@ -251,17 +254,36 @@ def channel_named(account: AccountDB, name: str) -> Channel | None:
     return (exact or matches or [None])[0]
 
 
+def channel_opening(account: AccountDB, line: str) -> tuple[Channel, str] | None:
+    """The channel whose name opens ``line``, and the rest of the line (#6266): "lantern
+    wardens hi" is that channel and "hi". Only channels the account may name count, and the
+    longest name wins. None when the line opens with no channel's name."""
+    typed = line.strip().lower()
+    for channel in sorted(
+        findable_channels_for(account), key=lambda c: len(c.display_name), reverse=True
+    ):
+        name = channel.display_name.lower()
+        if typed == name or typed.startswith(f"{name} "):
+            return channel, line.strip()[len(name) :].strip()
+    return None
+
+
 # ---------------------------------------------------------------- identity
 
 
-def _eligible_tenure_qs(account: AccountDB, channel: Channel) -> QuerySet[RosterTenure]:
-    qs = RosterTenure.objects.current().filter(player_data_id=account.pk)
+def _speaking_tenure_qs(channel: Channel) -> QuerySet[RosterTenure]:
+    """Every player's current tenures whose character may speak in ``channel``."""
+    qs = RosterTenure.objects.current()
     if channel.kind == ChannelKind.ORG:
         organization = channel.organization
         if organization is None or organization.is_covert:
             return qs.none()
         qs = qs.filter(_membership_tenure_q(_org_cascade_ids(organization))).distinct()
     return qs
+
+
+def _eligible_tenure_qs(account: AccountDB, channel: Channel) -> QuerySet[RosterTenure]:
+    return _speaking_tenure_qs(channel).filter(player_data_id=account.pk)
 
 
 def eligible_tenures(account: AccountDB, channel: Channel) -> list[RosterTenure]:
@@ -290,8 +312,12 @@ def default_tenure_for(account: AccountDB, channel: Channel) -> RosterTenure | N
     return eligible.get(entry.character_sheet_id)
 
 
+def _may_speak(account: AccountDB, channel: Channel, tenure_id: int | None) -> bool:
+    return _eligible_tenure_qs(account, channel).filter(pk=tenure_id).exists()
+
+
 def _check_identity(account: AccountDB, channel: Channel, tenure: RosterTenure) -> None:
-    if not _eligible_tenure_qs(account, channel).filter(pk=tenure.pk).exists():
+    if not _may_speak(account, channel, tenure.pk):
         raise ChannelError(ChannelError.INELIGIBLE_IDENTITY)
 
 
@@ -310,14 +336,15 @@ def subscribe(
     account: AccountDB, channel: Channel, *, speaker_sheet_id: int | None = None
 ) -> ChannelSubscription:
     """Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber
-    starts caught up: what was said before they joined is history, not unread.
+    starts caught up: what was said before they joined is history, not unread. Someone
+    already in it keeps a speaker who may still speak there, and is offered one otherwise.
 
     ``speaker_sheet_id`` is the character the request acts as (a web tab, #5593). It is
     offered when it may speak here, and nobody otherwise. Without it the identity is
     ``default_tenure_for``."""
     _require_access(account, channel)
     existing = ChannelSubscription.objects.filter(account=account, channel=channel).first()
-    if existing is not None:
+    if existing is not None and _may_speak(account, channel, existing.display_tenure_id):
         return existing
     if speaker_sheet_id is None:
         speaker = default_tenure_for(account, channel)
@@ -330,12 +357,37 @@ def subscribe(
             ),
             None,
         )
+    if existing is not None:
+        return update_subscription(existing, display_tenure=speaker)
     return ChannelSubscription.objects.create(
         account=account,
         channel=channel,
         display_tenure=speaker,
         last_read_at=timezone.now(),
     )
+
+
+def join_public_channel(account: AccountDB) -> None:
+    """Put a new account in Public (#6266). It has no character yet, so nobody is chosen
+    to speak: ``offer_public_speaker`` does that when it enters the world. Called once per
+    account, so a player who leaves Public is never put back."""
+    channel = ensure_public_channel()
+    if _is_banned(account, channel):
+        return
+    ChannelSubscription.objects.get_or_create(
+        account=account, channel=channel, defaults={"last_read_at": timezone.now()}
+    )
+
+
+def offer_public_speaker(account: AccountDB, character: ObjectDB) -> None:
+    """The character a player enters the world as speaks for them in Public, unless they
+    chose another who still may. Nothing for a player who is not in Public, or whom staff
+    have shut out of it (a ban, or the channel switched off)."""
+    subscription = ChannelSubscription.objects.filter(
+        account=account, channel__kind=ChannelKind.PUBLIC, channel__name=PUBLIC_CHANNEL_NAME
+    ).first()
+    if subscription is not None and can_access_channel(account, subscription.channel):
+        subscribe(account, subscription.channel, speaker_sheet_id=character.pk)
 
 
 def update_subscription(  # noqa: PLR0913 - one keyword per independently settable preference
@@ -436,6 +488,23 @@ def _account_ids_with_access(channel: Channel, account_ids: list[int]) -> set[in
     return staff | members
 
 
+#: A body that poses: a colon, then a word or ``'s``. Smileys (``:)``, ``:P``, ``:'(``) stay
+#: speech. ``frontend/src/channels/spokenLine.ts`` reads a body the same way.
+_POSE_BODY = re.compile(
+    r"^:\s*(?:(?P<words>[^\W\d_]{2}.*)|(?P<joined>['\u2019,]\s?[^\W\d_].*))$", re.DOTALL
+)
+
+
+def spoken_line(speaker: str, body: str) -> str:
+    """One channel line: "Ariel: hi", or "Ariel waves." for the body ``:waves.`` (#6266)."""
+    pose = _POSE_BODY.match(body)
+    if pose is None:
+        return f"{speaker}: {body}"
+    if pose["words"] is None:
+        return f"{speaker}{pose['joined']}"
+    return f"{speaker} {pose['words']}"
+
+
 def _send(subscription: ChannelSubscription, message: ChannelMessage, *, is_own: bool) -> None:
     channel = message.channel
     speaker = message.author_tenure.speaker_name
@@ -451,7 +520,7 @@ def _send(subscription: ChannelSubscription, message: ChannelMessage, *, is_own:
             notification_level=subscription.notification_level,
         )
     )
-    line = f"[{channel.display_name}] {speaker}: {message.body}"
+    line = f"[{channel.display_name}] {spoken_line(speaker, message.body)}"
     for session in subscription.account.sessions.all():
         if str(session.protocol_key or "") in WEB_PROTOCOL_KEYS:
             session.msg(channel_message=((), payload))
@@ -506,6 +575,27 @@ def deliver_channel_message(message: ChannelMessage) -> None:
 
 
 # ---------------------------------------------------------------- reading
+
+
+def people_on(viewer: AccountDB, channel: Channel) -> list[str]:
+    """Who ``viewer`` is told is on ``channel`` (#6266), by the name each speaks under.
+
+    Only someone ``who`` lists for this viewer as that same character counts. Quiet mode, a
+    block, concealment and a mask all leave a player out. So does speaking as a character who
+    is not in play or may no longer speak here, which would tie it to the player's others."""
+    _require_access(viewer, channel)
+    rows = list(
+        channel.subscriptions.filter(
+            display_tenure__in=_speaking_tenure_qs(channel),
+            display_tenure__roster_entry__character_sheet__personas__persona_type=PersonaType.PRIMARY,
+            display_tenure__roster_entry__character_sheet__personas__in=[
+                entry.persona_id for entry in who_listing(viewer)
+            ],
+        ).select_related("display_tenure__roster_entry__character_sheet__character")
+    )
+    allowed = _account_ids_with_access(channel, [row.account_id for row in rows])
+    names = [row.display_tenure.speaker_name for row in rows if row.account_id in allowed]
+    return sorted(names, key=str.lower)
 
 
 def history_for(account: AccountDB, channel: Channel) -> QuerySet[ChannelMessage]:

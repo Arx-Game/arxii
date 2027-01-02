@@ -11,11 +11,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { IdentitySelect } from '@/channels/components/ChannelControls';
+import { ChannelDirectory } from '@/channels/components/ChannelDirectory';
+import type { Channel } from '@/channels/types';
 import { PersonaMenu } from '@/scenes/components/PersonaMenu';
 import type { ThreadPersona } from '@/scenes/hooks/useThreading';
 import { usePlayPreferences } from '../playPreferences';
 import { RAIL_KIND_WORDS, allRailRows, type RailGroups, type RailRow } from '../railRows';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/store/hooks';
 
 /** The information-flow actions a person's row offers (#4128's per-character items). */
 export interface RailPersonActions {
@@ -28,6 +31,8 @@ export interface RailPersonActions {
 interface ConversationRailProps {
   accountId?: number | null;
   groups: RailGroups;
+  /** Channels the player can reach and has not joined (#6266); none when the sidebar has them. */
+  joinableChannels?: Channel[];
   /** The selected row's key; null is All. */
   selectedKey: string | null;
   onSelect: (key: string | null) => void;
@@ -183,6 +188,7 @@ function Row({
 export function ConversationRail({
   accountId,
   groups,
+  joinableChannels = [],
   selectedKey,
   onSelect,
   personActions,
@@ -191,6 +197,7 @@ export function ConversationRail({
 }: ConversationRailProps) {
   const { preferences, update } = usePlayPreferences(accountId);
   const collapsed = preferences.railCollapsed;
+  const isStaff = useAccount()?.is_staff ?? false;
   const rootRef = useRef<HTMLElement>(null);
   const [personMenu, setPersonMenu] = useState<PersonMenuState | null>(null);
   const openPersonMenu = (event: ReactMouseEvent<HTMLElement>, person: ThreadPersona) => {
@@ -298,6 +305,9 @@ export function ConversationRail({
         {group('Here', groups.here, 'rail-here')}
         {group('OOC Pages', groups.pages, 'rail-pages')}
         {group('Channels', groups.channels, 'rail-channels')}
+        <div className="mt-2 px-1">
+          <ChannelDirectory channels={joinableChannels} folded={isStaff} />
+        </div>
       </div>
       <div className="shrink-0 border-t p-2">
         <Input

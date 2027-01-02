@@ -680,6 +680,10 @@ function refreshFromTextFrame(kwargs: Record<string, unknown> | undefined) {
   if (kwargs?.type === 'gemit') {
     queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
   }
+  // The answer to a typed channel command, `pub off` say (#6266): the rail reads again.
+  if (kwargs?.channels_changed === true) {
+    queryClient.invalidateQueries({ queryKey: channelKeys.list() }).catch(() => {});
+  }
   // A line reporting a change to her conditions (#3771): the panel and cards read again.
   if (kwargs?.conditions_changed === true) {
     refreshPlaceState(queryClient);
@@ -729,13 +733,13 @@ function dispatchLegacyText(
   if (msgType === WS_MESSAGE_TYPE.LOGGED_IN) return true;
   const message = parseGameMessage(parsed);
   if (msgType === WS_MESSAGE_TYPE.TEXT) {
+    refreshFromTextFrame(kwargs);
     // A frame the server tagged for the staff console (#3857) is the answer
     // to a Commands-mode line; it belongs to the console, never the column.
     if (kwargs?.console === true) {
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
     }
-    refreshFromTextFrame(kwargs);
     if (isCompatibilityText(kwargs)) return true;
     refreshFromNarratedText(kwargs);
     dispatch(addFeedNote({ character, note: legacyFeedNote(message, kwargs) }));

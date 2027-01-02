@@ -309,7 +309,10 @@ channel, and the #1884 `house_<pk>` channels):
   ruling 2026-11-12, PR #5095). History keeps the newest 500
   messages per channel (placeholder cap, pruned hourly).
 - **Old Evennia data discarded:** migration 0394 deleted the Evennia Public
-  and house channels and their nicks; players join again.
+  and house channels and their nicks.
+- **Public from the start (#6266):** every account is in Public, speaking as the
+  character it enters the world as; the play page lists the channels to join, and
+  Channels is its own item in the top menu.
 
 Deferred: covert-org channels, covenant channels, player-made channels,
 reactions, paging to older history. Details: `docs/systems/channels.md`,

@@ -23,8 +23,7 @@ All of that is gone: the stock and bridge commands are removed from the
 deleted the Evennia `Public` and `house_*` `ChannelDB` rows, the Attribute rows
 they owned, and the channel nicks on accounts. Old Evennia history and
 subscriptions were deliberately discarded (Evennia keeps channel lines in log
-files only, so there was no history in the database to carry); players opt in
-again. `CHANNEL_MUDINFO` stays: it is Evennia's staff connection log, not a
+files only, so there was no history in the database to carry). `CHANNEL_MUDINFO` stays: it is Evennia's staff connection log, not a
 player channel.
 
 ## Models (`world.channels.models`)
@@ -68,6 +67,14 @@ channel, and frozen on each message as `author_tenure`.
   held by an established face (an alter ego, a Presumed Dead guise) never
   counts, for eligibility, access or delivery alike: the true character's first
   post would tell the room who the face is.
+
+**Every account is in Public from the start (#6266).** `Account.at_account_creation`
+calls `join_public_channel`, and migration 0269 added the accounts made before that.
+It happens once per account, so a player who leaves Public stays out. Banned accounts
+are skipped. Entering the world (`Account.puppet_object`) calls `offer_public_speaker`:
+the character entered as becomes the Public speaker, unless the player chose another
+who may still speak there. Both calls are guarded (`run_safely`), so a failure never
+stops a signup or a login. Organization channels are joined by hand.
 
 A join from the website offers the tab's character (`acting_persona`, #5593), and
 nobody when that character is not eligible. Otherwise
@@ -168,7 +175,7 @@ channel and one ORG channel per existing non-covert, non-covenant org.
 - **Actions** (`actions/definitions/channels.py`): REGISTRY actions run with
   `actor=None, account=<AccountDB>`, so they work with no puppet:
   `post_to_channel`, `join_channel`, `leave_channel`, `set_channel_mute`,
-  `set_channel_identity`, and staff `delete_channel_message` /
+  `set_channel_identity`, `list_channel_people`, and staff `delete_channel_message` /
   `ban_channel_author`. `account` must be an `AccountDB` instance.
 - **`account` is server-supplied.** `dispatch_player_action` strips every key
   in `SERVER_SUPPLIED_KWARGS` (`actions/player_interface.py`) from client
@@ -184,6 +191,24 @@ channel and one ORG channel per existing non-covert, non-covenant org.
   `channel as <name>[=<number>]`, `channel <name>=<message>`. Names match
   case-insensitively on `display_name`. Telnet has no moderation subverbs (its
   lines carry no message ids).
+- **A channel's own name is a command (#6266),** on telnet and on the web. `CmdPub`
+  (`pub`) is the short name for Public. Any other channel answers to its display name:
+  `CmdNoMatch` hands an unmatched line to `use_named_channel`, which matches only
+  channels the account may name, so to anyone else it is an unknown command.
+  After the name comes a message, or one of `on` (join, or unmute), `off` (leave),
+  `mute`, `unmute` and `who`. On the web `pub hi` typed to the room works, in small
+  letters only, so "Pub regulars fall silent" stays a pose. Every other channel needs the
+  slash (`/lantern wardens hi`), and so does `/pub` from a whisper, a page, table talk or
+  another channel, where a plain line is never sent to the whole game.
+- **Poses (#6266).** A body that opens with a colon and a word is drawn as a pose:
+  `:waves.` is "[Public] Ariel waves." and `:'s here` is "[Public] Ariel's here". A
+  smiley stays speech. The stored body keeps its colon. `spoken_line`
+  (`world/channels/services.py`) and `afterSpeaker` (`frontend/src/channels/spokenLine.ts`)
+  are the two sides of the rule.
+- **`who` on a channel (#6266).** `people_on(viewer, channel)` filters `who_listing`,
+  so quiet mode, blocks and concealment apply as they do there. It names a player only
+  while they are in the world, unmasked, as the character they speak as on the channel.
+  Any other answer would tie a mask or a second character to the speaker.
 - **API** (`/api/channels/`, `world/channels/views.py`):
   - `channels/` (read-only): the account's accessible channels, each with its
     own `subscription` (or null); `channels/<id>/identities/` (the self-only
@@ -220,11 +245,16 @@ note, led by the channel name and the speaker label.
 Posting is the conversation rail's **Channels** group (`railRows.ts`,
 `channelRowKey`): one row per joined, unmuted channel in the player's order. A
 row selects that channel's lines and addresses the composer to it
-(`channelRowComposerMode`; `CommandInput` posts through
+(`channelRowComposerMode`, whose label names the speaker: "Talk in Public as
+Ariel"; `CommandInput` posts through
 `POST /api/channels/messages/`, the same call a lane makes). A channel with no
 speaker chosen shows the Speak as picker on its row, and the composer refuses
 to send with a toast until one is picked. A selected row counts as an open lane:
 no unread bump, and its count clears. Unread counts live on the rail rows.
+
+Under that group the rail lists the channels the player can join
+(`ChannelDirectory`, #6266). The list starts folded for staff, who can reach every
+organization's channel. The top menu has Channels as its own item beside Inbox.
 
 **Opt-in sidebar.** The Display settings checkbox "Channels in sidebar"
 (`PlayPreferences.channelsInSidebar`, off by default, per account per browser)

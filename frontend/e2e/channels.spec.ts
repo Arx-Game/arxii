@@ -141,14 +141,15 @@ async function expectNoAccountNames(page: Page) {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('player channels', () => {
-  test('Public: join, speak as a character, see a blocked line hidden, mute and collapse', async ({
+  test('Public: already in it, speak as a character, see a blocked line hidden, mute and collapse', async ({
     page,
   }) => {
     await logIn(page);
     await page.goto('/channels');
     await shot(page, '01-directory');
 
-    await join(page, 'Public');
+    // Every account starts in Public (#6266), so its lane is here with nothing joined.
+    await expect(lane(page, 'Public')).toBeVisible({ timeout: 15000 });
     // An earlier run may have left the lane collapsed if it died midway.
     await setCollapsed(page, 'Public', false);
     await speakAs(page, 'Public', CHARACTER);
@@ -283,6 +284,17 @@ test.describe('player channels', () => {
     await expect(ownLine).toContainText(CHARACTER);
     await page.locator('[data-testid="rail-row"][data-rail-key="all"] button').click();
     await expect(channelLine(said)).toBeVisible();
+
+    // Typed from the room's own message box, as players of other MUDs do (#6266).
+    const lit = `lights lamp ${Date.now()}.`;
+    await page.getByRole('textbox').fill(`pub :${lit}`);
+    await page.keyboard.press('Enter');
+    await expect(channelLine(lit)).toContainText(`[Public] ${CHARACTER} ${lit}`, {
+      timeout: 15000,
+    });
+    await page.getByRole('textbox').fill('/pub who');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(`On Public: ${CHARACTER}`)).toBeVisible({ timeout: 15000 });
 
     // Chip off: the lines go with it. Chip on: they come back.
     await oocChip.click();

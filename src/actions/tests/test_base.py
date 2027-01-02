@@ -1041,6 +1041,7 @@ class ActionRegistryTests(TestCase):
             "join_channel",
             "leave_channel",
             "set_channel_mute",
+            "list_channel_people",
             "set_channel_identity",
             "delete_channel_message",
             "ban_channel_author",

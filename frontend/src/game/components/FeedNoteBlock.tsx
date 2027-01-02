@@ -6,6 +6,7 @@ import { KIND_LABELS, feedItemKey } from '../feedChips';
 import { VISION_FRAME_CLASS, VISION_GLYPH } from '@/worship/visionStyle';
 import { HiddenDivider } from '@/components/HiddenDivider';
 import { MessageModeration } from '@/channels/components/MessageModeration';
+import { afterSpeaker } from '@/channels/spokenLine';
 import { useAccount } from '@/store/hooks';
 import { markMatches, useFeedFind } from '../feedFind';
 import { Button } from '@/components/ui/button';
@@ -103,10 +104,9 @@ function ChannelLine({ note, time }: { note: FeedNote; time: string }) {
         'dark:border-sky-400/70'
       )}
     >
-      <span className="text-muted-foreground">{channel.name}</span>{' '}
+      <span className="text-muted-foreground">[{channel.name}]</span>{' '}
       <span className="font-medium">{channel.speaker}</span>
-      {': '}
-      <span>{markMatches(note.content, find)}</span>
+      <span>{markMatches(afterSpeaker(note.content), find)}</span>
       {isStaff ? <MessageModeration channelId={channel.id} messageId={channel.messageId} /> : null}
       <span className="sr-only">{time}</span>
     </div>

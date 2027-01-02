@@ -105,7 +105,7 @@ export interface ComposerMode {
 // wrapped by buildFullCommand into IC prose instead of reaching CmdPage
 // verbatim as OOC. `ooc` (#4337) is here for the same reason: `ooc <message>`
 // is OOC speech to the room, and wrapped into a pose it would be the very IC
-// line it exists not to be.
+// line it exists not to be. `pub <message>` (#6266) talks on the Public channel.
 const KNOWN_COMMANDS: ReadonlySet<string> = new Set([
   'pose',
   'say',
@@ -116,6 +116,7 @@ const KNOWN_COMMANDS: ReadonlySet<string> = new Set([
   'tabletalk',
   'page',
   'ooc',
+  'pub',
 ]);
 
 // #2993 — the language selector only makes sense for speech modes (comprehension
@@ -262,11 +263,13 @@ const VERBS_ARE_SENTENCES: ReadonlySet<string> = new Set([...PRIVATE_MODES, 'cha
  * A `/`, `+` or `@command` line is a command whatever the mode, and so is a typed known verb.
  * In a whisper, table talk, a page or a channel the verb must say who it is for
  * (`page Bob=...`): "say nothing to her" is a sentence there, and as a command it would be
- * spoken to the room (#5778).
+ * spoken to the room (#5778). `pub` reaches the whole game, so unslashed it is a command in
+ * small letters only: "Pub regulars fall silent" is a pose (#6266).
  */
 function isExplicitCommand(firstWord: string, line: SendableLine, mode?: string): boolean {
   if (line.kind === 'command') return true;
   if (!KNOWN_COMMANDS.has(firstWord)) return false;
+  if (firstWord === 'pub' && !line.spoken.startsWith('pub')) return false;
   if (!mode || !VERBS_ARE_SENTENCES.has(mode)) return true;
   return (firstWord === 'page' || firstWord === 'whisper') && line.spoken.includes('=');
 }

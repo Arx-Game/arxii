@@ -108,7 +108,6 @@ const dropdownGroups: NavDropdown[] = [
       { to: '/tables', label: 'Tables', requires: 'not-gm' },
       { to: '/stories/browse', label: 'Browse Stories', requires: 'auth' },
       { to: '/books', label: 'Books', requires: 'auth' },
-      { to: '/channels', label: 'Channels', requires: 'auth' },
     ],
   },
   // #4188: story design and tracking. What waits on a GM lives on the
@@ -194,7 +193,8 @@ export function Header() {
             <SelectedCharacterChip entry={selectedEntry} />
           </div>
         )}
-        <NavigationMenu className="hidden shrink-0 md:block">
+        {/* Between md and lg the items sit closer, or a staff bar is wider than the window. */}
+        <NavigationMenu className="hidden shrink-0 md:block md:max-lg:[&_a]:px-2 md:max-lg:[&_button]:px-2">
           <NavigationMenuList>
             <NavigationMenuItem>
               <Link to="/game" className={navigationMenuTriggerStyle()}>
@@ -251,6 +251,13 @@ export function Header() {
                 </NavigationMenuItem>
               );
             })}
+            {account && (
+              <NavigationMenuItem>
+                <Link to="/channels" className={navigationMenuTriggerStyle()}>
+                  Channels
+                </Link>
+              </NavigationMenuItem>
+            )}
             {account && (
               <NavigationMenuItem>
                 <Link to="/rituals/sessions/inbox" className={navigationMenuTriggerStyle()}>
@@ -351,6 +358,11 @@ export function Header() {
                     </div>
                   );
                 })}
+                {account && (
+                  <Link to="/channels" className="text-lg">
+                    Channels
+                  </Link>
+                )}
                 {account && (
                   <Link to="/rituals/sessions/inbox" className="text-lg">
                     Inbox {pendingInvitationCount > 0 ? `(${pendingInvitationCount})` : ''}

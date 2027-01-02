@@ -10,21 +10,32 @@ a MUD client gets the text line. Nobody is ever shown an account name.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock, patch
 
+from django.utils import timezone
+import evennia
 from evennia.comms.models import ChannelDB
+from evennia.server.serversession import ServerSession
 
 from actions.definitions.channels import PostToChannelAction
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.channels.models import Channel, ChannelMessage, ChannelSubscription
-from world.channels.services import ensure_public_channel, provision_org_channel
+from world.channels.services import (
+    ensure_public_channel,
+    provision_org_channel,
+    update_subscription,
+)
 from world.character_sheets.factories import CharacterSheetFactory
+from world.player_submissions.models import SystemErrorReport
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.models import RosterTenure
+from world.roster.services.display import set_appear_offline
+from world.roster.services.staff_characters import ensure_playable_lock
 from world.scenes.block_services import create_block
 from world.scenes.constants import PersonaType
 from world.scenes.mute_services import set_mute
-from world.scenes.services import create_persona
+from world.scenes.services import create_persona, set_active_persona
 from world.societies.factories import OrganizationFactory
 from world.societies.houses.services import swear_fealty
 from world.societies.membership_services import join_organization, leave_organization
@@ -233,6 +244,7 @@ class TalkingOnPublic(ChannelJourneyCase):
         self.assertIn("No such channel.", self.telnet(self.hobb, "channel as Public=\u00b2"))
 
     def test_a_new_subscriber_starts_caught_up(self) -> None:
+        self.telnet(self.hobb, "channel leave public")
         self.subscribe_web(self.ysmay_account, self.public)
         self.post_web(self.ysmay_account, self.public, "Before you came.")
 
@@ -245,15 +257,177 @@ class TalkingOnPublic(ChannelJourneyCase):
 
     def test_the_stock_evennia_channel_command_is_gone(self) -> None:
         listing = self.telnet(self.ysmay, "channel")
-        self.assertIn("Public (Public) - not joined", listing)
+        self.assertIn("Public (Public) - joined", listing)
         # The @ prefix is stripped by the handler and reaches the same command.
-        self.assertIn("Public (Public) - not joined", self.telnet(self.ysmay, "@channel"))
-        # Evennia's "pub" nick and its Public ChannelDB row are retired.
+        self.assertIn("Public (Public) - joined", self.telnet(self.ysmay, "@channel"))
+        # Evennia's Public ChannelDB row is retired; ``pub`` is our own command (#6266).
         self.assertFalse(ChannelDB.objects.filter(db_key__iexact="public").exists())
-        told = self.telnet(self.ysmay, "pub hello")
-        self.assertIn("Command 'pub hello' is not available.", told)
-        self.assertFalse(ChannelMessage.objects.filter(body="hello").exists())
-        self.assertNotIn("[Public]", told)
+
+
+class StartingInPublic(ChannelJourneyCase):
+    """Nobody has to find Public: an account is in it from the start (#6266)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name in ("data_out", "disconnect"):
+            patcher = patch.object(evennia.SESSION_HANDLER, name, Mock())
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.ysmay = self.player("Ysmay")
+        self.account = self.account_of(self.ysmay)
+        ensure_playable_lock(self.ysmay)
+
+    def log_in(self, sessid: int, character: ObjectDB | None = None) -> ServerSession:
+        """A browser signs in through the real login path, which enters the world."""
+        account = self.account
+        if character is not None:
+            ensure_playable_lock(character)
+            account = self.account_of(character)
+        handler = evennia.SESSION_HANDLER
+        incoming = ServerSession()
+        incoming.init_session("websocket", ("localhost", "testmode"), handler)
+        incoming.sessid = sessid
+        handler.portal_connect(incoming.get_sync_data())
+        session = handler.session_from_sessid(sessid)
+        self.addCleanup(handler.pop, sessid, None)
+        handler.login(session, account, testmode=True)
+        return session
+
+    def log_out(self, session: ServerSession) -> None:
+        self.account.unpuppet_object(session)
+        evennia.SESSION_HANDLER.pop(session.sessid, None)
+
+    def in_public(self) -> dict[str, Any] | None:
+        """The player's own Public row, as the channel list shows it."""
+        rows = self.api(self.account).get(CHANNELS).json()
+        return next(row for row in rows if row["id"] == self.public.pk)["subscription"]
+
+    def test_a_player_logs_in_and_talks_without_setting_anything_up(self) -> None:
+        self.assertIsNotNone(self.in_public())
+
+        session = self.log_in(8101)
+
+        self.assertIs(session.puppet, self.ysmay)
+        self.assertEqual(self.in_public()["display_label"], "Ysmay")
+        posted = self.post_web(self.account, self.public, "First night here.")
+        self.assertEqual(posted.status_code, 201, posted.content)
+        self.assertEqual(posted.json()["speaker"], "Ysmay")
+
+    def test_pub_talks_and_poses_to_everyone(self) -> None:
+        hobb = self.connect_session(self.account_of(self.player("Hobb")), "telnet")
+        self.log_in(8107)
+
+        for typed in ("pub hi", "pub :waves.", "pub :'s lantern is out.", "pub :P ok"):
+            self.telnet(self.ysmay, typed)
+
+        self.assertEqual(
+            [args[0] for args, _options in self.session_frames(hobb, "text")],
+            [
+                "[Public] Ysmay: hi",
+                "[Public] Ysmay waves.",
+                "[Public] Ysmay's lantern is out.",
+                "[Public] Ysmay: :P ok",
+            ],
+        )
+        self.assertIn("Usage: pub <message>", self.telnet(self.ysmay, "pub"))
+
+    def test_pub_off_on_and_mute(self) -> None:
+        self.log_in(8108)
+
+        self.assertIn("You mute Public.", self.telnet(self.ysmay, "pub mute"))
+        self.assertTrue(self.in_public()["muted"])
+        # "on" is heard again from either state: muted, or out of the channel.
+        self.assertIn("You unmute Public.", self.telnet(self.ysmay, "pub on"))
+        self.assertFalse(self.in_public()["muted"])
+        self.assertIn("You leave Public.", self.telnet(self.ysmay, "pub off"))
+        self.assertIsNone(self.in_public())
+        self.assertIn("You join Public.", self.telnet(self.ysmay, "pub on"))
+        self.assertIsNotNone(self.in_public())
+        self.assertFalse(ChannelMessage.objects.exists())
+
+    def test_pub_who_names_only_people_who_shows_as_themselves(self) -> None:
+        self.log_in(8109)
+        people = {}
+        for sessid, name in enumerate(("Hobb", "Corin", "Maera", "Odo", "Tamsin"), 8110):
+            people[name] = self.player(name)
+            self.log_in(sessid, people[name])
+        self.assertIn(
+            "On Public: Corin, Hobb, Maera, Odo, Tamsin, Ysmay",
+            self.telnet(self.ysmay, "pub who"),
+        )
+        # Corin is in quiet mode, Maera wears a mask, Odo left, Tamsin speaks as an alt.
+        set_appear_offline(tenure=self.tenure_of(people["Corin"]), value=True)
+        mask = create_persona(
+            people["Maera"].sheet_data, name="The Grey Lamp", persona_type=PersonaType.ESTABLISHED
+        )
+        set_active_persona(people["Maera"].sheet_data, mask)
+        self.telnet(people["Odo"], "pub off")
+        wren = self.alt_of(people["Tamsin"], "Wren")
+        row = ChannelSubscription.objects.get(
+            account=self.account_of(people["Tamsin"]), channel=self.public
+        )
+        update_subscription(row, display_tenure=self.tenure_of(wren))
+
+        told = self.telnet(self.ysmay, "pub who")
+
+        self.assertIn("On Public: Hobb, Ysmay", told)
+        for hidden in ("Corin", "Maera", "Grey Lamp", "Odo", "Tamsin", "Wren"):
+            self.assertNotIn(hidden, told)
+
+    def test_who_drops_a_speaker_who_left_though_her_other_character_is_a_member(self) -> None:
+        # Listing her would tell the members that the two characters share a player.
+        order = OrganizationFactory(name="Lantern Wardens")
+        channel = provision_org_channel(order)
+        hobb = self.player("Hobb")
+        self.join(hobb, order)
+        self.join(self.alt_of(self.ysmay, "Bryn"), order)
+        membership = self.join(self.ysmay, order)
+        self.subscribe_web(self.account, channel, display_tenure=self.tenure_of(self.ysmay).pk)
+        self.log_in(8120)
+        self.assertIn("On Lantern Wardens: Ysmay", self.telnet(hobb, "lantern wardens who"))
+
+        leave_organization(membership)
+
+        self.assertIn("Nobody is on Lantern Wardens.", self.telnet(hobb, "lantern wardens who"))
+
+    def test_a_player_who_leaves_stays_out(self) -> None:
+        session = self.log_in(8102)
+        self.telnet(self.ysmay, "channel leave public")
+        self.assertIsNone(self.in_public())
+        self.log_out(session)
+
+        self.log_in(8103)
+
+        self.assertIsNone(self.in_public())
+
+    def test_entering_while_staff_have_public_switched_off_reports_no_fault(self) -> None:
+        self.public.is_active = False
+        self.public.save(update_fields=["is_active"])
+
+        session = self.log_in(8106)
+
+        self.assertIs(session.puppet, self.ysmay)
+        self.assertFalse(SystemErrorReport.objects.exists())
+
+    def test_entering_as_another_character_keeps_the_speaker_she_chose(self) -> None:
+        bryn = self.alt_of(self.ysmay, "Bryn")
+        ensure_playable_lock(bryn)
+        self.subscribe_web(self.account, self.public, display_tenure=self.tenure_of(bryn).pk)
+
+        self.log_in(8104)
+
+        self.assertEqual(self.in_public()["display_label"], "Bryn")
+
+    def test_a_speaker_she_no_longer_plays_gives_way_to_the_one_she_enters_as(self) -> None:
+        bryn = self.alt_of(self.ysmay, "Bryn")
+        tenure = self.tenure_of(bryn)
+        self.subscribe_web(self.account, self.public, display_tenure=tenure.pk)
+        tenure.end_date = timezone.now()
+        tenure.save()
+
+        self.log_in(8105)
+
+        self.assertEqual(self.in_public()["display_label"], "Ysmay")
 
 
 class TalkingInYourOrganization(ChannelJourneyCase):
@@ -306,6 +480,21 @@ class TalkingInYourOrganization(ChannelJourneyCase):
         posted = self.post_web(self.ysmay_account, self.channel, "Muster at dusk.")
         self.assertEqual(posted.status_code, 201, posted.content)
         self.assertEqual(posted.json()["speaker"], "Ysmay")
+
+    def test_a_channels_own_name_works_like_pub(self) -> None:
+        corin_client = self.connect_session(self.account_of(self.corin), "telnet")
+        self.subscribe_web(self.account_of(self.corin), self.channel)
+
+        self.assertIn("You join Lantern Wardens.", self.telnet(self.ysmay, "lantern wardens on"))
+        self.telnet(self.ysmay, "lantern wardens :lights the lamp.")
+        self.assertIn(
+            "[Lantern Wardens] Ysmay lights the lamp.",
+            [args[0] for args, _options in self.session_frames(corin_client, "text")],
+        )
+        self.assertIn("You mute Lantern Wardens.", self.telnet(self.ysmay, "Lantern Wardens mute"))
+        # To someone outside the organization the name is an unknown command, like any other.
+        for line in ("lantern wardens who", "lantern wardens hi"):
+            self.assertIn(f"Command '{line}' is not available.", self.telnet(self.hobb, line))
 
     def test_a_non_member_is_told_nothing_exists(self) -> None:
         hobb_account = self.account_of(self.hobb)
