@@ -257,8 +257,8 @@ def _grant_species_distinction_once(sheet, distinction) -> None:
     start: a vampire arrives under the parasol and hood that keep the sun off (#6272).
 
     Staff can change a living character's species, so the other sunlight card may be held
-    already. The bane replaces the allergy and the allergy never replaces the bane. The one
-    that was held brought the items, so the change brings no second set.
+    already. The bane replaces the allergy and the allergy never replaces the bane. A held
+    one is taken to have brought the items when it came, so the change brings none.
     """
     from world.distinctions.services import (  # noqa: PLC0415
         delete_character_distinction,
