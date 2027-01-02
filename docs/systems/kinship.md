@@ -182,7 +182,7 @@ public belief otherwise, #3983),
 precedence walk incl. foster/step/in-law/soul), `family_tree_for` (graph; its `unions` edges carry `confers_wedlock` since #5017, and union members are read off the through rows, never prefetched: a person in two unions is one identity-mapped instance and the prefetch tagged them with the last union only)
 payload for a `Family`: every active member, their union partners, and
 since #4209 every visible parent and child of a member, so a relative who is
-not of the name sits on the roll; each hop is viewer-filtered, and the
+not of the name sits among the family members; each hop is viewer-filtered, and the
 payload also carries `house`, the Organization rooted in the family, and
 `realm_name`, the house's realm else the family's `origin_realm`),
 `kin_tree_for_sheet` (#3003 — the same graph payload
@@ -304,7 +304,7 @@ person.
   viewers, the tree endpoint's own gate), over `useFamilyTree` and
   `useFamilySlots` (`kinship/queries.ts`). Sections render or vanish: the
   gate (a plate for a `styles_as_house` kind with the house's words, colours
-  and sigil; a plain head otherwise), the description (#5106's rule), the roll grouped
+  and sigil; a plain head otherwise), the description (#5106's rule), the family members grouped
   by generation (`kinship/generations.ts`, the walk the graph lays out by)
   in `full_name` with a dagger for the deceased and a link for every played
   person, the tree (`KinTreeGraph`, in `short_name`), the selected person
