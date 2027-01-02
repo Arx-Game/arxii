@@ -42,7 +42,8 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 from world.societies.houses.models import DomainHolding, HoldingKind, HouseStature, StatureBand
 from world.societies.houses.services import create_domain
 from world.societies.models import OrganizationOffice
-from world.traits.factories import ensure_level_ladder
+from world.traits.constants import TraitCategory, TraitType
+from world.traits.factories import TraitFactory, ensure_level_ladder
 from world.vitals.seeds import ensure_foundational_capabilities
 
 
@@ -199,6 +200,9 @@ class RewardingAPlayer(JourneyCase):
         ravenna = self.make_player("Ravenna", room=hall)
         ysmay = self.make_player("Ysmay", room=hall)
         gm(self, ravenna, GMLevel.SENIOR)
+        TraitFactory(name="Poise", trait_type=TraitType.SKILL, category=TraitCategory.SOCIAL)
+        TraitFactory(name="Grit", trait_type=TraitType.STAT, category=TraitCategory.PHYSICAL)
+        OrganizationFactory(name="The Lamplighters")
         self.connect_telnet(ysmay)
         self.watch(ysmay)
         scene = SceneFactory(room=hall, is_active=True)
@@ -210,6 +214,16 @@ class RewardingAPlayer(JourneyCase):
             self.telnet(ravenna, "gm award Ysmay xp=5 reason=You held the bridge."),
         )
         self.assertTold(ysmay, "You receive 5 XP. You held the bridge.")
+        for typed, told in (
+            ("dev=Poise amount=2 reason=Well held.", "2 development points in Poise. Well held."),
+            ("stat=Grit reason=You endured.", "a point of Grit. You endured."),
+            (
+                "hare=The Lamplighters reason=A debt.",
+                "a Golden Hare from The Lamplighters. A debt.",
+            ),
+        ):
+            self.telnet(ravenna, f"gm award Ysmay {typed}")
+            self.assertTold(ysmay, f"You receive {told}")
         self.assertIn("Ysmay is already here.", self.telnet(ravenna, "gm summon Ysmay"))
 
 

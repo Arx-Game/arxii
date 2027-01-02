@@ -43,7 +43,7 @@ _DRAFT_LINE = (
 class CmdRitual(ArxCommand):
     """Perform a magical ritual or manage a multi-participant ritual session.
 
-    `ritual <name>` performs a ritual alone. A ritual that asks for more takes it as words:
+    `ritual <name>` performs a ritual alone. A ritual that asks for more takes these typed words:
     `thread=<thread>`, `tradition=<tradition>`, `affinity=<affinity>`, `resonance=<resonance>`,
     `from=<resonance>` and `amount=<n>`. A retune names the resonance it moves a thread to, and
     leaving `resonance=` out lists where the thread can go. The Rite of Honors takes
