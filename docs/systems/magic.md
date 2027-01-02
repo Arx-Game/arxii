@@ -5954,7 +5954,8 @@ surfacing.
   auto-resolution, which could dissolve the wrong anchor). A room with multiple active
   anchors and no explicit `anchor` fails with a disambiguation message.
 
-`anchors_in_room(location)` (module helper) returns active anchors in a room, shared by
+`anchors_in_room(location)` (module helper) returns the active anchors in a room that players
+can install, so never a city gate (#6274). It is shared by
 `DissolvePortalAnchorAction` and the telnet command (mirrors `sanctum_in_room`).
 
 Telnet: `CmdPortalAnchor` (`commands/portals.py`, key `portal`) — `portal/install
