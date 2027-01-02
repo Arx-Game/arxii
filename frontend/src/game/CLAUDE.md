@@ -260,8 +260,9 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   "Actions" `<details>` fold at its foot holding the eight reference sections (Who,
   Stories, Events, Codex, Status, Items, Journal, Travel) as a three-column grid,
   open by default and folding on its arrow. Pressing a section shows it in place of
-  the room with a "← <room or focused subject>" way back at the top (`roomTabLabel`
-  names it, truncated with the full name in `title`). Replaces the nine-trigger tab
+  the room with a "Back to <room or focused subject>" bar at the top (`roomTabLabel`
+  names it, truncated with the full name in `title`), and pressing it again closes it.
+  Codex is a link to its own page in a new tab. Replaces the nine-trigger tab
   row that sat above the room; `activeTab`/`onTabChange` stay controlled by
   `GamePage` (#3761, `jumpToCombat` sets `'room'`), and each section still mounts
   lazily on first open. Nothing was dropped: every section keeps its panel and

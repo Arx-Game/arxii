@@ -29,7 +29,7 @@ test.describe('the Actions fold in the Here panel (#3856)', () => {
 
     const fold = here.getByTestId('actions-fold');
     await expect(fold).toHaveAttribute('open', '');
-    const names = await fold.getByRole('button').allTextContents();
+    const names = await fold.locator('button, a').allTextContents();
     expect(names.map((n) => n.trim())).toEqual([
       'Who',
       'Map',

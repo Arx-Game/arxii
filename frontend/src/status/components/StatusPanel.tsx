@@ -19,7 +19,7 @@
  * in-character day wipes fatigue, outside a fight) and Wake ends it. Each is dispatched
  * for this tab's character over its socket, and the server's own line for the outcome
  * (a refusal included: not at home, in a fight, too few action points) is shown under
- * them. Nothing here says which of the three applies: the page is not told whether the
+ * them, and an outcome that is not a refusal is a line in the feed too. Nothing here says which of the three applies: the page is not told whether the
  * character is asleep or whether the day's Sleep has been used.
  *
  * Mirrors VitalsPanel's null-on-403/404 behavior: when the vitals query yields
@@ -37,6 +37,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { RestButton } from '@/fatigue/components/RestButton';
 import { cn } from '@/lib/utils';
 import { formatCoppers, parseCoppers } from '@/lib/currency';
+import { addFeedNote } from '@/store/gameSlice';
+import { useAppDispatch } from '@/store/hooks';
 import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload } from '@/hooks/types';
 import { useGameSocket } from '@/hooks/useGameSocket';
@@ -83,6 +85,7 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
   const { data: actionPoints } = useActionPoints(characterId);
   const { executeAction } = useGameSocket();
   const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
 
   const [withdrawText, setWithdrawText] = useState('');
   // The server's line for the last Rest, Sleep or Wake (#5381). The result bus carries
@@ -101,6 +104,18 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
         setRecoveryLine(
           payload.message ? { text: payload.message, refused: !payload.success } : null
         );
+        if (payload.success && payload.message && characterName) {
+          dispatch(
+            addFeedNote({
+              character: characterName,
+              note: {
+                kind: 'system',
+                content: payload.message,
+                timestamp: new Date().toISOString(),
+              },
+            })
+          );
+        }
       }
       if (!payload.success) return;
       queryClient.invalidateQueries({ queryKey: ['status', 'purse', characterId] }).catch(() => {});
@@ -112,7 +127,7 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
         .invalidateQueries({ queryKey: ['status', 'action-points', characterId] })
         .catch(() => {});
     },
-    [characterId, queryClient]
+    [characterId, characterName, dispatch, queryClient]
   );
   useActionResult(handleActionResult);
 

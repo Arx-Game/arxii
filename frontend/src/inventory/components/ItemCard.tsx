@@ -3,9 +3,11 @@
  *
  * - Quality tier color appears as a 2px left-border accent.
  * - Optional facet "chip" indicators (max 3 visible, then "+N").
- * - Click delegates to a parent `onClick(itemId)` to open the detail panel.
+ * - Click delegates to a parent `onClick(itemId)` to open the detail panel. Without one it
+ *   opens the item's menu, as a right click does.
  */
 
+import type { MouseEvent } from 'react';
 import { Shirt } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -38,10 +40,15 @@ export function ItemCard({
 
   const visibleFacets = facetLabels.slice(0, MAX_FACET_CHIPS);
   const overflow = Math.max(0, facetLabels.length - MAX_FACET_CHIPS);
+  const hasMenu = actorId !== null && accountId !== null;
   const card = (
     <button
       type="button"
-      onClick={() => onClick?.(item.id)}
+      aria-haspopup={hasMenu && !onClick ? 'menu' : undefined}
+      onClick={(event) => {
+        if (onClick) onClick(item.id);
+        else if (hasMenu) openMenu(event);
+      }}
       style={tierColor ? { borderLeftColor: tierColor } : undefined}
       className={cn(
         'group flex w-full items-start gap-3 rounded-md border border-l-2 border-border bg-card p-3 text-left text-card-foreground transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -92,6 +99,21 @@ export function ItemCard({
     >
       {card}
     </TargetMenu>
+  );
+}
+
+/** A left click, or Enter on the card, as the right click the menu opens on. */
+function openMenu(event: MouseEvent<HTMLElement>) {
+  const card = event.currentTarget;
+  const fromKeyboard = event.detail === 0;
+  const box = card.getBoundingClientRect();
+  card.dispatchEvent(
+    new window.MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: fromKeyboard ? box.left : event.clientX,
+      clientY: fromKeyboard ? box.bottom : event.clientY,
+    })
   );
 }
 

@@ -129,9 +129,32 @@ describe('the city map model', () => {
     const model = buildCityModel(city());
     const names = (scale: number) => mapLabels(model, 0, scale).map((label) => label.text);
     expect(names(100)).toEqual([]);
-    expect(names(50)).toEqual(['West Side', 'East Side']);
+    expect(names(50).sort()).toEqual(['East Side', 'West Side']);
     expect(names(15)).toEqual(['Old Town']);
     expect(mapName('[PLACEHOLDER] East Side')).toEqual({ text: 'East Side', unfinished: true });
+  });
+
+  // Regression for #6277: the names of neighborhoods side by side were drawn over each other.
+  it('never draws one name over another', () => {
+    const model = buildCityModel(city());
+    for (let scale = 10; scale < 74; scale += 4) {
+      const labels = mapLabels(model, 0, scale);
+      for (const [index, one] of labels.entries()) {
+        for (const other of labels.slice(index + 1)) {
+          // Bold 15px letters are over 7px wide and a line is over 16px high.
+          const wide = ((one.text.length + other.text.length) / 2) * 7;
+          const apart =
+            Math.abs(one.x - other.x) * scale >= wide || Math.abs(one.y - other.y) * scale >= 16;
+          expect(apart, `${one.text} and ${other.text} at ${scale}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('leaves out the smaller name when there is no room for both', () => {
+    const map = city();
+    const model = buildCityModel({ ...map, rooms: map.rooms.filter((room) => room.id !== 11) });
+    expect(mapLabels(model, 0, 40).map((label) => label.text)).toEqual(['East Side']);
   });
 
   it('keeps the point under the cursor while zooming, and frames every room', () => {
