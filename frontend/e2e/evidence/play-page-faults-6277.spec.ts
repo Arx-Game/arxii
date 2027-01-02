@@ -137,6 +137,24 @@ test('the faults of #6277', async ({ page, context }, info) => {
   await expect(page.getByText('You wake from your dream.')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Back to The Above Street' })).toBeVisible();
   await shot('1-wake');
+  await page.getByRole('button', { name: /^Rest/ }).click();
+  connection.route.send(
+    JSON.stringify(['action_result', [], { success: true, message: 'You rest.', data: null }])
+  );
+  await expect(page.getByText('You rest.')).toHaveCount(2);
+  // The Sleeping condition writes the feed's line, so the panel writes only its own.
+  await page.getByRole('button', { name: 'Sleep' }).click();
+  connection.route.send(
+    JSON.stringify(['action_result', [], { success: true, message: 'You sleep.', data: null }])
+  );
+  await expect(page.getByText('You sleep.')).toHaveCount(1);
+  await shot('1-rest-and-sleep');
+
+  // Pressing the open section again brings the room back.
+  await fold.getByText('Status', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Back to The Above Street' })).toHaveCount(0);
+  await expect(page.getByTestId('play-sidebar-scroll')).toContainText('north');
+  await shot('1-closed-again');
 
   await fold.getByText('Items', { exact: true }).click();
   await page.getByText('Linen Tunic').click();
@@ -160,4 +178,41 @@ test('the faults of #6277', async ({ page, context }, info) => {
   const opened = context.waitForEvent('page');
   await fold.getByText('Codex', { exact: true }).click();
   expect((await opened).url()).toContain('/codex');
+});
+
+test('the Atlas draws the same area names', async ({ page }, info) => {
+  await mockRestRoutes(page, { staff: true });
+  const city = {
+    ...{ id: 1, name: 'Harbor City', slug: 'harbor-city', level: 40, level_display: 'City' },
+    ...{ origin: 'authored', parent: null, children_count: 4, grid_x: null, grid_y: null },
+    ...{ realm: null, climate: null, dominant_society: null, effective_climate: null },
+    ...{ art_url: null, description: '', color: '', permit_eligibility: 'none' },
+  };
+  // The staff map names its doors and rooms in more detail than the players' one.
+  const staffMap = {
+    ...{ areas: MAP.areas, exits: [], doors: [], loose_buildings: [] },
+    rooms: MAP.rooms.map((room) => ({ ...room, published: true, leads_off: [], inside_id: null })),
+  };
+  await page.route('**/api/world-builder/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/city-map/')) return route.fulfill({ json: staffMap });
+    if (path.endsWith('/manager/')) {
+      const empty = { catalogs: {}, breadcrumb: [], rooms: [], resonances: [], exits: [] };
+      return route.fulfill({ json: { area: city, ...empty } });
+    }
+    if (path.endsWith('/grants/')) return route.fulfill({ json: { is_staff: true, grants: [] } });
+    if (path === '/api/world-builder/areas/') {
+      const results = route.request().url().includes('has_parent=false') ? [city] : [];
+      return route.fulfill({ json: { count: 1, next: null, previous: null, results } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/staff/world-builder');
+  await page
+    .getByRole('button', { name: /^Harbor City/ })
+    .first()
+    .click();
+  await expect(page.getByTestId('city-map')).toBeVisible();
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await page.screenshot({ path: info.outputPath('7-atlas.png') });
 });
