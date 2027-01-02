@@ -113,11 +113,11 @@ def reconcile_sunlight_exposure(character, room) -> None:
     exposure = felt_sun_exposure(character, room)
     target_severity = sun_severity(tier, exposure)
     instance = _active_sunlight_instance(character, template)
-    burned_already = instance is not None and _in_damaging_stage(instance)
+    burned_already = instance is not None and in_damaging_stage(instance)
     if instance is not None and target_severity > 0:
         target_severity += _sun_escalation_bonus(instance)
     instance = _sync_condition_severity(character, template, instance, target_severity)
-    if instance is not None and _in_damaging_stage(instance):
+    if instance is not None and in_damaging_stage(instance):
         ensure_round_for_acute_condition(sheet, danger_is_new=not burned_already)
         from world.conditions.hazard_prompt import ensure_hazard_prompt  # noqa: PLC0415
 
@@ -178,11 +178,14 @@ def _sun_escalation_bonus(instance) -> int:
     return min(ESCALATION_CAP, elapsed // timedelta(hours=ESCALATION_IC_HOURS))
 
 
-def _in_damaging_stage(instance) -> bool:
-    """Whether the instance's current stage carries the radiant DoT (Burning+)."""
-    from world.species.sun_constants import BURNING_SEVERITY_THRESHOLD  # noqa: PLC0415
+def in_damaging_stage(instance) -> bool:
+    """Whether the instance's current stage deals damage (Burning and worse, as authored)."""
+    from world.conditions.models import ConditionDamageOverTime  # noqa: PLC0415
 
-    return instance.severity >= BURNING_SEVERITY_THRESHOLD
+    stage_id = instance.current_stage_id
+    return (
+        stage_id is not None and ConditionDamageOverTime.objects.filter(stage_id=stage_id).exists()
+    )
 
 
 def _species_and_ancestors(species):

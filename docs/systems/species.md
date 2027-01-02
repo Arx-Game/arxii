@@ -278,6 +278,11 @@ Sun vulnerability is a graded continuum, not a boolean:
   `reconcile_sun_exposure_safely`. The bearer is told the line of the stage they are in when
   the sun reaches them and when it gets worse, and nothing when it eases (#6280).
   `ensure_sunlight_exposure_content` makes the rows once; staff edit them in admin after that.
+  A stage burns when it has a damage row, wherever staff set its threshold. Stage order must
+  rise with the threshold, or the bearer is not told of a worse stage. To add Sun Sick to a
+  database with the three older stages, save one change at a time: Searing to order 4, Burning
+  to order 3, then Sun Sick at order 2 with threshold 4. A check category made after the rows
+  takes no sun penalty until staff add its check modifier.
 - **`sun_refuge.find_sun_refuge` / `flee_to_sun_refuge`** — bounded BFS over
   exits to the nearest shade-safe room (non-public wins ties); the AFK guard
   (`world.conditions.hazard_prompt`, `HazardResponseState`) prompts once on a

@@ -213,6 +213,18 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
         told = self.said(self.sabine)
         self.assertEqual((told.count(STRUCK_LINE), told.count(SICK_LINE)), (1, 1), told)
 
+    def test_she_burns_where_staff_say_it_burns(self) -> None:
+        """Staff start Burning at 5, and covered at noon she is at 5 (#6280)."""
+        burning = self.exposure.stages.get(name=SUNLIGHT_STAGE_BURNING)
+        burning.severity_threshold = 5
+        burning.save()
+        self.cover(self.sabine)
+        self.watch(self.sabine)
+        self.sweep(TimePhase.DAY)
+        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_BURNING))
+        self.assertTold(self.sabine, "hazard retreat")
+        self.assertTrue(SceneRound.objects.filter(room=self.field.room_profile).exists())
+
     @tag("regression")
     def test_a_round_she_leaves_while_she_burns_stays_left(self) -> None:
         """Regression for a character who left a round in the sun and was put back in it at the
