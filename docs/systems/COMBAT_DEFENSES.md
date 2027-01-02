@@ -322,9 +322,7 @@ and a standing guard are both very low effort, and scaling after the rise floore
 of 3, 9, 15 to 1. With the defaults a first, second and third interpose cost 1, 3 and 5 at
 very low effort and 3, 9 and 15 at medium. A technique interpose
 pays its anima as before. A guardian who cannot act (`can_act`: knocked unconscious, though still
-ACTIVE) is never tried, whether she declared or stands guard: one knocked out after she declared
-rolls nothing, pays nothing and is told nothing (`_attempt_guardian_interpose`). She catches no
-ally sent flying either. An unavailable guardian falls through to the next; an attempt, even
+ACTIVE) is never tried. An unavailable guardian falls through to the next; an attempt, even
 a failed roll, ends the search. Standing guards cover PC wards in combat only: not an ALLY summon
 ward, and not Sudden Harm outside combat. Absorb, reflect, blink and strike-back stay
 outside both budgets (ADR-0161). A guard laid in round N holds from round N+1.

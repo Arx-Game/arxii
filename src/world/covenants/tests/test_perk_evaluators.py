@@ -19,7 +19,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from evennia import create_object
 
@@ -36,7 +36,12 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatEncounter
 from world.combat.round_context import CombatRoundContext
+from world.combat.tests.test_capability_gating import (
+    _awareness_capability,
+    _make_unconscious_condition,
+)
 from world.conditions.factories import ConditionInstanceFactory
+from world.conditions.services import apply_condition
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -742,6 +747,16 @@ class AllyInterceptedForMeEvaluatorTests(TestCase):
         )
         self.assertTrue(evaluators.ally_intercepted_for_me(self._ctx(self.resolution), NO_PARAMS))
 
+    @tag("regression")
+    def test_a_knocked_out_mate_guards_nobody(self) -> None:
+        """Regression for #6236. Her declaration still counted while she was out cold."""
+        self._declare_interpose(
+            participant=self.mate_participant, is_ready=True, focused_ally_target=None
+        )
+        apply_condition(self.mate_sheet.character, _make_unconscious_condition())
+
+        self.assertFalse(evaluators.ally_intercepted_for_me(self._ctx(self.resolution), NO_PARAMS))
+
     def test_false_when_interposer_not_covenant_mate(self) -> None:
         stranger_sheet = CharacterSheetFactory()
         stranger_participant = CombatParticipantFactory(
@@ -882,12 +897,13 @@ class AllyInterceptedForMeQueryBudgetTests(TestCase):
         return len(ctx)
 
     def test_query_count_fixed_regardless_of_interposer_count(self) -> None:
-        # Warm the holder's covenant-roles handler cache first, so both
-        # measurements below start from the same (warm) state and compare
-        # only the queries that genuinely run per evaluation.
+        # Warm the holder's covenant-roles handler cache and what ``can_act`` reads of
+        # the first mate, so both measurements below start from the same (warm) state
+        # and compare only the queries that genuinely run per evaluation.
+        _awareness_capability()
+        self._add_guarding_mates(1)
         evaluators.ally_intercepted_for_me(self._ctx(), NO_PARAMS)
 
-        self._add_guarding_mates(1)
         count_with_one = self._count_queries()
 
         self._add_guarding_mates(2)  # 3 total guarding mates now

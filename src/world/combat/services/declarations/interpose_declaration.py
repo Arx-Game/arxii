@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.services.declarations.declaration_validation import (
-    CANNOT_ACT_SENTENCE,
     fight_moment_sentence,
+    refuse_who_cannot_act,
 )
 from world.combat.services.declarations.redirect import _validate_redirect_declaration
 from world.combat.services.declarations.round_action import upsert_round_action
@@ -61,7 +61,6 @@ def declare_interpose(  # noqa: PLR0913 - interpose declaration requires all red
     """
     from world.magic.models import CharacterTechnique  # noqa: PLC0415
     from world.magic.services.targeting import protective_flavor  # noqa: PLC0415
-    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
@@ -72,9 +71,7 @@ def declare_interpose(  # noqa: PLR0913 - interpose declaration requires all red
         msg = "Cannot interpose: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    if not can_act(participant.character_sheet):
-        msg = CANNOT_ACT_SENTENCE
-        raise ValueError(msg)
+    refuse_who_cannot_act(participant.character_sheet)
 
     if ally is not None:
         if ally.pk == participant.pk:

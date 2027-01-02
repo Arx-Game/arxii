@@ -55,12 +55,9 @@ mission party with a member away needs staff to end the fight. The owner has dec
 absent character in a mission fight does a plain default action; that is its own issue (#5841).
 
 **Fights finish their rounds (#5770):** a fighter who was beaten, knocked out or killed, or who
-fled, takes no further turn in that round. One knocked out also gives no further help in it: her
-declared Interpose, Succor and Cover do nothing, and an unconscious character can declare none of
-them, nor a Taunt, Demoralize, Parley, Rally or use of an item. A fight or battle that paused for
-a lost connection goes on when everybody still fighting is back, and says whom it waits for; a
-GM's own pause stays. In a fight a knockout counts the fight's rounds. A Timed round ends within
-about 30 seconds of its timer.
+fled, takes no further turn in that round. A fight or battle that paused for a lost connection goes
+on when everybody still fighting is back, and says whom it waits for; a GM's own pause stays. In a
+fight a knockout counts the fight's rounds. A Timed round ends within about 30 seconds of its timer.
 
 **Lethal NPC duels are reachable (#3068):**
 `world.combat.duels.create_lethal_duel` — previously a zero-caller service, flagged unreachable by

@@ -876,7 +876,9 @@ def _ally_intercepting_for_me(
     ``select_related`` the interposer's character sheet) + one BATCHED
     ``CharacterCovenantRole`` membership query across every guarding
     interposer's sheet id (never one query per candidate — "no queries in
-    loops"). Two queries total, fixed regardless of interposer count. False
+    loops"). Two queries total, fixed regardless of interposer count; then
+    ``can_act`` is asked of the guarding mates in turn up to the first who can act
+    (#6236: one knocked unconscious since she declared guards nobody). False
     outside combat. Reads no params (absent from ``SITUATION_PARAM_SPECS``).
     """
     participant = _resolution_participant(ctx.resolution)
@@ -893,6 +895,7 @@ def _ally_intercepting_for_me(
     from world.combat.constants import CombatManeuver, ParticipantStatus  # noqa: PLC0415
     from world.combat.models import CombatRoundAction  # noqa: PLC0415
     from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
     declarations = list(
@@ -930,6 +933,7 @@ def _ally_intercepting_for_me(
             d.participant.character_sheet_id
             for d in guarding
             if d.participant.character_sheet_id in mate_sheet_ids
+            and can_act(d.participant.character_sheet)
         ),
         None,
     )

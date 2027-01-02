@@ -25,14 +25,20 @@ from world.combat.constants import (
     ABSORPTION_CAP_PER_MOMENT,
     INTERPOSE_BASE_FATIGUE_COST,
     ActionCategory,
+    CombatAllegiance,
     CombatManeuver,
     ParticipantStatus,
 )
 from world.combat.factories import (
+    CombatOpponentFactory,
     CombatParticipantFactory,
     CombatRoundActionFactory,
 )
-from world.combat.services import _ensure_interpose_challenges, _try_interpose
+from world.combat.services import (
+    _ensure_interpose_challenges,
+    _try_interpose,
+    _try_interpose_for_opponent,
+)
 from world.combat.test_helpers import FightSetup
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import (
@@ -294,6 +300,23 @@ class StandingGuardTests(FightSetup, TestCase):
         self.assertEqual(self.guard_a.reactions_used, 0)
         pool = get_or_create_fatigue_pool(self.guard_a.character_sheet)
         self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 0)
+
+    @tag("regression")
+    @patch("world.combat.services.dispatch_interpose")
+    def test_a_conscious_guardian_shields_a_summon_past_a_knocked_out_one(self, dispatch) -> None:
+        """Regression for #6236. Only the first declaration was tried for a summon."""
+        self._declare(self.guard_a, target=None)
+        self._declare(self.guard_b, target=None)
+        self._knock_out(self.guard_a)
+        summon = CombatOpponentFactory(encounter=self.encounter, allegiance=CombatAllegiance.ALLY)
+
+        payload = _payload(10)
+        payload.target = self.ward.character_sheet.character
+
+        _try_interpose_for_opponent(summon, payload)
+
+        dispatch.assert_called_once()
+        self.assertEqual(dispatch.call_args.args[0], self.guard_b.character_sheet.character)
 
     def test_a_ward_guarded_only_by_a_knocked_out_guardian_gets_no_challenge(self) -> None:
         template = ChallengeTemplateFactory(name="Interpose")

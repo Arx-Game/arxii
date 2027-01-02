@@ -1350,9 +1350,6 @@ A clean INTERPOSE after DEFEND zeroes the remaining half.
 - Challenge setup: `_ensure_interpose_challenges` mints one `ChallengeInstance` per armed
   INTERPOSE per round (idempotent). Challenge template seeded by `ensure_interpose_content()`.
 - Fatigue: charged `INTERPOSE_BASE_FATIGUE_COST` only when the challenge fires, not on declaration.
-- Agency: `declare_interpose` refuses a character who cannot act (`can_act`), and
-  `_attempt_guardian_interpose` treats a guardian knocked out since she declared as unavailable,
-  so she rolls nothing and pays nothing and the next guardian is tried.
 - Capability gates: telekinesis, shield, barrier, pull_aside (pure data — adding new capabilities
   is a `CapabilityType` + `Application` + `ChallengeApproach` row, no engine change).
 
@@ -1715,8 +1712,7 @@ rescue. "Fires" means the same thing `_dispatch_interpose_action`'s docstring al
 establishes for the mundane interpose path: an attempt, independent of any roll (no
 reaction cap since #4676; the catch counts as one more reaction this round). `ABSORPTION_CAP_PER_MOMENT` is not
 consulted — only the first eligible guardian is ever queried (mirrors `_try_interpose`'s
-own v1 scope), so there is never a second attempt on the same moment to cap. A guardian who
-cannot act (`can_act`: knocked out since she declared) is not eligible.
+own v1 scope), so there is never a second attempt on the same moment to cap.
 
 ### Bug fix folded in: `focused_ally_target__in=[participant, None]`
 
