@@ -312,7 +312,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   ADR-0247), for the active character: an own-sheet link (`/characters/:id`,
   `RosterEntry.id`-keyed, opens in a new tab so the live session is never
   disturbed) and a compact `ClockReadout` (season + paused indicator only,
-  full date/time/phase in the title tooltip) reusing the Hall's
+  full date and time in the title tooltip) reusing the Hall's
   `useClockQuery` directly — deliberately NOT `hh:mm`, since `WeatherWidget`
   (also rendered here) already surfaces `phase + hh:mm` from the same
   `game_clock` backend and a second hh:mm would just duplicate it. Also
