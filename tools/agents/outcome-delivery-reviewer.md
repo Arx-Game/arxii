@@ -169,8 +169,15 @@ different model entirely) repeats the same mistake outside the linter's reach.
 
 13. **Something that arrives from another person.** Worked example: a GM's Grant Item
     wrote the item and told only the GM, and the receiver's open Items panel kept its old
-    list, because it read again only after its own actions. A write into somebody else's
+    list, because it read again only after its own actions. `gm award` gave XP, a stat point and a
+    Golden Hare the same silent way (#6284). A write into somebody else's
     inventory, sheet or queue tells that person, and their open page reads again.
+
+14. **A rule or a line that only one client has.** Worked example (#6284): an IC mute blanked a
+    row in the web feed and telnet printed every word; the web named who pays for a finished
+    mission and telnet said only that it was complete; the web form asked for a covenant's name
+    and vow and telnet had no words for them. For a diff that hides, names or asks for something
+    on one client, name the place where the other does the same.
 
 ## What to report
 

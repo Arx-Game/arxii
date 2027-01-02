@@ -610,6 +610,26 @@ class TurningDownTheNoise(JourneyCase):
         self.assertEqual((mute.mute_ic, mute.mute_ooc), (True, False))
         self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "mute Nobody"))
 
+    @tag("regression")
+    def test_a_mute_keeps_his_words_from_her_telnet_screen(self) -> None:
+        """Regression for #6284. Only the browser hid them: telnet printed every line."""
+        for player in (self.ysmay, self.bram):
+            self.connect_telnet(player)
+        self.telnet(self.bram, "scene start")
+        self.telnet(self.ysmay, "mute Hobb=ic")
+        lines = {
+            "pose looms by the hearth.": "looms by the hearth",
+            "say The ale is sour.": "The ale is sour",
+            "mutter Bram=The cellar is open.": "cellar",
+        }
+        for typed, words in lines.items():
+            self.telnet(self.hobb, typed)
+            self.assertTold(self.bram, words)
+            self.assertNotTold(self.ysmay, words)
+        self.telnet(self.ysmay, "mute lift Hobb")
+        self.telnet(self.hobb, "pose nods to the room.")
+        self.assertTold(self.ysmay, "nods to the room")
+
 
 class TakingTheFloor(JourneyCase):
     """Ysmay opens a speaker queue in the Lantern; Hobb and Bram line up for their turns."""

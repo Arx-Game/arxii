@@ -124,6 +124,15 @@ def visible_entries_q(*, viewer_sheet: CharacterSheet | None, is_staff: bool) ->
     return q
 
 
+def entries_readable_by(
+    queryset: QuerySet[JournalEntry], *, viewer_sheet: CharacterSheet | None, viewer_account: Any
+) -> QuerySet[JournalEntry]:
+    """``queryset`` cut to what this reader may list: visible, and by nobody blocked or muted."""
+    is_staff = viewer_account is not None and viewer_account.is_staff
+    visible = queryset.filter(visible_entries_q(viewer_sheet=viewer_sheet, is_staff=is_staff))
+    return exclude_blocked_and_muted_authors(visible, viewer_account=viewer_account)
+
+
 def can_retort(*, viewer_sheet: CharacterSheet | None, author: CharacterSheet) -> bool:
     """Whether ``viewer_sheet`` may Retort or Condemn ``author``'s entries (ADR-0307).
 

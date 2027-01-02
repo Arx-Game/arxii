@@ -411,7 +411,10 @@ class AdvanceRelationshipTierAction(BaseRelationshipAction):
             )
         return ActionResult(
             success=True,
-            message=f"You reach tier {receipt.tier_claimed} with {self._side_name(actor, side)}.",
+            message=(
+                f"You reach tier {receipt.tier_claimed} with {self._side_name(actor, side)}. "
+                f"You spend {receipt.xp_spent} XP."
+            ),
             data={
                 "relationship_id": side.pk,
                 "capstone_id": receipt.pk,
@@ -576,7 +579,9 @@ class RelationshipBumpAction(BaseRelationshipAction):
 # the tie is with (``who``) and the verb's other inputs, and the action hands the base action the
 # keys it reads.
 
-_TYPE_SHAPE = NamedRow(RelationshipType, lambda _actor: RelationshipType.objects.all())
+_TYPE_SHAPE = NamedRow(
+    RelationshipType, lambda _actor: RelationshipType.objects.all(), lists_choices=True
+)
 _ANY_TYPE = Record(_TYPE_SHAPE)
 _NEW_TIE = Target(TieWithFace())
 _ONE_OF_MINE = Record(OwnTie())
@@ -859,6 +864,7 @@ class ShowTieAction(Action):
     ) -> ActionResult:
         from world.relationships.models import RelationshipAllocation  # noqa: PLC0415
         from world.relationships.reads import labels_by_relationship_id  # noqa: PLC0415
+        from world.relationships.services import tier_claim_cost  # noqa: PLC0415
 
         side = kwargs["who"].side
         if side is None:
@@ -876,6 +882,11 @@ class ShowTieAction(Action):
             f"affection {side.affection} | conflict {side.conflict} | "
             f"ap this week {ap_this_week}",
         ]
+        if (following := side.next_tier()) is not None:
+            lines.append(
+                f"tier {following.tier_number} needs depth {following.depth_threshold} and costs "
+                f"{tier_claim_cost(following.tier_number)} XP"
+            )
         if side.summary:
             lines.append(side.summary)
         return ActionResult(success=True, message="\n".join(lines))

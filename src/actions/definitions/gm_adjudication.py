@@ -39,6 +39,7 @@ from world.scenes.constants import InteractionMode
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.conditions.models import ConditionTemplate
 
 
@@ -379,7 +380,7 @@ class GMAwardAction(Action):
         if award_type == _AWARD_TYPE_FAVOR_TOKEN:
             return self._award_favor_token(target, kwargs, description)
         if award_type == _AWARD_TYPE_STAT:
-            return self._award_stat(actor, target, kwargs)
+            return self._award_stat(actor, target, kwargs, description)
         if award_type == _AWARD_TYPE_TECHNIQUE:
             return self._award_technique(target, kwargs)
         return ActionResult(
@@ -429,6 +430,8 @@ class GMAwardAction(Action):
         except ValueError as exc:
             return ActionResult(success=False, message=str(exc))
 
+        if target_sheet is not None:
+            _tell_awarded(target_sheet, f"{amount_int} XP", description)
         return ActionResult(success=True, message=f"Awarded {amount_int} XP to {target.key}.")
 
     def _award_development(
@@ -481,6 +484,8 @@ class GMAwardAction(Action):
         except ValueError as exc:
             return ActionResult(success=False, message=str(exc))
 
+        points = "point" if amount_int == 1 else "points"
+        _tell_awarded(sheet, f"{amount_int} development {points} in {trait.name}", description)
         return ActionResult(
             success=True,
             message=f"Awarded {amount_int} development point(s) in {trait.name} to {target.key}.",
@@ -525,6 +530,7 @@ class GMAwardAction(Action):
         # rather than letting an over-length description hit the DB-level varchar(200)
         # constraint as a raw DataError (#2428 whole-branch fix).
         mint_favor_token(org, sheet, provenance_note=description[:200])
+        _tell_awarded(sheet, f"a Golden Hare from {org.name}", description)
 
         return ActionResult(
             success=True,
@@ -536,6 +542,7 @@ class GMAwardAction(Action):
         actor: ObjectDB,
         target: ObjectDB,
         kwargs: dict[str, Any],
+        description: str,
     ) -> ActionResult:
         from world.progression.services.awards import award_stat_raise  # noqa: PLC0415
         from world.traits.models import Trait  # noqa: PLC0415
@@ -564,6 +571,7 @@ class GMAwardAction(Action):
         except ValueError as exc:
             return ActionResult(success=False, message=str(exc))
 
+        _tell_awarded(sheet, f"a point of {trait.name}", description)
         return ActionResult(
             success=True,
             message=f"Raised {trait.name} to {change.new_value} for {target.key}.",
@@ -629,6 +637,18 @@ class GMAwardAction(Action):
             success=True,
             message=f"Granted {technique.name} to {target.key}.",
         )
+
+
+def _tell_awarded(sheet: CharacterSheet, award: str, reason: str) -> None:
+    """Tell a player what a GM awarded them, with the GM's reason. A technique tells its own."""
+    from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
+    from world.narrative.services import send_narrative_message  # noqa: PLC0415
+
+    send_narrative_message(
+        recipients=[sheet],
+        body=f"You receive {award}. {reason}".strip(),
+        category=NarrativeCategory.SYSTEM,
+    )
 
 
 def _resolve_granting_tenure(actor: ObjectDB) -> Any:
@@ -1115,6 +1135,8 @@ class SummonPlayerAction(Action):
 
         if actor.location is None:
             return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        if target.location == actor.location:
+            return ActionResult(success=False, message=f"{target.key} is already here.")
 
         gm_profile = _resolve_gm_profile(actor)
         room = get_room_profile(actor.location)

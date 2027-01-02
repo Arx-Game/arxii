@@ -68,6 +68,7 @@ import type { DispatchResult } from '@/combat/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
+import { plainName } from '@/lib/titleCase';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { SituationFinder } from '@/gm-adjudication/SituationFinder';
@@ -235,7 +236,7 @@ function CallCheckTab({
           <option value="">Select a check…</option>
           {checkTypes.map((ct) => (
             <option key={ct.id} value={ct.id}>
-              {ct.name}
+              {plainName(ct.name)}
               {ct.trait_summary ? ` (${ct.trait_summary})` : ''}
             </option>
           ))}
@@ -335,7 +336,7 @@ function CallForCheckTab({
           <option value="">Select a check…</option>
           {checkTypes.map((ct) => (
             <option key={ct.id} value={ct.id}>
-              {ct.name}
+              {plainName(ct.name)}
               {ct.trait_summary ? ` (${ct.trait_summary})` : ''}
             </option>
           ))}

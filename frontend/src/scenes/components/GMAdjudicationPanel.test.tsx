@@ -87,6 +87,14 @@ vi.mock('@/gm-adjudication/queries', () => ({
         description: '',
         trait_summary: 'Strength',
       },
+      {
+        id: 8,
+        name: 'endure_cold',
+        category: 1,
+        category_name: 'Combat',
+        description: '',
+        trait_summary: '',
+      },
     ],
   })),
   useConditionTemplateCatalog: vi.fn((_enabled: boolean) => ({
@@ -242,6 +250,12 @@ test('Call Check tab dispatches gm_invoke_check with the picked target and check
     ref: { backend: 'registry', registry_key: 'gm_invoke_check' },
     kwargs: { target: 55, check_type_ref: 7, difficulty: 'normal' },
   });
+});
+
+// Regression for #6284.
+test('a check with a code name is listed in words', () => {
+  render(<GMAdjudicationPanel scene={makeScene()} />);
+  expect(screen.getByRole('option', { name: 'Endure Cold' })).toBeInTheDocument();
 });
 
 test('Award tab dispatches gm_award_progression with the xp payload', async () => {

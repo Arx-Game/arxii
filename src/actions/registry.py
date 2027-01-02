@@ -531,9 +531,11 @@ from actions.definitions.items import (
     UseItemAction,
 )
 from actions.definitions.journals import (
+    BrowseJournalsAction,
     CreateJournalEntryAction,
     EditJournalEntryAction,
     ListJournalEntriesAction,
+    ReadJournalEntryAction,
     ReflectInJournalAction,
     RespondToJournalAction,
     SetEntryDispositionAction,
@@ -2133,6 +2135,8 @@ _ALL_ACTIONS: list[Action] = [
     # journals
     SetEntryDispositionAction(),
     ListJournalEntriesAction(),
+    BrowseJournalsAction(),
+    ReadJournalEntryAction(),
     # journal reflection
     ReflectInJournalAction(),
     ListAppealsAction(),

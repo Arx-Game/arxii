@@ -11,8 +11,8 @@ from django.test import TestCase
 
 from commands.exceptions import CommandError
 from commands.ritual_adapters import (
-    BannerCallAdapter,
     CovenantInductionAdapter,
+    CovenantNamedAdapter,
     DraftParse,
     JoinParse,
     OrganizationInductionAdapter,
@@ -176,7 +176,7 @@ class GetAdapterTests(TestCase):
     def test_banner_call_ritual_gets_banner_call_adapter(self) -> None:
         ritual = BattleCovenantRiseRitualFactory()
         adapter = get_adapter(ritual)
-        self.assertIsInstance(adapter, BannerCallAdapter)
+        self.assertIsInstance(adapter, CovenantNamedAdapter)
 
 
 class CovenantInductionAdapterDraftTests(TestCase):
@@ -237,7 +237,7 @@ class CovenantInductionAdapterJoinTests(TestCase):
         adapter = CovenantInductionAdapter()
         with self.assertRaises(CommandError) as ctx:
             adapter.parse_join(kwargs={"role": "No Such Role"}, caller=None)
-        self.assertIn("No covenant role named", str(ctx.exception))
+        self.assertIn("No vow is named", str(ctx.exception))
 
     def test_returns_empty_participant_kwargs(self) -> None:
         adapter = CovenantInductionAdapter()
@@ -254,13 +254,13 @@ class CovenantInductionAdapterJoinTests(TestCase):
         self.assertEqual(parse.references[0].ref_covenant_role, role)
 
 
-class BannerCallAdapterDraftTests(TestCase):
+class CovenantNamedAdapterDraftTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.covenant = CovenantFactory(name="Iron Banner")
 
     def test_builds_covenant_session_reference(self) -> None:
-        adapter = BannerCallAdapter()
+        adapter = CovenantNamedAdapter()
         parse = adapter.parse_draft(kwargs={"covenant": "Iron Banner"}, caller=None)
         self.assertIsInstance(parse, DraftParse)
         self.assertEqual(len(parse.session_references), 1)
@@ -269,25 +269,25 @@ class BannerCallAdapterDraftTests(TestCase):
         self.assertEqual(ref.ref_covenant, self.covenant)
 
     def test_covenant_lookup_is_case_insensitive(self) -> None:
-        adapter = BannerCallAdapter()
+        adapter = CovenantNamedAdapter()
         parse = adapter.parse_draft(kwargs={"covenant": "iron banner"}, caller=None)
         self.assertEqual(parse.session_references[0].ref_covenant, self.covenant)
 
     def test_unknown_covenant_raises_command_error(self) -> None:
-        adapter = BannerCallAdapter()
+        adapter = CovenantNamedAdapter()
         with self.assertRaises(CommandError) as ctx:
             adapter.parse_draft(kwargs={"covenant": "No Such Covenant"}, caller=None)
         self.assertIn("No covenant named", str(ctx.exception))
 
     def test_returns_empty_session_kwargs(self) -> None:
-        adapter = BannerCallAdapter()
+        adapter = CovenantNamedAdapter()
         parse = adapter.parse_draft(kwargs={"covenant": "Iron Banner"}, caller=None)
         self.assertEqual(parse.session_kwargs, {})
 
 
-class BannerCallAdapterJoinTests(TestCase):
+class CovenantNamedAdapterJoinTests(TestCase):
     def test_parse_join_returns_empty(self) -> None:
-        adapter = BannerCallAdapter()
+        adapter = CovenantNamedAdapter()
         parse = adapter.parse_join(kwargs={}, caller=None)
         self.assertIsInstance(parse, JoinParse)
         self.assertEqual(parse.participant_kwargs, {})

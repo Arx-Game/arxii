@@ -2125,16 +2125,13 @@ def assert_initiator_can_induct(*, session: RitualSession) -> None:
     refused too (#5765). Members are told by the face they swore under: one invited under a
     mask counts as new, and the answer says nothing about who wears it.
     """
-    target_ref = session.references.filter(
-        participant__isnull=True,
-        kind=ReferenceKind.COVENANT,
-    ).first()
-    if target_ref is None or target_ref.ref_covenant is None:
+    covenant = session_covenant(session)
+    if covenant is None:
         raise SessionTargetMissingError
-    if not can_invite_to_covenant(target_ref.ref_covenant, character_sheet=session.initiator):
+    if not can_invite_to_covenant(covenant, character_sheet=session.initiator):
         raise NotAuthorizedToInviteError
     new_faces = session.participants.exclude(character_sheet=session.initiator).exclude(
-        persona__in=_full_members(target_ref.ref_covenant).values("sworn_as")
+        persona__in=_full_members(covenant).values("sworn_as")
     )
     if new_faces.count() > 1:
         raise OneInductionAtATimeError
@@ -2147,26 +2144,48 @@ def _full_members(covenant: Covenant) -> QuerySet[CharacterCovenantRole]:
     )
 
 
+def session_covenant(session: RitualSession) -> Covenant | None:
+    """The covenant a ritual session is about: its session-level COVENANT reference."""
+    return next(
+        (
+            ref.ref_covenant
+            for ref in session.references.all()
+            if ref.participant_id is None and ref.kind == ReferenceKind.COVENANT
+        ),
+        None,
+    )
+
+
+def vouches_in_session(session: RitualSession, sheet: CharacterSheet | None) -> bool:
+    """Whether ``sheet`` is a full member already, so an induction asks them for no vow."""
+    covenant = session_covenant(session)
+    if sheet is None or covenant is None:
+        return False
+    return _full_members(covenant).filter(character_sheet=sheet).exists()
+
+
 def _find_induction_candidate(
     session: RitualSession,
     covenant: Covenant,
-) -> tuple[RitualSessionParticipant | None, CovenantRole | None]:
-    """The ACCEPTED participant with a COVENANT_ROLE ref to induct, and their chosen role.
+) -> tuple[RitualSessionParticipant, CovenantRole]:
+    """The ACCEPTED participant to induct, and the role they picked.
 
-    A full member is just vouching, and may have a role reference too, since the page asks
-    everyone who was invited for one (#5765). They are returned only when nobody else picked a
-    role, for the caller to refuse. ``(None, None)`` when nobody did.
+    A full member is just vouching, whatever they sent (#5765).
+
+    Raises:
+        AlreadyCovenantMemberError: Everybody who accepted is a full member.
+        RequiredReferenceMissingError: A new person accepted without a role.
     """
     members = set(_full_members(covenant).values_list("character_sheet_id", flat=True))
-    vouching: tuple[RitualSessionParticipant | None, CovenantRole | None] = (None, None)
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED).order_by("pk"):
-        role_ref = p.references.filter(kind=ReferenceKind.COVENANT_ROLE).first()
-        if role_ref is None:
-            continue
-        if p.character_sheet_id not in members:
-            return p, role_ref.ref_covenant_role
-        vouching = (p, role_ref.ref_covenant_role)
-    return vouching
+    accepted = session.participants.filter(state=ParticipantState.ACCEPTED).order_by("pk")
+    joining = [p for p in accepted if p.character_sheet_id not in members]
+    if not joining:
+        raise AlreadyCovenantMemberError
+    for participant in joining:
+        role_ref = participant.references.filter(kind=ReferenceKind.COVENANT_ROLE).first()
+        if role_ref is not None and role_ref.ref_covenant_role is not None:
+            return participant, role_ref.ref_covenant_role
+    raise RequiredReferenceMissingError
 
 
 def _resolve_induction_membership(
@@ -2189,12 +2208,10 @@ def _resolve_induction_membership(
     """
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    if existing is not None and existing.standing == MembershipStanding.MINOR:
+    if existing is not None:
         if standing == MembershipStanding.CORE:
             swear_core(membership=existing)
         return existing
-    if existing is not None:
-        raise AlreadyCovenantMemberError
     # The face is read at fire, not stored on the session (#4208): the candidate
     # swears under whatever face they are presenting when the rite completes.
     # RitualSessionParticipant stays sheet-keyed.
@@ -2222,21 +2239,15 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
     row unchanged (#2992 — the initiator's standing pick is authoritative,
     never force-promoted).
 
-    Per spec §4.6: the .filter() on `session.references` / `participant.references`
-    (related managers) is in-mutator iteration on tightly-scoped per-row sets,
+    Per spec §4.6: the .filter() on `participant.references` (a related manager) is
+    in-mutator iteration on tightly-scoped per-row sets,
     not a cached handler lookup — acceptable exception to spec §3.9.
     """
-    target_ref = session.references.filter(
-        participant__isnull=True,
-        kind=ReferenceKind.COVENANT,
-    ).first()
-    if target_ref is None or target_ref.ref_covenant is None:
+    target_covenant = session_covenant(session)
+    if target_covenant is None:
         raise SessionTargetMissingError
-    target_covenant = target_ref.ref_covenant
 
     candidate_participant, chosen_role = _find_induction_candidate(session, target_covenant)
-    if candidate_participant is None or chosen_role is None:
-        raise RequiredReferenceMissingError
 
     # #2992 — session-level standing pick (session_kwargs values are plain strings;
     # MembershipStanding compares equal to its str values). MINOR is DURANCE-only —

@@ -3770,9 +3770,14 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
 
     def get_participant_fields(self, obj: object) -> list[dict[str, object]]:
         """What each participant chooses, ready to draw (``ritual_form``)."""
+        from world.covenants.services import vouches_in_session  # noqa: PLC0415
         from world.magic.services.ritual_form import participant_fields  # noqa: PLC0415
 
-        return participant_fields(obj.ritual)
+        persona = self.context["view"].acting_persona
+        fields = participant_fields(obj.ritual)
+        if fields and persona and vouches_in_session(obj, persona.character_sheet):
+            return []
+        return fields
 
     def get_terms(self, obj: object) -> list[dict[str, str]]:
         """What the initiator proposed, each a label and its words (``session_terms``)."""

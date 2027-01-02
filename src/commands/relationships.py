@@ -42,7 +42,8 @@ class CmdRelationship(ArxCommand):
     another and takes `note=<text>`. `end <who>=<type>` ends a label, and `reveal <who>=<type>
     awareness=<public>` lets more people know of it. `ap <who>=<n>` sets this week's action
     points toward a tie, `advance <who>=<journal entry>` claims the next tier with a capstone
-    entry of yours, and `summary <who>=<text>` writes your own paragraph on it.
+    entry of yours by its number and the XP that `show` names, and `summary <who>=<text>`
+    writes your own paragraph on it.
     """
 
     key = "relationship"

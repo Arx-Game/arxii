@@ -488,7 +488,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertEqual(purse_balance(self.ysmay), 100)
 
         told = self.telnet(self.hobb, "covenant deposit 900")
-        self.assertIn("The covenant treasury transfer could not be completed.", told)
+        self.assertIn("There is not enough coin for that.", told)
         self.assertEqual(purse_balance(self.hobb), 300)
         told = self.telnet(self.hobb, "covenant deposit a-purse")
         self.assertIn("'amount' must be a whole number of 1 or more.", told)

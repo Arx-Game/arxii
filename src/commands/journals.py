@@ -8,9 +8,11 @@ authoring loop integration-testable. Bare ``journal`` lists the caller's recent 
 from __future__ import annotations
 
 from actions.definitions.journals import (
+    BrowseJournalsAction,
     CreateJournalEntryAction,
     EditJournalEntryAction,
     ListJournalEntriesAction,
+    ReadJournalEntryAction,
     ReflectInJournalAction,
     RespondToJournalAction,
     SetEntryDispositionAction,
@@ -24,9 +26,11 @@ _ENTRY_CLAUSES = "[title=<title>] [body=<body>] [tags=<tags>] [about=<about>]"
 
 
 class CmdJournal(ArxCommand):
-    """Write journal entries and respond to them.
+    """Read and write journal entries and respond to them.
 
-    'journal' by itself lists your recent entries. 'journal write' writes a private entry, and
+    'journal' by itself lists your recent entries. 'journal browse' lists the newest entries
+    you may read by anyone. 'by=' and 'about=' narrow it to a writer or a subject. 'journal
+    read <entry>' shows one entry with its responses. 'journal write' writes a private entry, and
     'journal/public write' writes a public one.
 
     'journal/reflect' writes an entry that reflects on something. It can be a deed, by the
@@ -51,6 +55,8 @@ class CmdJournal(ArxCommand):
     forms = (
         Form("", ListJournalEntriesAction),
         Form("", ListJournalEntriesAction, sub_verb="list"),
+        Form("[by=<by>] [about=<about>]", BrowseJournalsAction, sub_verb="browse"),
+        Form("<entry>", ReadJournalEntryAction, sub_verb="read"),
         Form(_ENTRY_CLAUSES, CreateJournalEntryAction, sub_verb="write"),
         Form(
             f"[on=<on>] [choice=<choice>] {_ENTRY_CLAUSES}",

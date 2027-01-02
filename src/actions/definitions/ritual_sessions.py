@@ -27,7 +27,17 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.magic.models.sessions import RitualSession
 
-_SETUP_WORDS = ("role", "resonance", "channel", "covenant", "organization")
+_SETUP_WORDS = (
+    "role",
+    "resonance",
+    "channel",
+    "covenant",
+    "organization",
+    "name",
+    "type",
+    "oath",
+    "binding",
+)
 _JOIN_WORDS = ("role", "resonance", "testament", "path")
 
 
@@ -194,7 +204,7 @@ class JoinRitualSessionAction(_SessionAction):
             )
         try:
             parse = get_adapter(participant.session.ritual).parse_join(
-                kwargs=_words(kwargs, _JOIN_WORDS), caller=actor
+                kwargs=_words(kwargs, _JOIN_WORDS), caller=actor, session=participant.session
             )
             performed = join_session(
                 participant=participant,

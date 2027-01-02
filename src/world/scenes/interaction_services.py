@@ -1573,8 +1573,12 @@ def send_outcome_text_to_non_web(
     sessions are skipped (``non_web_sessions``), so nothing reaches a web session
     twice.
     """
+    from world.scenes.mute_services import listeners_told_nothing_by  # noqa: PLC0415
+
     recipients = outcome_recipients(interaction, location=location)
-    excluded = {obj.pk for obj in exclude} | listeners_kept_from(interaction.persona, recipients)
+    excluded = {obj.pk for obj in exclude} | listeners_told_nothing_by(
+        interaction.persona, recipients
+    )
     for obj in recipients:
         if obj.pk in excluded:
             continue

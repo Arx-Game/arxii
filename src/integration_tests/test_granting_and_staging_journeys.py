@@ -35,7 +35,7 @@ from world.relationships.factories import GrievanceOptionFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterEntry
 from world.scenes.constants import PersonaType
-from world.scenes.factories import PersonaFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.secrets.factories import SecretFactory, SecretVictimFactory
 from world.secrets.services import grant_secret_knowledge
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
@@ -187,6 +187,30 @@ class SettingTheStage(JourneyCase):
         told = self.telnet(self.ysmay, "stage positions")
         self.assertIn("No positions are set in this room yet.", told)
         self.assertIn(f"Default blueprint here: Tight Alley (pk {self.tight_alley.pk})", told)
+
+
+class RewardingAPlayer(JourneyCase):
+    """Ravenna, a GM, rewards Ysmay, who stands in the same room."""
+
+    @tag("regression")
+    def test_the_player_hears_of_each_award(self) -> None:
+        """Regression for #6284. An award changed the character and told the player nothing."""
+        hall = self.make_room("The Long Hall")
+        ravenna = self.make_player("Ravenna", room=hall)
+        ysmay = self.make_player("Ysmay", room=hall)
+        gm(self, ravenna, GMLevel.SENIOR)
+        self.connect_telnet(ysmay)
+        self.watch(ysmay)
+        scene = SceneFactory(room=hall, is_active=True)
+        SceneParticipationFactory(
+            scene=scene, account=self.account_of(ravenna), is_gm=True, is_owner=True
+        )
+        self.assertIn(
+            "Awarded 5 XP to Ysmay.",
+            self.telnet(ravenna, "gm award Ysmay xp=5 reason=You held the bridge."),
+        )
+        self.assertTold(ysmay, "You receive 5 XP. You held the bridge.")
+        self.assertIn("Ysmay is already here.", self.telnet(ravenna, "gm summon Ysmay"))
 
 
 class AwardingADistinction(JourneyCase):

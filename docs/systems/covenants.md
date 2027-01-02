@@ -789,11 +789,18 @@ Covenant **induction** (adding a new member) and the **banner-call rise** (raisi
 STANDING Battle covenant) are session-driven ceremonies that go through `CmdRitual` with
 adapter-dispatched token parsing (`src/commands/ritual_adapters.py`):
 
+**Formation:**
+1. Founder: `ritual draft Covenant Formation invite=<char>[,<char>] name=<name>
+   type=durance|battle|court oath=<words> role=<vow>` (a battle covenant also takes `binding=`).
+   The `CovenantFormationAdapter` sends what the web form sends.
+2. Each of the others: `ritual join <id> role=<vow>`. Then the founder fires it.
+
 **Induction:**
 1. Initiator: `ritual draft "Covenant Induction" invite=<char> covenant=<name>` — drafts a
    session; the `CovenantInductionAdapter` emits a session-level COVENANT reference.
 2. Inductee: `ritual join <id> role=<covenant role name>` — the adapter emits a COVENANT_ROLE
-   reference the induction service reads to assign the role.
+   reference the induction service reads to assign the role. A full member who vouches names no
+   vow, on telnet or the web (`vouches_in_session`).
 3. Initiator: `ritual fire <id>` — calls `induct_member_via_session`, which creates the
    `CharacterCovenantRole` row.
 
@@ -803,7 +810,7 @@ draft that invites a second face that no full member swore under (`OneInductionA
 
 **Banner-call rise:**
 1. Initiator: `ritual draft "Call the Banners" invite=<char>[,<char>] covenant=<name>` —
-   `BannerCallAdapter` emits a session-level COVENANT reference; no join tokens are required.
+   `CovenantNamedAdapter` emits a session-level COVENANT reference; no join tokens are required.
 2. Members: `ritual join <id>` — simply accept (no role kwargs needed).
 3. Initiator, who must be an active member (#5034): `ritual fire <id>` — calls
    `rise_battle_covenant_via_session`, which flips the
@@ -1967,5 +1974,5 @@ rank, stand-down, treasury and the list). The two GM-request actions are in
 
 `src/commands/covenant.py` — `CmdCovenant` telnet namespace
 
-`src/commands/ritual_adapters.py` — `SoulTetherAdapter`, `CovenantInductionAdapter`,
-`BannerCallAdapter` + `get_adapter(ritual)` registry lookup
+`src/commands/ritual_adapters.py` — `SoulTetherAdapter`, `CovenantFormationAdapter`, `CovenantInductionAdapter`,
+`CovenantNamedAdapter` + `get_adapter(ritual)` registry lookup

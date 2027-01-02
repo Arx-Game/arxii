@@ -588,12 +588,12 @@ class NotAuthorizedToSpendCovenantTreasuryError(CovenantTreasuryError):
 
 
 class CovenantTreasuryTransferError(CovenantTreasuryError):
-    """Raised when the underlying currency transfer is rejected (e.g. insufficient funds)."""
+    """Raised when the currency transfer is refused: the payer holds less than the amount."""
 
-    user_message = "The covenant treasury transfer could not be completed."
+    user_message = "There is not enough coin for that."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "The covenant treasury transfer could not be completed.",
+            "There is not enough coin for that.",
         }
     )
 

@@ -410,9 +410,11 @@ read it when working on a specific command. The traps that apply to every comman
     session.
   - `CovenantInductionAdapter` — `covenant=<name>` on draft (emits a session-level COVENANT
     reference); `role=<covenant role name>` on join (emits a COVENANT_ROLE reference the
-    induction service reads).
-  - `BannerCallAdapter` — `covenant=<name>` on draft; no join tokens (members simply accept
-    the rise).
+    induction service reads; a full member who vouches names none).
+  - `CovenantFormationAdapter` — `name=`, `type=`, `oath=`, `binding=` (a battle covenant) and the
+    founder's `role=` on draft; `role=` on join. A wrong `role=` is refused with the vows to pick.
+  - `CovenantNamedAdapter` — `covenant=<name>` on draft; no join tokens (members simply accept).
+    Calling the banners, renewing the oath and the Mentor's Vow.
   - `OrganizationInductionAdapter` — `organization=<name>` on draft (emits a
     session-level ORGANIZATION reference for the generic, non-Covenant org-induction
     ritual, #1868); no join tokens (members simply accept — unlike Covenant Induction,
@@ -710,7 +712,8 @@ read it when working on a specific command. The traps that apply to every comman
   `mission invite <target> to <mission>` invites a co-located character (the face typed is the
   face invited, #5403); `mission accept <invite>` / `mission decline <invite>` answer an
   invitation; `mission report <mission> style=<humble|accurate|mostly_accurate|embellished>`
-  (#1753) closes out a RESOLVED run at a co-located report-to Functionary (#1766);
+  (#1753) closes out a RESOLVED run at a co-located report-to Functionary (#1766) and says what it
+    paid (`mission` names who takes the report);
   `mission tale <mission>=<words>` writes the epilogue; `mission take <n>` accepts a posting of
   the room's notice board and `mission opportunities` lists what is on offer. The options are
   the ordinal `mission beat` prints (the list already fans out per `ChallengeApproach`, so the
@@ -1450,7 +1453,9 @@ read it when working on a specific command. The traps that apply to every comman
   meter fill) stays with `actions/tests/test_technique_training_action`.
   Also typed: `learn gift`, `learn technique`, `learn thread`.
 - **`journals.py`**: `CmdJournal` (`journal`, #1350) — the journal authoring namespace, read
-  through forms (#5350): `journal` / `journal list` → `ListJournalEntriesAction`; `journal write
+  through forms (#5350): `journal` / `journal list` → `ListJournalEntriesAction`; `journal browse
+  [by=<name>] [about=<face>]` → `BrowseJournalsAction` (the newest entries the reader may see, the
+  web stream's rule); `journal read <entry>` → `ReadJournalEntryAction`; `journal write
   title=<text> body=<text> [about=<face>] [tags=a,b,c]` → `CreateJournalEntryAction` (add the
   `/public` switch to publish); `journal respond <entry>=praise|retort title=<text>
   body=<text>` → `RespondToJournalAction`; `journal edit <entry> [title=] [body=] [about=]`
@@ -1590,7 +1595,7 @@ read it when working on a specific command. The traps that apply to every comman
   a name that is no member is `'<name>' not found.`. `<amount>` is a whole number of 1 or more.
   Namespaced, not bare top-level keys, to avoid exit/channel/alias collisions; mirrors
   `CmdCombat`/`CmdDuel`. No business logic in the command. Covenant induction and banner-call
-  rise are session-driven via `CmdRitual` + `CovenantInductionAdapter`/`BannerCallAdapter`
+  rise are session-driven via `CmdRitual` + `CovenantInductionAdapter`/`CovenantNamedAdapter`
   (see `ritual_adapters.py`).
   Every subverb, the usages and the which-covenant prompt are typed through the handler in
   `integration_tests/test_gatherings_coffers_and_wares_journeys.py` (#3657 tranches 2 and 9;

@@ -327,8 +327,8 @@ describe('ActionPanel', () => {
 
     render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
 
-    // Open the panel
-    await user.click(screen.getByRole('button'));
+    // Open the panel. Regression for #6284: the button had no name.
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
 
     await waitFor(() => {
       expect(screen.getByText('Cast')).toBeInTheDocument();

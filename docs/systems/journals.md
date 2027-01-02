@@ -25,7 +25,8 @@ answers 404.
 
 **Block and mute.** The stream leaves out the entries of every character of a blocked player in
 both directions, and of a muted character from the muter's own stream only
-(`exclude_blocked_and_muted_authors`). The detail endpoint and `mine/` do not filter authors. On
+(`exclude_blocked_and_muted_authors`). `entries_readable_by` applies both rules, for the web stream
+and telnet `journal browse` alike. The detail endpoint and `mine/` do not filter authors. On
 the entry author's own detail read, responses from a character they muted are left out; everyone
 else sees them.
 
@@ -41,6 +42,8 @@ The actions in `actions/definitions/journals.py` wrap `services.py`. The web vie
 `journal write|reflect|respond|edit|disposition|consent` both run them, and `journal/public write`
 makes a public entry.
 
+- Telnet reads with `journal browse [by=<name>] [about=<face>]` (the ten newest) and `journal read
+  <entry>`, which shows the entry and the titles of its responses.
 - Telnet also has `journal` (your five latest entries) and `journal disposition <entry>=<value>`
   (one entry's fate after death).
 - An entry may reflect on a deed, a resonance or a Mire (`ReflectInJournalAction`; the web sends

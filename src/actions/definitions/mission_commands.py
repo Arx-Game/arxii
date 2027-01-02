@@ -25,6 +25,7 @@ from actions.inputs.kinds import Choice, InputKind, Number, Record, Target, Text
 from actions.inputs.shapes import PersonSeen
 from commands.exceptions import CommandError
 from world.checks.text import card_text, check_line_text
+from world.currency.constants import format_coppers
 from world.missions.constants import ReportStyle
 from world.missions.models import MissionInstance, MissionInvite
 
@@ -125,7 +126,20 @@ def _beat_lines(instance: MissionInstance, beat: Any) -> list[str]:
     return lines
 
 
+def _report_lines(instance_id: int, report_to: tuple[str, ...]) -> list[str]:
+    """Who takes the report of a run that has ended and is not paid yet, and how to make it."""
+    if not report_to:
+        return []
+    styles = "||".join(ReportStyle.values)  # a single bar opens a color code on telnet
+    return [
+        f"To be paid, report to {' or '.join(report_to)} "
+        f"and type 'mission report {instance_id} style=<{styles}>'."
+    ]
+
+
 def _resolved_lines(instance: MissionInstance, resolved: Any) -> list[str]:
+    from world.missions.services.journal import report_to_by_instance  # noqa: PLC0415
+
     lines = []
     invocation = resolved.invocation
     if invocation is not None:
@@ -141,6 +155,9 @@ def _resolved_lines(instance: MissionInstance, resolved: Any) -> list[str]:
         if resolved.epilogue:
             lines.append(resolved.epilogue)
         lines.append("This mission is complete.")
+        lines.extend(
+            _report_lines(instance.pk, report_to_by_instance([instance]).get(instance.pk, ()))
+        )
     else:
         lines.append(f"Use 'mission beat {instance.pk}' to see what comes next.")
     return lines
@@ -221,6 +238,7 @@ def _journal_entry_lines(entry: JournalEntry) -> list[str]:
         lines.append(f"    Story: {entry.source_beat_story_title}{hint}")
     if entry.epilogue:
         lines.append(f"    {entry.epilogue}")
+    lines.extend(f"    {line}" for line in _report_lines(entry.instance_id, entry.report_to))
     return lines
 
 
@@ -409,6 +427,8 @@ class MissionReportAction(MissionCommandAction):
         )
         if result.embellish_success is False:
             line += " Your embellishment falls flat."
+        if result.money:
+            line += f" You are paid {format_coppers(result.money)}."
         return [line]
 
 
