@@ -102,7 +102,10 @@ class AfkAutoFleeLoopTest(TestCase):
 
         template = ensure_sunlight_exposure_content()
         instance = ConditionInstance.objects.create(
-            target=character, condition=template, severity=8
+            target=character,
+            condition=template,
+            severity=8,
+            current_stage=template.stages.get(name="Burning"),
         )
 
         _observe_hazard_safely(instance)  # prompt fires; snapshot 100

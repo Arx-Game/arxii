@@ -43,6 +43,7 @@ from world.species.factories import (
     SUNLIGHT_STAGE_BURNING,
     SUNLIGHT_STAGE_DISCOMFORT,
     SUNLIGHT_STAGE_SEARING,
+    SUNLIGHT_STAGE_SICK,
     SpeciesFactory,
     ensure_sunlight_distinctions,
     ensure_sunlight_exposure_content,
@@ -66,6 +67,12 @@ COVERED = (
     BodyRegion.LEFT_LEG,
     BodyRegion.RIGHT_LEG,
 )
+
+
+#: What the maintainer wrote for these stages (#6280).
+STRUCK_LINE = "You feel uncomfortable at the exposure to sunlight."
+SICK_LINE = "You feel ill from exposure to sunlight."
+SEARING_LINE = "The sunlight sears through your skin, causing agonizing harm."
 
 
 class _UnderTheSky(JourneyCase):
@@ -104,7 +111,8 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
             grant_distinction(who.sheet_data, card, origin=DistinctionOrigin.SPECIES)
 
     def sweep(self, phase: str) -> None:
-        with self.sky(phase):
+        # A condition tells its line when the change commits, which a test never does.
+        with self.sky(phase), self.captureOnCommitCallbacks(execute=True):
             sun_reconcile_tick()
 
     def sun_on(self, who: ObjectDB) -> tuple[int, str] | None:
@@ -141,15 +149,19 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
         # She is told what is happening and what she can do about it; he is told nothing.
         self.assertTold(self.sabine, f"{SUNLIGHT_EXPOSURE_NAME} is burning you")
         self.assertTold(self.sabine, "hazard retreat")
+        # She is told of the stage she is in and none of the milder ones (#6280).
+        self.assertTold(self.sabine, SEARING_LINE)
+        for line in (STRUCK_LINE, SICK_LINE):
+            self.assertNotTold(self.sabine, line)
         self.assertNotTold(self.hobb, "is burning")
         # The burning runs in rounds, so the room is given one.
         self.assertTrue(SceneRound.objects.filter(room=self.field.room_profile).exists())
 
-        # Covered, 4 reaches them: she is still struck and no longer burns; he barely feels it.
+        # Covered, 4 reaches them: she is sick and no longer burns; he barely feels it.
         self.cover(self.sabine)
         self.cover(self.dorn)
         self.sweep(TimePhase.DAY)
-        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_DISCOMFORT))
+        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_SICK))
         self.assertEqual(self.sun_on(self.dorn), (1, SUNLIGHT_STAGE_DISCOMFORT))
 
         # At dusk the clothes stop all of it: his is gone and hers never is, short of shadow.
@@ -159,7 +171,7 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
 
         # Noon again, and down into the cellar.
         self.sweep(TimePhase.DAY)
-        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_DISCOMFORT))
+        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_SICK))
         self.sabine.location = self.cellar
         self.sabine.save()
         self.sweep(TimePhase.DAY)
@@ -184,6 +196,34 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
             held.save(update_fields=["applied_at"])
             self.sweep(TimePhase.DAY)
             self.assertEqual(self.sun_on(self.sabine)[0], severity, f"after {hours} hours")
+
+    def test_she_is_told_once_when_it_makes_her_sick(self) -> None:
+        """Covered, she is at 1 at dusk and at 5 at noon (#6280)."""
+        self.cover(self.sabine)
+        self.watch(self.sabine)
+        self.sweep(TimePhase.DUSK)
+        self.assertTold(self.sabine, STRUCK_LINE)
+        self.assertNotTold(self.sabine, SICK_LINE)
+
+        self.sweep(TimePhase.DAY)
+        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_SICK))
+        # Nothing more while it stays as it is, and nothing when it eases or ends.
+        for phase in (TimePhase.DAY, TimePhase.DUSK, TimePhase.NIGHT):
+            self.sweep(phase)
+        told = self.said(self.sabine)
+        self.assertEqual((told.count(STRUCK_LINE), told.count(SICK_LINE)), (1, 1), told)
+
+    def test_she_burns_where_staff_say_it_burns(self) -> None:
+        """Staff start Burning at 5, and covered at noon she is at 5 (#6280)."""
+        burning = self.exposure.stages.get(name=SUNLIGHT_STAGE_BURNING)
+        burning.severity_threshold = 5
+        burning.save()
+        self.cover(self.sabine)
+        self.watch(self.sabine)
+        self.sweep(TimePhase.DAY)
+        self.assertEqual(self.sun_on(self.sabine), (5, SUNLIGHT_STAGE_BURNING))
+        self.assertTold(self.sabine, "hazard retreat")
+        self.assertTrue(SceneRound.objects.filter(room=self.field.room_profile).exists())
 
     @tag("regression")
     def test_a_round_she_leaves_while_she_burns_stays_left(self) -> None:

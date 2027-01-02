@@ -269,13 +269,20 @@ Sun vulnerability is a graded continuum, not a boolean:
   severity; the bane floor clears only under real shadow
   (`shade_only_residual`), never via clothing/magic.
 - **`services.reconcile_sunlight_exposure(character, room)`** — syncs the
-  staged Sunlight Exposure condition (Sun-Struck / Burning / Searing;
+  staged Sunlight Exposure condition (Sun-Struck / Sun Sick / Burning / Searing;
   impairment below Burning, stage-level fixed radiant DoT at Burning+) to the
   computed severity, with an escalation bonus for sustained exposure: the in-game time the
   clock ran since the condition began (`game_clock.services.get_ic_elapsed`).
   Triggers: movement (typeclass hook), the `species.sun_reconcile` cron
   (5-min, DRAIN — stationary dawn pickup), and equip/position-change hooks via
-  `reconcile_sun_exposure_safely`.
+  `reconcile_sun_exposure_safely`. The bearer is told the line of the stage they are in when
+  the sun reaches them and when it gets worse, and nothing when it eases (#6280).
+  `ensure_sunlight_exposure_content` makes the rows once; staff edit them in admin after that.
+  A stage burns when it has a damage row, wherever staff set its threshold. Stage order must
+  rise with the threshold, or the bearer is not told of a worse stage. To add Sun Sick to a
+  database with the three older stages, save one change at a time: Searing to order 4, Burning
+  to order 3, then Sun Sick at order 2 with threshold 4. A check category made after the rows
+  takes no sun penalty until staff add its check modifier.
 - **What they start with** (#6272): the default-rows group "Parasol and hooded cloak" makes a
   Black Parasol (left hand) and a Black Hooded Cloak (head, shoulders, back), each stopping 8
   of noon's 10, and hangs both on the two sunlight distinctions. A character whose species
