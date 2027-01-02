@@ -43,16 +43,15 @@ const submit = vi.fn();
 const resubmit = vi.fn();
 let resubmitError: Error | null = null;
 let submittedLast = 0;
+let noteSent = () => {};
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
   return {
     ...actual,
-    useSubmitDraft: () => ({
-      mutate: submit,
-      isPending: false,
-      isError: false,
-      submittedAt: submittedLast,
-    }),
+    useSubmitDraft: (onSent: () => void) => {
+      noteSent = onSent;
+      return { mutate: submit, isPending: false, isError: false, submittedAt: submittedLast };
+    },
     useAddToRoster: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
     useUnsubmitDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
     useWithdrawDraft: () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 }),
@@ -236,10 +235,7 @@ describe('ReviewStage', () => {
   it('submits and closes the record on the night plate', async () => {
     renderReview(spentDraft);
     await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
-    expect(submit).toHaveBeenCalledWith(
-      { draftId: mockCompleteDraft.id, submissionNotes: '' },
-      expect.anything()
-    );
+    expect(submit).toHaveBeenCalledWith({ draftId: mockCompleteDraft.id, submissionNotes: '' });
   });
 
   it('lists every record value as a door back to its chapter', async () => {
@@ -695,10 +691,10 @@ describe('ReviewStage', () => {
       renderReview(mockCompleteDraft);
       await userEvent.type(screen.getByLabelText('Notes for staff (optional)'), 'Eyes changed');
       await userEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
-      expect(resubmit).toHaveBeenCalledWith(
-        { draftId: mockCompleteDraft.id, comment: 'Eyes changed' },
-        expect.anything()
-      );
+      expect(resubmit).toHaveBeenCalledWith({
+        draftId: mockCompleteDraft.id,
+        comment: 'Eyes changed',
+      });
     });
 
     it("prints the server's own reason when it refuses", () => {
@@ -722,7 +718,7 @@ describe('ReviewStage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit for Review' }));
     expect(submit.mock.calls[0][0]).toMatchObject({ submissionNotes: 'See my Gift' });
-    act(() => submit.mock.calls[0][1].onSuccess());
+    act(() => noteSent());
     expect(note()).toHaveValue('');
     second.unmount();
     renderReview(spentDraft);

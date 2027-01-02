@@ -115,13 +115,16 @@ export function ReviewStage({
   shownAboveIds = [],
 }: ReviewStageProps) {
   const navigate = useNavigate();
-  const submitDraft = useSubmitDraft();
+  // One note for whichever "Notes for staff" box shows; sending it empties it.
+  const [staffNote, setStaffNote] = useKeptState(`${draft.id}:staff-note`, '');
+  const emptyNote = () => setStaffNote('');
+  const submitDraft = useSubmitDraft(emptyNote);
   const { data: copy } = useCGExplanations();
   const addToRoster = useAddToRoster();
   const application = useDraftApplication(draft.id);
   const unsubmit = useUnsubmitDraft();
   const withdraw = useWithdrawDraft();
-  const resubmit = useResubmitDraft();
+  const resubmit = useResubmitDraft(emptyNote);
 
   const cgPoints = useDraftCGPoints(draft.id);
   const draftDistinctions = useDraftDistinctions(draft.id);
@@ -135,9 +138,6 @@ export function ReviewStage({
     (table) => table.viewer_role === 'gm'
   );
 
-  // One note for whichever "Notes for staff" box shows; sending it empties it.
-  const [staffNote, setStaffNote] = useKeptState(`${draft.id}:staff-note`, '');
-  const onNoteSent = { onSuccess: () => setStaffNote('') };
   const [showConversionModal, setShowConversionModal] = useState(false);
   const [showFinalizeForTable, setShowFinalizeForTable] = useState(false);
 
@@ -210,14 +210,14 @@ export function ReviewStage({
       setShowConversionModal(true);
       return;
     }
-    submitDraft.mutate({ draftId: draft.id, submissionNotes: staffNote }, onNoteSent);
+    submitDraft.mutate({ draftId: draft.id, submissionNotes: staffNote });
   };
 
   const handleConfirmSubmit = () => {
     // The dialog fades out, and a second click still reaches its button.
     if (!showConversionModal) return;
     setShowConversionModal(false);
-    submitDraft.mutate({ draftId: draft.id, submissionNotes: staffNote }, onNoteSent);
+    submitDraft.mutate({ draftId: draft.id, submissionNotes: staffNote });
   };
 
   const handleUnsubmit = () => {
@@ -232,7 +232,7 @@ export function ReviewStage({
   };
 
   const handleResubmit = () => {
-    resubmit.mutate({ draftId: draft.id, comment: staffNote || undefined }, onNoteSent);
+    resubmit.mutate({ draftId: draft.id, comment: staffNote || undefined });
   };
 
   // The likes, struggles and goals written on Final Touches (#5381), read-only: each

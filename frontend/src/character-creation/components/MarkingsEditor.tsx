@@ -18,7 +18,8 @@
  *
  * The form is closed until "Add marking" opens it, and its ✕ closes it unsaved
  * (owner ruling 2026-12-07): most characters have no marking, so the section is
- * its heading and one button by default.
+ * its heading and one button by default. A half-written one is kept in the browser and
+ * opens again when the player comes back (#6265).
  */
 
 import { LabelParts } from '@/components/LabelParts';

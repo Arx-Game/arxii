@@ -111,6 +111,30 @@ test('a note for staff stays until it is sent (#6265)', async ({ page }, testInf
   await page.screenshot({ path: testInfo.outputPath('note-sent.png') });
 });
 
+test('a note sent as the player leaves Review does not come back (#6265)', async ({ page }) => {
+  const { draft, openStage } = await stageOpener(page);
+  draft.stage_completion = {};
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**${API}/drafts/${DRAFT_ID}/submit/`, async (route) => {
+    await held;
+    await route.fulfill({ json: {} });
+  });
+  const box = page.getByRole('textbox', { name: 'Notes for staff (optional)' });
+  await openStage(REVIEW);
+  await box.fill('Lorem ipsum.');
+  await page.getByRole('button', { name: 'Submit for Review' }).click();
+  await page.getByRole('button', { name: 'Submit Anyway' }).click();
+  draft.current_stage = IDENTITY;
+  await page.getByRole('link', { name: /Identity/ }).click();
+  await expect(box).toHaveCount(0);
+  const answered = page.waitForResponse('**/submit/');
+  answer();
+  await answered;
+  await openStage(REVIEW);
+  await expect(box).toHaveValue('');
+});
+
 test('a half-written marking stays until its form is closed (#6265)', async ({
   page,
 }, testInfo) => {
