@@ -5017,6 +5017,12 @@ PENDING/READY sessions (the web `RitualProposedChip` on `/scenes/:id`, see
 generated OpenAPI schema — drf-spectacular can't introspect this viewset's request-dependent
 filterset (pre-existing gap).
 
+**In the room.** `RoomRituals` (`frontend/src/rituals/components/`, mounted in the `/game`
+`RoomPanel`) has a button for each pending ritual the active character leads or was asked to, with
+or without a scene (`?character=`, the reader's own characters only). It opens over the room: the
+invited get the answer box, everyone else the session with its Perform button. Where a Durance
+trainer teaches it also has "Convene the Durance".
+
 ---
 
 ### Soulfray (world/magic/services/soulfray.py, #4089, #4122)

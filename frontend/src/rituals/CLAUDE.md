@@ -116,13 +116,6 @@ The `participant_fields` schema lives in `input_schema.participant_fields` on th
   `candidate_only` field hiding for the initiator (induction only), and bare
   session-kwargs `depends_on` resolution (formation).
 
-### `RoomRituals`
-
-`components/RoomRituals.tsx`, mounted in `frontend/src/game/components/RoomPanel.tsx`: a button
-for each pending ritual the active character leads or was asked to, with or without a scene. It
-opens over the room: the invited get `RitualSessionResponseDialog`, everyone else
-`RitualSessionDetailInner`. Where a Durance trainer teaches it also has "Convene the Durance".
-
 ### `RitualProposedChip` (#2159 Task 7)
 
 `components/RitualProposedChip.tsx` — a transient badge shown on `SceneDetailPage` (`frontend/src/scenes/pages/SceneDetailPage.tsx`,

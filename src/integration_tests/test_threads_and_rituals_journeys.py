@@ -446,15 +446,19 @@ class TheRegistration(_Registration):
         return session
 
     def test_the_room_lists_the_rites_of_the_character_in_it(self) -> None:
-        """Both who lead and who are invited read the one rite; an onlooker reads none."""
+        """Both who lead and who are invited read the one rite; an onlooker reads none.
+
+        Nor does anyone read whether a character who is not theirs is in it.
+        """
         session = self.invite()
-        for character, listed in (
-            (self.ysmay, [session]),
-            (self.corvin, [session]),
-            (self.wren, []),
+        for reader, character, listed in (
+            (self.ysmay, self.ysmay, [session]),
+            (self.corvin, self.corvin, [session]),
+            (self.wren, self.wren, []),
+            (self.corvin, self.ysmay, []),
         ):
-            with self.subTest(character.key):
-                rows = self.api_as(character).get(SESSIONS_URL, {"character": character.pk}).json()
+            with self.subTest(reader=reader.key, character=character.key):
+                rows = self.api_as(reader).get(SESSIONS_URL, {"character": character.pk}).json()
                 self.assertEqual([row["id"] for row in rows], listed)
 
     def test_a_fired_session_is_named_by_its_ritual(self) -> None:

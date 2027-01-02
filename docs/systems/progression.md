@@ -944,7 +944,7 @@ initiator `fire`.
 
 **Web surface (#3045):** the Advancement tab's Durance card (`DuranceCard.tsx`) shows the status.
 Convening, the testament and accepting happen in the room, in `RoomRituals` on `/game` (see
-`frontend/src/rituals/CLAUDE.md`). The card also holds intent declare/clear, which reuses the **existing** `PathIntent` seam (`usePathIntent`/
+`docs/systems/magic.md`). The card also holds intent declare/clear, which reuses the **existing** `PathIntent` seam (`usePathIntent`/
 `useDeclarePathIntent`/`useClearPathIntent`, #954) against this card's own `eligible_paths`
 list. It deliberately does NOT read `GET /api/progression/path-options/`
 (`useNextPathOptions`) for that list — `next_path_options` is unfiltered by stage, a
