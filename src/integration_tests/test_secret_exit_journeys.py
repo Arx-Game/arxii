@@ -22,6 +22,7 @@ from flows.service_functions.serializers.room_state import build_room_state_payl
 from integration_tests.harness import JourneyCase
 from world.action_points.models import ActionPointPool
 from world.buildings.factories import BuildingFactory
+from world.buildings.models import Building
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import CheckCapture, force_every_check_outcome
 from world.clues.constants import SEARCH_CHECK_TYPE_NAME
@@ -209,13 +210,7 @@ class SecretExits(JourneyCase):
         self.assertNotIn("down", self.said(self.hobb))
 
     def test_the_owner_of_a_house_is_not_shown_it_before_she_finds_it(self) -> None:
-        house = BuildingFactory()
-        for room in (self.ward, self.cellar):
-            room.room_profile.area = house.area
-            room.room_profile.save()
-        house.entry_room = self.ward.room_profile
-        house.save()
-        self.own_the_ward()
+        house = self.own_the_house()
         url = reverse("buildings:building-manager-detail", args=[house.pk])
 
         def listed() -> list[str]:
@@ -225,6 +220,28 @@ class SecretExits(JourneyCase):
         self.assertEqual(listed(), ["up"])
         self.search(self.ysmay)
         self.assertCountEqual(listed(), ["up", "down"])
+        with patch("world.buildings.room_services.finds_by_real_name", return_value=True):
+            self.down.exit_profile.found_by.clear()
+            self.assertCountEqual(listed(), ["up", "down"])  # staff and a GM miss none
+
+    def test_the_owner_cannot_rename_or_remove_it_before_she_finds_it(self) -> None:
+        self.own_the_house()
+        for line in ("room renameexit {}=stairs", "room removeexit {}"):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    self.type(self.ysmay, line.format("down")).replace("down", "zzqx"),
+                    self.type(self.ysmay, line.format("zzqx")),
+                )
+        by_number, by_no_number = (
+            self.web(self.ysmay, "rename_exit", exit_id=pk, name="stairs").detail.message
+            for pk in (self.down.pk, 987654)
+        )
+        self.assertEqual(by_number.replace(str(self.down.pk), "987654"), by_no_number)
+        self.down.refresh_from_db()
+        self.assertEqual(self.down.db_key, "down")
+        self.search(self.ysmay)
+        self.type(self.ysmay, "room renameexit down=stairs")
+        self.assertEqual(ObjectDB.objects.get(pk=self.down.pk).db_key, "stairs")
 
     # -- one search for everything --------------------------------------------------
 
@@ -289,6 +306,16 @@ class SecretExits(JourneyCase):
         self.own_the_ward()
         self.assertIn("no way to show them out", self.type(self.ysmay, "expel hobb"))
         self.assertEqual(self.hobb.location, self.ward)
+
+    def own_the_house(self) -> Building:
+        house = BuildingFactory()
+        for room in (self.ward, self.cellar):
+            room.room_profile.area = house.area
+            room.room_profile.save()
+        house.entry_room = self.ward.room_profile
+        house.save()
+        self.own_the_ward()
+        return house
 
     def own_the_ward(self) -> None:
         LocationOwnershipFactory(

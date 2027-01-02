@@ -952,7 +952,8 @@ profiles admin page, and a grid export carries it. All of it is in
 
 Others see a person leave by a secret exit but not where to, and arrive from one but not where
 from. A knock, and a lock picked or broken, calls a secret exit "a door". A house owner's page and
-a room's object actions leave out one the viewer has not found.
+a room's object actions leave out one the viewer has not found. Its owner cannot rename or
+remove it until then.
 
 ### Locks carry a level (#5350)
 

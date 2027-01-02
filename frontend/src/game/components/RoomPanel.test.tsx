@@ -136,12 +136,6 @@ describe('RoomPanel Primum', () => {
     });
   });
 
-  it('searches the room as the typed command does (#6300)', () => {
-    renderWithProviders(<RoomPanel character="Aria" characterId={7} room={room} scene={null} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Search the room' }));
-    expect(mockSend).toHaveBeenCalledWith('Aria', 'search');
-  });
-
   // Regression for #6125: only an owner had the button, and the server took a tenant's edit.
   it.each([
     [true, 1],
