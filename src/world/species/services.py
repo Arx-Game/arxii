@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from world.character_creation.models import Beginnings
     from world.character_sheets.models import CharacterSheet
+    from world.distinctions.models import Distinction
     from world.magic.models.affinity import Resonance
     from world.magic.models.gifts import CharacterGift
     from world.species.models import Language, Species
@@ -254,20 +255,29 @@ def _grant_species_distinction_once(sheet, distinction) -> None:
 
     The items the distinction gives come with the first grant only, worn or held from the
     start: a vampire arrives under the parasol and hood that keep the sun off (#6272).
+
+    Staff can change a living character's species, so the other sunlight card may be held
+    already. The bane replaces the allergy and the allergy never replaces the bane. The one
+    that was held brought the items, so the change brings no second set.
     """
-    from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
-    from world.distinctions.services import grant_distinction  # noqa: PLC0415
+    from world.distinctions.services import (  # noqa: PLC0415
+        delete_character_distinction,
+        grant_distinction,
+    )
     from world.distinctions.types import DistinctionOrigin  # noqa: PLC0415
     from world.items.services.equip import equip_at_every_free_slot  # noqa: PLC0415
     from world.items.services.narrative_grants import apply_item_grants  # noqa: PLC0415
 
-    already_held = CharacterDistinction.objects.filter(
-        character=sheet, distinction=distinction
-    ).exists()
-    held = grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
-    if already_held:
+    held = {row.distinction.slug: row for row in sheet.distinctions.select_related("distinction")}
+    if distinction.slug == SUN_ALLERGY_SLUG and SUN_BANE_SLUG in held:
         return
-    for item in apply_item_grants(held):
+    outgrown = held.get(SUN_ALLERGY_SLUG) if distinction.slug == SUN_BANE_SLUG else None
+    if outgrown is not None:
+        delete_character_distinction(outgrown)
+    granted = grant_distinction(sheet, distinction, origin=DistinctionOrigin.SPECIES, rank=1)
+    if distinction.slug in held or outgrown is not None:
+        return
+    for item in apply_item_grants(granted):
         equip_at_every_free_slot(sheet, item)
 
 
@@ -297,13 +307,10 @@ def species_gift_grants(
     conditions and the drawback card. The read half of ``provision_species_gifts``; the
     character-creation waiting sheet shows the gifts, natural weapons and drawback cards
     from it.
-
-    A character can be one species over another, and no one holds the sunlight bane and the
-    sunlight allergy together: a vampire who was Nox'alfar has the bane alone (#6272).
     """
     if species is None:
         return []
-    grants = list(
+    return list(
         SpeciesGiftGrant.objects.filter(
             _inheritable_grant_filter(species, base_species)
         ).select_related(
@@ -314,14 +321,18 @@ def species_gift_grants(
             "drawback_distinction",
         )
     )
-    forced = {g.drawback_distinction.slug for g in grants if g.drawback_distinction}
-    if SUN_BANE_SLUG in forced:
-        return [
-            g
-            for g in grants
-            if g.drawback_distinction is None or g.drawback_distinction.slug != SUN_ALLERGY_SLUG
-        ]
-    return grants
+
+
+def forced_distinctions(grants: Sequence[SpeciesGiftGrant]) -> list[Distinction]:
+    """The cards these grants force on a character.
+
+    No one holds the sunlight bane and the sunlight allergy together, and a character can be
+    one species over another: a vampire who was Nox'alfar has the bane alone (#6272).
+    """
+    cards = [grant.drawback_distinction for grant in grants if grant.drawback_distinction]
+    if any(card.slug == SUN_BANE_SLUG for card in cards):
+        return [card for card in cards if card.slug != SUN_ALLERGY_SLUG]
+    return cards
 
 
 def provision_species_gifts(
@@ -355,8 +366,8 @@ def provision_species_gifts(
             apply_condition_once(sheet.character, grant.drawback_condition)
         if grant.benefit_condition_id is not None:
             apply_condition_once(sheet.character, grant.benefit_condition)
-        if grant.drawback_distinction_id is not None:
-            _grant_species_distinction_once(sheet, grant.drawback_distinction)
+    for card in forced_distinctions(grants):
+        _grant_species_distinction_once(sheet, card)
     return minted
 
 

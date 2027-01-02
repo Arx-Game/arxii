@@ -467,13 +467,13 @@ def _card_notes(distinction: Distinction, entry: dict, lookups: _CardLookups) ->
 def _species_drawbacks(draft: CharacterDraft, held: list[_Holding]) -> list[_Holding]:
     """The cards the species forces, as ``provision_species_gifts`` grants them after the
     picks (``_grant_species_distinction_once``: rank 1, nothing when already held plain)."""
-    from world.species.services import species_gift_grants  # noqa: PLC0415
+    from world.species.services import forced_distinctions, species_gift_grants  # noqa: PLC0415
 
     plain = {h.distinction.pk for h in held}
     out: list[_Holding] = []
-    for grant in species_gift_grants(draft.selected_species, draft.layered_base_species):
-        card = grant.drawback_distinction
-        if card is None or card.pk in plain:
+    grants = species_gift_grants(draft.selected_species, draft.layered_base_species)
+    for card in forced_distinctions(grants):
+        if card.pk in plain:
             continue
         plain.add(card.pk)
         out.append(_Holding(distinction=card, rank=1, notes="", from_species=True))

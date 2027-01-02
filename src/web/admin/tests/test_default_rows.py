@@ -54,15 +54,20 @@ from flows.models.triggers import TriggerDefinition
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
-from world.character_creation.factories import BeginningsFactory
+from world.character_creation.factories import (
+    BeginningsFactory,
+    CharacterDraftFactory,
+    DistinctionOfferFactory,
+)
 from world.character_creation.models import (
     Beginnings,
     SchoolingLine,
     TraditionStateLine,
 )
-from world.character_creation.offers import schooling_training_points
+from world.character_creation.offers import schooling_training_points, visible_offers
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.character_sheets.services import staff_edit_sheet
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
 from world.checks.models import CheckType, Consequence
@@ -195,6 +200,7 @@ from world.magic.models import (
 )
 from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.models.appetites import AppetiteUpkeep
+from world.magic.models.gifts import CharacterGift
 from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.models.techniques import ConditionTargetKind
@@ -243,7 +249,7 @@ from world.skills.models import Skill
 from world.societies.models import LegendLevelCalibration
 from world.species.appetites import AppetiteKind, appetite_for
 from world.species.factories import SpeciesFactory
-from world.species.models import Species
+from world.species.models import Species, SpeciesGiftGrant
 from world.species.moon_provisioning import LEGACY_MOON_CONTROL_CHECK_NAME
 from world.species.moon_sensitivity import is_moon_bound
 from world.species.services import provision_species_gifts
@@ -1115,8 +1121,49 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
         )
         provision_species_gifts(sheet, resonances=[ResonanceFactory(name="Vola")])
 
-        self.assertEqual(sun_sensitivity_for(sheet), SunSensitivity.BANE)
-        self.assertEqual(sheet.distinctions.filter(distinction__slug="allergy-sunlight").count(), 0)
+        self.assertEqual(self.sun_cards(sheet), ["bane-sunlight"])
+        # Only the card is dropped: what else a species gives with it still arrives.
+        gift = SpeciesGiftGrant.objects.get(species__name="Nox'alfar").gift
+        self.assertTrue(CharacterGift.objects.filter(character=sheet, gift=gift).exists())
+
+    def test_staff_change_a_living_character_to_a_species_the_sun_harms(self) -> None:
+        """The bane replaces the allergy and never the other way, with one set of items."""
+        self.press()
+        warden = get_user_model().objects.get(pk=self.warden_pk)
+        for before, after, held in (
+            ("Human", "Vampire", "bane-sunlight"),
+            ("Nox'alfar", "Vampire", "bane-sunlight"),
+            ("Vampire", "Nox'alfar", "bane-sunlight"),
+        ):
+            sheet = self.newcomer(before)
+            CharacterResonanceFactory(
+                character_sheet=sheet, resonance=Resonance.objects.get(name="Vola")
+            )
+            staff_edit_sheet(sheet, {"species": Species.objects.get(name=after)}, edited_by=warden)
+            owned = ItemInstance.objects.filter(
+                holder_character_sheet=sheet, template__name__startswith="Black "
+            )
+            with self.subTest(before=before, after=after):
+                self.assertEqual(self.sun_cards(sheet), [held])
+                self.assertEqual(
+                    sorted(item.template.name for item in owned),
+                    ["Black Hooded Cloak", "Black Parasol"],
+                )
+
+    def test_creation_offers_no_card_that_clashes_with_the_species_own(self) -> None:
+        self.press()
+        bane = DistinctionOfferFactory(distinction=Distinction.objects.get(slug="bane-sunlight"))
+        for species, offered in (("Human", True), ("Nox'alfar", False)):
+            draft = CharacterDraftFactory(selected_species=Species.objects.get(name=species))
+            with self.subTest(species=species):
+                self.assertEqual(bane.pk in visible_offers(draft), offered)
+
+    def sun_cards(self, sheet: CharacterSheet) -> list[str]:
+        return sorted(
+            sheet.distinctions.filter(distinction__slug__endswith="-sunlight").values_list(
+                "distinction__slug", flat=True
+            )
+        )
 
     def test_either_piece_stops_the_burn_and_the_two_stop_it_for_good(self) -> None:
         """#6272's table for noon in the open, where the sun burns from 6 and staying out adds
