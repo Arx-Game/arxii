@@ -596,14 +596,16 @@ class ADuelBetweenPlayersGoesOn(_ADuel):
         """Regression for #5753. It opens once and does not spin."""
         self.accept_a_duel()
         self.guard(self.wynn)
-        with patch("world.vitals.services.can_act", return_value=False):
-            self.guard(self.tobias)
-            opened_at = self.fight_now().round_number
-            with self.commits():
-                self.assertIsNone(maybe_resolve_on_ready(self.fight_now()))
+        # Both are ready, and both fall before the fight asks whether the round can resolve.
+        with self.captureOnCommitCallbacks() as asked:
+            declared = self.web(self.tobias, "combat_interpose")
+        self.assertTrue(declared.detail.success, declared.detail.message)
+        with patch("world.vitals.services.can_act", return_value=False), self.commits():
+            for ask in asked:
+                ask()
+            self.assertIsNone(maybe_resolve_on_ready(self.fight_now()))
 
-        self.assertDeclaring(opened_at)
-        self.assertLessEqual(opened_at, 2)
+        self.assertDeclaring(1)
 
     @tag("regression")
     def test_rounds_run_through_while_both_are_busy_with_a_longer_technique(self) -> None:

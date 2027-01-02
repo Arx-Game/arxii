@@ -49,6 +49,7 @@ from world.combat.services import (
     resolve_round,
 )
 from world.combat.test_helpers import FightSetup
+from world.combat.tests.test_capability_gating import _make_unconscious_condition
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import (
@@ -57,7 +58,7 @@ from world.conditions.models import (
     ConditionTemplate,
     DamageType,
 )
-from world.conditions.services import get_active_conditions
+from world.conditions.services import apply_condition, get_active_conditions
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -248,6 +249,19 @@ class SentFlyingCatchSeamTests(FightSetup, TestCase):
         self.assertEqual(catcher.pk, guardian.character_sheet.character.pk)
         guardian.refresh_from_db()
         self.assertEqual(guardian.reactions_used, 2)
+
+    @tag("regression")
+    def test_a_knocked_out_guardian_does_not_catch(self) -> None:
+        """Regression for #6236. She caught her ally and used a reaction while out cold."""
+        out_cold = self._guardian(focused_ally_target=self.victim)
+        standing = self._guardian(focused_ally_target=None)
+        apply_condition(out_cold.character_sheet.character, _make_unconscious_condition())
+
+        caught_by = _try_catch_sent_flying(self.victim)
+
+        self.assertEqual(caught_by, standing.character_sheet.character)
+        out_cold.refresh_from_db()
+        self.assertEqual(out_cold.reactions_used, 0)
 
     def test_outside_resolving_status_returns_none(self) -> None:
         self._guardian(focused_ally_target=self.victim)

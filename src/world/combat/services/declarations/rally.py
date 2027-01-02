@@ -20,7 +20,10 @@ from world.combat.models import (
     SustainedAction,
 )
 from world.combat.morale import move_morale
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
+from world.combat.services.declarations.declaration_validation import (
+    fight_moment_sentence,
+    refuse_who_cannot_act,
+)
 from world.combat.services.declarations.social_check import roll_social_check
 from world.combat.services.encounter.participant import join_encounter, refuse_join
 from world.combat.services.techniques.kindled_deed import award_rolled
@@ -65,7 +68,7 @@ def declare_rally(
         msg = "Cannot rally: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    _refuse_dead_rallier(participant.character_sheet)
+    refuse_who_cannot_act(participant.character_sheet)
 
     if ally is not None and ally.pk == participant.pk:
         msg = "Cannot rally yourself."
@@ -111,7 +114,7 @@ def join_and_declare_rally(
     """
     refuse_join(encounter, character_sheet)
     _refuse_closed_declaration(encounter)
-    _refuse_dead_rallier(character_sheet)
+    refuse_who_cannot_act(character_sheet)
     _refuse_absent_ally(encounter, ally)
     returning = CombatParticipant.objects.filter(
         encounter=encounter, character_sheet=character_sheet
@@ -125,15 +128,6 @@ def _refuse_closed_declaration(encounter: CombatEncounter) -> None:
     """Raise unless ``encounter`` is taking declarations."""
     if encounter.status != RoundStatus.DECLARING:
         msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
-
-
-def _refuse_dead_rallier(character_sheet: CharacterSheet) -> None:
-    """Raise when the rallier is dead."""
-    from world.vitals.services import is_dead  # noqa: PLC0415
-
-    if is_dead(character_sheet):
-        msg = "Cannot rally: character is dead."
         raise ValueError(msg)
 
 

@@ -3,7 +3,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 import pytest
 
@@ -64,8 +64,9 @@ from world.combat.services import (
     update_encounter_settings,
 )
 from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.tests.test_capability_gating import _make_unconscious_condition
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
-from world.conditions.services import get_active_conditions
+from world.conditions.services import apply_condition, get_active_conditions
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
@@ -793,6 +794,37 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
 
         fleer.refresh_from_db()
         assert fleer.status == ParticipantStatus.FLED
+
+    @tag("regression")
+    def test_a_coverer_knocked_out_after_declaring_adds_no_bonus(self) -> None:
+        """Regression for #6236. Her Cover bonus still went onto the flee roll."""
+        encounter, _ = self._make_encounter()
+        fleer = self._add_pc(encounter, role=self.fast_role)
+        out_cold = self._add_pc(encounter)
+        standing = self._add_pc(encounter)
+        config = self._seed_config()
+        escape = get_maneuver_effect(ManeuverEffectKey.COVER_ESCAPE_BONUS)
+        escape.base_value = self.COVER_ESCAPE
+        escape.save()
+
+        declare_cover(out_cold, fleer)
+        declare_cover(standing, fleer)
+        declare_flee(fleer)
+        apply_condition(out_cold.character_sheet.character, _make_unconscious_condition())
+
+        success = CheckOutcomeFactory(name="FleeTestCoverOutCold", success_level=0)
+        forced_result = make_check_result(
+            success.success_level, outcome=success, check_type=config.check_type
+        )
+        with patch(
+            "world.checks.consequence_resolution.perform_check",
+            return_value=forced_result,
+        ) as mock_check:
+            resolve_round(encounter)
+
+        mock_check.assert_called_once()
+        # One coverer is still standing, so the roll carries one Cover escape bonus.
+        self.assertEqual(mock_check.call_args.args[3], self.COVER_ESCAPE)
 
     def test_successful_flee_protects_from_same_round_npc_action(self) -> None:
         """A fleer who escapes before the NPC acts takes no damage this round."""

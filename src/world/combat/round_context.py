@@ -1020,7 +1020,8 @@ class CombatRoundContext(RoundContext):
 
         Returns ``1.0`` (no cover) whenever the encounter is not RESOLVING, the
         target has no ACTIVE participant, or no armed SUCCOR declaration names
-        them this round.
+        them this round. A succorer who cannot act (``can_act``: knocked
+        unconscious since she declared, so still ACTIVE) shelters no one.
         """
         from world.combat.constants import (  # noqa: PLC0415
             SUCCOR_BASE_FATIGUE_COST,
@@ -1033,6 +1034,7 @@ class CombatRoundContext(RoundContext):
             reaction_style_fit,
         )
         from world.fatigue.services import apply_fatigue  # noqa: PLC0415
+        from world.vitals.services import can_act  # noqa: PLC0415
 
         if self._encounter.status != RoundStatus.RESOLVING:
             return 1.0
@@ -1045,7 +1047,7 @@ class CombatRoundContext(RoundContext):
         if target_participant is None:
             return 1.0
 
-        action = (
+        actions = (
             CombatRoundAction.objects.filter(
                 participant__encounter=self._encounter,
                 round_number=self._encounter.round_number,
@@ -1054,8 +1056,9 @@ class CombatRoundContext(RoundContext):
                 participant__status=ParticipantStatus.ACTIVE,
             )
             .select_related("participant__character_sheet__character")
-            .first()
+            .order_by("pk")
         )
+        action = next((a for a in actions if can_act(a.participant.character_sheet)), None)
         if action is None:
             return 1.0
 

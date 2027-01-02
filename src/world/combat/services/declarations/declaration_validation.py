@@ -18,6 +18,7 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.magic.models import Technique
     from world.vitals.models import Wound
 
@@ -66,6 +67,15 @@ class RoundStepRefusedError(ValueError):
 
 # What a declaration or a round step says to someone unfit to act: the web's own line.
 CANNOT_ACT_SENTENCE = ActionDispatchError(ActionDispatchError.CANNOT_ACT).user_message
+
+
+def refuse_who_cannot_act(character_sheet: CharacterSheet) -> None:
+    """Refuse a declaration by a character who is dead or unconscious (#6236)."""
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    if not can_act(character_sheet):
+        raise ValueError(CANNOT_ACT_SENTENCE)
+
 
 _FIGHT_MOMENT_SENTENCES: dict[str, str] = {
     RoundStatus.DECLARING: "The fight is taking declarations right now.",

@@ -1,11 +1,15 @@
 """Tests for CombatRoundContext.get_cover_for resolving + caching Succor (#1744)."""
 
-from django.test import TestCase
+from unittest.mock import patch
+
+from django.test import TestCase, tag
 
 from world.combat.constants import CombatManeuver
 from world.combat.models import CombatRoundAction
 from world.combat.round_context import CombatRoundContext
 from world.combat.test_helpers import make_fight
+from world.combat.tests.test_capability_gating import _make_unconscious_condition
+from world.conditions.services import apply_condition
 from world.scenes.constants import RoundStatus
 
 
@@ -43,3 +47,26 @@ class CombatGetCoverForTests(TestCase):
 
         second = ctx.get_cover_for(target.character_sheet, damage_type=None)
         self.assertEqual(first, second)
+
+    @tag("regression")
+    def test_a_knocked_out_succorer_gives_no_cover(self) -> None:
+        """Regression for #6236. She still rolled to shelter her ally while out cold."""
+        fight = make_fight(pcs=2, status=RoundStatus.RESOLVING, opponents=0)
+        succorer, target = fight.participants
+        action = CombatRoundAction.objects.create(
+            participant=succorer,
+            round_number=fight.encounter.round_number,
+            maneuver=CombatManeuver.SUCCOR,
+            focused_ally_target=target,
+            is_ready=True,
+        )
+        apply_condition(succorer.character_sheet.character, _make_unconscious_condition())
+
+        with patch("world.combat.services.dispatch_succor", return_value=0.0) as dispatch:
+            cover = CombatRoundContext(target).get_cover_for(target.character_sheet, None)
+
+        # 1.0 is "no cover" (get_cover_for's docstring); 0.0 would be a full block.
+        self.assertEqual(cover, 1.0)
+        dispatch.assert_not_called()
+        action.refresh_from_db()
+        self.assertIsNone(action.succor_resolution)
