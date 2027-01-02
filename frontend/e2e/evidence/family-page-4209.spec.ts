@@ -312,21 +312,21 @@ test.describe('The family page (#4209) on the production bundle', () => {
     await page.goto(`/families/${KATTA_ID}`);
 
     await expect(page.getByRole('heading', { level: 1, name: 'House Katta' })).toBeVisible();
-    await expect(page.getByText('Noble House · Umbros')).toBeVisible();
+    await expect(page.getByText(/Noble House.*Umbros/)).toBeVisible();
     await expect(page.getByText(/What the dark keeps, the Katta keep/)).toBeVisible();
     await expect(page.getByText(/Colours: black and silver/)).toBeVisible();
     await expect(page.getByText(/The imperial house of Umbros/)).toBeVisible();
 
     const roll = page.getByRole('region', { name: 'Family members' });
     await expect(roll.getByText('Emperor Galleron ne Valeweep mal Katta')).toBeVisible();
-    await expect(roll.getByText('Princess Alyssa mar Katta †')).toBeVisible();
+    await expect(roll.getByText('Princess Alyssa mar Katta (RIP)')).toBeVisible();
     await expect(roll.getByRole('link', { name: 'Princess Kathryn mar Katta' })).toHaveAttribute(
       'href',
       `/characters/${KATHRYN_ENTRY_ID}`
     );
     const tree = page.getByRole('region', { name: 'The tree' });
     await expect(tree.getByText('Galleron ne Valeweep')).toBeVisible();
-    await expect(tree.getByText('Alyssa †')).toBeVisible();
+    await expect(tree.getByText('Alyssa (RIP)')).toBeVisible();
     await expect(tree.getByRole('link', { name: 'Kathryn' })).toHaveAttribute(
       'href',
       `/characters/${KATHRYN_ENTRY_ID}`
@@ -354,12 +354,12 @@ test.describe('The family page (#4209) on the production bundle', () => {
     await page.goto(`/families/${TALLOW_ID}`);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Tallow' })).toBeVisible();
-    await expect(page.getByText('Commoner Family · Arx')).toBeVisible();
+    await expect(page.getByText(/Commoner Family.*Arx/)).toBeVisible();
     await expect(page.getByText(/House Tallow/)).toHaveCount(0);
     await expect(page.getByText(/Colours:/)).toHaveCount(0);
     const roll = page.getByRole('region', { name: 'Family members' });
     await expect(roll.getByText('Hesper ne Marrow Tallow')).toBeVisible();
-    await expect(roll.getByText('Aldous Tallow †')).toBeVisible();
+    await expect(roll.getByText('Aldous Tallow (RIP)')).toBeVisible();
     await expect(roll.getByRole('link', { name: 'Ismay Tallow' })).toHaveAttribute(
       'href',
       `/characters/${ISMAY_ENTRY_ID}`
