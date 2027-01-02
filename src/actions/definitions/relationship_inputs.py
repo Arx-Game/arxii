@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.inputs.shapes import Shape
+from core.plain_names import called
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -111,7 +112,7 @@ class OwnTie(Shape):
             side = next((s for s in sides if s.target_companion_id == companion.pk), None)
             return [TieSubject(typed, side=side, companion=companion)]
         in_front = [s for s in sides if persona is not None and s.target_persona_id == persona.pk]
-        named = [s for s in sides if s.target_name.lower() == typed.lower()]
+        named = called(sides, typed, lambda s: [s.target_name])
         both = [s for s in named if s in in_front]
         side = next(iter(both or named or in_front), None)
         if side is None and persona is None:

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from actions.base import Action
 from actions.inputs.kinds import InputKind, Text
 from actions.types import ActionResult, TargetType
+from core.plain_names import plain
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -24,12 +25,12 @@ NAMES_SHOWN = 10
 
 def _rooms_of_people_named(listing: list[WhereRoom], name: str) -> dict[int, str]:
     """The rooms the where list shows a person of this name in, by room id."""
-    name = name.strip().lower()
+    name = plain(name.strip())
     return {
         room.room_id: f"{person.name}: {room.room_name}"
         for room in listing
         for person in room.people
-        if name in (person.name.lower(), person.first_name.lower())
+        if name in (plain(person.name), plain(person.first_name))
     }
 
 

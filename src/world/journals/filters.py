@@ -56,7 +56,7 @@ class JournalEntryFilter(django_filters.FilterSet):
     author = django_filters.NumberFilter(field_name="author_id")
     tag = django_filters.CharFilter(field_name="tags__name")
     writer = django_filters.CharFilter(
-        field_name="author__character__db_key", lookup_expr="icontains"
+        field_name="author__character__db_key", lookup_expr="plain_icontains"
     )
     about = django_filters.NumberFilter(method="filter_about")
     about_persona = django_filters.NumberFilter(field_name="about_persona_id")

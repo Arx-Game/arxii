@@ -16,7 +16,9 @@ class NPCAssetFilter(django_filters.FilterSet):
     endpoints `SubjectRefFields` already reuses.
     """
 
-    name = django_filters.CharFilter(field_name="asset_persona__name", lookup_expr="icontains")
+    name = django_filters.CharFilter(
+        field_name="asset_persona__name", lookup_expr="plain_icontains"
+    )
 
     class Meta:
         model = NPCAsset

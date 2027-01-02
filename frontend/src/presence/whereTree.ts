@@ -1,4 +1,5 @@
 import type { WhereRoom } from './api';
+import { plainName } from '@/lib/plainName';
 
 /** A place on the where list: an area, or several that hold nothing but the next one. */
 export interface WherePlace {
@@ -12,10 +13,10 @@ export interface WherePlace {
 
 /** The rooms where somebody's name holds `text` and, with `friendsOnly`, a friend is. */
 export function narrowed(rooms: WhereRoom[], text: string, friendsOnly: boolean): WhereRoom[] {
-  const sought = text.trim().toLowerCase();
+  const sought = plainName(text.trim());
   return rooms.filter((room) =>
     room.people.some(
-      (person) => person.name.toLowerCase().includes(sought) && (person.is_friend || !friendsOnly)
+      (person) => plainName(person.name).includes(sought) && (person.is_friend || !friendsOnly)
     )
   );
 }

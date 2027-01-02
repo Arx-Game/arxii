@@ -587,8 +587,8 @@ def search(q: str, *, limit: int = SEARCH_LIMIT) -> list[SearchHit]:
     q = (q or "").strip()
     if len(q) < SEARCH_MIN_CHARS:
         return []
-    people = Kinsperson.objects.filter(name__icontains=q).select_related("family")[:limit]
-    families = Family.objects.filter(name__icontains=q).select_related("kind")[:limit]
+    people = Kinsperson.objects.filter(name__plain_icontains=q).select_related("family")[:limit]
+    families = Family.objects.filter(name__plain_icontains=q).select_related("kind")[:limit]
     orgs = Organization.objects.filter(name__icontains=q).select_related("org_type")[:limit]
     titles = Title.objects.filter(name__icontains=q).select_related("realm", "house")[:limit]
     hits: list[SearchHit] = [

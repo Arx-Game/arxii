@@ -35,6 +35,7 @@ import { LabelsAndAp } from '../components/LabelsAndAp';
 import { TiePlate } from '../components/TiePlate';
 import { TieStream } from '../components/TieStream';
 import { TypePicker } from '../components/TypePicker';
+import { plainName } from '@/lib/plainName';
 
 export function TiePage() {
   const { id, tieId } = useParams();
@@ -134,9 +135,16 @@ function DeclareTie({
 
   const met = (useLocation().state as { face?: { id: number; name: string } } | null)?.face;
   const wanted = term.trim().toLowerCase();
-  const matches = wanted ? results.filter((result) => result.name.toLowerCase() === wanted) : [];
+  const spelled = wanted ? results.filter((result) => result.name.toLowerCase() === wanted) : [];
+  const matches =
+    wanted && spelled.length === 0
+      ? results.filter((result) => plainName(result.name) === plainName(wanted))
+      : spelled;
+  const metName = met?.name.trim().toLowerCase() ?? '';
+  const isMet =
+    metName === wanted || (spelled.length === 0 && plainName(metName) === plainName(wanted));
   const matched =
-    met && met.name.trim().toLowerCase() === wanted
+    met && isMet
       ? met
       : (matches.find((result) => result.id === preselectedId) ?? matches[0] ?? null);
 

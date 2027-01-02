@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.plain_names import plain
 from evennia_extensions.models import RoomProfile
 from web.api.mixins import ActingPersonaMixin
 from world.apartments.doors import without_apartments
@@ -20,8 +21,8 @@ class OnlineCharacterSearchAPIView(APIView):
     def get(self, request, *args, **kwargs):
         """Return list of online characters matching search term."""
         # In-memory session state, not a queryset
-        term = request.query_params.get("search", "").lower()  # noqa: USE_FILTERSET
-        names = [entry.name for entry in who_listing(request.user) if term in entry.name.lower()]
+        term = plain(request.query_params.get("search", ""))  # noqa: USE_FILTERSET
+        names = [entry.name for entry in who_listing(request.user) if term in plain(entry.name)]
         return Response([{"value": name, "label": name} for name in names])
 
 
@@ -31,7 +32,7 @@ class RoomCharacterSearchAPIView(ActingPersonaMixin, APIView):
     def get(self, request, *args, **kwargs):
         """Return list of room occupants matching search term."""
         # In-memory scene state iteration, not a queryset
-        term = request.query_params.get("search", "").lower()  # noqa: USE_FILTERSET
+        term = plain(request.query_params.get("search", ""))  # noqa: USE_FILTERSET
         persona = self.acting_persona
         if persona is None:
             return Response([])
@@ -57,7 +58,7 @@ class RoomCharacterSearchAPIView(ActingPersonaMixin, APIView):
             if persona is None:
                 continue
             name = obj_state.get_display_name(looker=caller_state)
-            if not term or term in name.lower():
+            if not term or term in plain(name):
                 results.append({"persona_id": persona.pk, "name": name})
         return Response(sorted(results, key=lambda row: (row["name"].lower(), row["persona_id"])))
 

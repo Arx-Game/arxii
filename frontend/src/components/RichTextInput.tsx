@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 
 import { ColorPicker } from './ColorPicker';
 import { NameAutocomplete } from './NameAutocomplete';
+import { plainName } from '@/lib/plainName';
 
 interface AutocompleteState {
   visible: boolean;
@@ -139,7 +140,7 @@ export function RichTextInput({
   const filteredItems = React.useMemo(() => {
     if (!autocompleteState?.visible || !autocompleteItems) return [];
     return autocompleteItems.filter((c) =>
-      c.name.toLowerCase().startsWith(autocompleteState.query.toLowerCase())
+      plainName(c.name).startsWith(plainName(autocompleteState.query))
     );
   }, [autocompleteState?.visible, autocompleteState?.query, autocompleteItems]);
 

@@ -74,6 +74,7 @@ class ArxiiConfig(AppConfig):
     def ready(self) -> None:
         """Run every ``world.*`` sub-package's ``ready()`` hook, in order."""
         _set_up_identity_map()
+        import core.plain_names  # noqa: F401, PLC0415 - registers the name lookups
         import world.agriculture.apps as agriculture_apps  # noqa: PLC0415
         import world.areas.apps as areas_apps  # noqa: PLC0415
         import world.assets.apps as assets_apps  # noqa: PLC0415

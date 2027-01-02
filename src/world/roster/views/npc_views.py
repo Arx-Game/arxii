@@ -177,7 +177,7 @@ class StoryNPCViewSet(
     pagination_class = NPCRosterPagination
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_class = NPCRosterFilterSet
-    search_fields = ["character_sheet__character__db_key"]
+    search_fields = ["character_sheet__character__db_key__plain_icontains"]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
     # -- scoping -------------------------------------------------------------

@@ -2373,6 +2373,15 @@ the selection (the room row excepted) whenever the session's scene id actually
 changes, since a selection pointing at a previous scene's thread set is unsafe to
 keep.
 
+**Accents do not matter in a typed name (#6285).** "Elodie" finds Élodie, and she is still shown
+with her accents. A name spelled exactly as typed wins, so an Elodie and an Élodie can both be
+reached. `core/plain_names.py` owns the comparison: `plain` for names in hand, `rows_called` and
+`called` for the exact spelling first, and the lookups `plain_iexact` and `plain_icontains` for a
+filter or a `search_fields` entry. The three person services and every search for a person use it. The
+web client compares with `frontend/src/lib/plainName.ts`.
+On PostgreSQL both lookups call the function `arxii_plain_name`, and the persona, kinsperson and
+object names are indexed by it (`world/scenes/sql/plain_names_forward.sql`).
+
 ### #2166 multi-character attention
 
 Cross-character attention routing so a player running several PCs at once

@@ -34,7 +34,10 @@ SERVICE_MODULES = (
 )
 
 _LOOKUPS = {"filter", "exclude", "get", "get_or_create", "Q", "get_object_or_404"}
-_OP = r"(__(exact|iexact|contains|icontains|startswith|istartswith|regex|iregex|in))?$"
+_OP = (
+    r"(__(exact|iexact|plain_iexact|contains|icontains|plain_icontains"
+    r"|startswith|istartswith|regex|iregex|in))?$"
+)
 _FACE_NAME = re.compile(rf"(^|_)personas?__name{_OP}")
 _REAL_NAME = re.compile(rf"(^|_)character__db_key{_OP}")
 _OWN_NAME = re.compile(rf"^name{_OP}")

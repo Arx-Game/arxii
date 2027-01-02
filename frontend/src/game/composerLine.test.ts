@@ -69,6 +69,17 @@ describe('readComposerLine (#4346)', () => {
       });
     });
 
+    it('addresses someone whose name has an accent, typed without it (#6285)', () => {
+      expect(readComposerLine('@eowyn nods.', here)).toMatchObject({
+        kind: 'prose',
+        targets: ['eowyn'],
+      });
+      expect(readComposerLine('@Eowyn, @Nyx nod.', here)).toMatchObject({
+        kind: 'prose',
+        targets: ['Eowyn', 'Nyx'],
+      });
+    });
+
     it('addresses several people here, each once', () => {
       expect(readComposerLine('@Nyx, @bob,@nyx waves', here)).toMatchObject({
         kind: 'prose',

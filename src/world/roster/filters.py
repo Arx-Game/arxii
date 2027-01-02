@@ -23,7 +23,7 @@ class RosterEntryFilterSet(django_filters.FilterSet):
     char_class = django_filters.CharFilter(method="filter_char_class")
     name = django_filters.CharFilter(
         field_name="character_sheet__character__db_key",
-        lookup_expr="icontains",
+        lookup_expr="plain_icontains",
     )
     roster = django_filters.NumberFilter(field_name="roster_id")
     realm = django_filters.CharFilter(method="filter_realm")
@@ -112,7 +112,7 @@ class RosterTenureFilterSet(django_filters.FilterSet):
         self, queryset: QuerySet[RosterTenure], name: str, value: str
     ) -> QuerySet[RosterTenure]:
         return queryset.filter(
-            roster_entry__character_sheet__character__db_key__icontains=value,  # noqa: PERSON_LOOKUP - roster browse
+            roster_entry__character_sheet__character__db_key__plain_icontains=value,  # noqa: PERSON_LOOKUP - roster browse
         )
 
 

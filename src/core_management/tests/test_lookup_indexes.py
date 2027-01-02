@@ -13,6 +13,7 @@ from django.test import TestCase, tag
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 
+from core.plain_names import plain
 from world.roster.models import Kinsperson
 from world.scenes.models import Interaction, Persona
 from world.scenes.play_views import _apply_conversation_bound
@@ -57,6 +58,39 @@ class LookupIndexTests(TestCase):
         for queryset, column in lookups:
             with self.subTest(model=queryset.model.__name__):
                 self._assert_indexed(queryset, column)
+
+    @tag("regression")
+    def test_a_name_typed_without_its_accents(self) -> None:
+        """Regression for #6285."""
+        lookups = [
+            Persona.objects.filter(name__plain_iexact="Elodie"),
+            Persona.objects.filter(name__plain_icontains="elodie"),
+            Kinsperson.objects.filter(name__plain_icontains="elodie"),
+            ObjectDB.objects.filter(db_key__plain_iexact="Elodie"),
+            ObjectDB.objects.filter(db_key__plain_icontains="elodie"),
+        ]
+        for queryset in lookups:
+            with self.subTest(query=str(queryset.query)[-80:]):
+                # PostgreSQL writes the function out in the plan.
+                self._assert_indexed(queryset, "translate(upper((")
+
+    @tag("regression")
+    def test_the_database_drops_the_accents_python_drops(self) -> None:
+        """Regression for #6285. Every accented Latin letter, and letters that keep theirs.
+
+        ẞ is left out: PostgreSQL has no capital for ß, with or without this.
+        """
+        letters = [chr(code) for code in (*range(0x00C0, 0x0250), *range(0x1E00, 0x1F00))]
+        letters.remove("ẞ")
+        letters += ["й", "が", "%", "_"]
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT letter, arxii_plain_name(letter) = arxii_plain_name(plain)"
+                " FROM unnest(%s::text[], %s::text[]) AS pair(letter, plain)",
+                [letters, [plain(letter) for letter in letters]],
+            )
+            differ = [letter for letter, same in cursor.fetchall() if not same]
+        self.assertEqual(differ, [])
 
     @tag("regression")
     def test_one_places_poses(self) -> None:

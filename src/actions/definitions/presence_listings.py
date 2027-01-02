@@ -14,6 +14,7 @@ from actions.base import Action
 from actions.definitions.friends import tenure_of
 from actions.inputs.kinds import Flag, InputKind, Text
 from actions.types import ActionResult, TargetType
+from core.plain_names import plain
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -81,12 +82,12 @@ class WhereAction(Action):
 
         # Viewer's account drives quiet-mode exemptions: people on your allowlist still show.
         rooms = where_listing(actor.active_account, tenure_of(actor))
-        name = str(kwargs.get("name") or "").strip().lower()
+        name = plain(str(kwargs.get("name") or "").strip())
         if kwargs.get("friends"):
             rooms = [room for room in rooms if any(p.is_friend for p in room.people)]
             nobody = "None of your friends are out in public spaces right now."
         elif name:
-            rooms = [room for room in rooms if any(name in p.name.lower() for p in room.people)]
+            rooms = [room for room in rooms if any(name in plain(p.name) for p in room.people)]
             nobody = "Nobody of that name is out in public spaces right now."
         else:
             nobody = "No one is out and about in public spaces right now."

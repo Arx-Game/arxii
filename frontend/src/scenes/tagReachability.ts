@@ -1,6 +1,7 @@
 import { fullNamesOf } from '@/game/composerLine';
 import type { RoomStateObject } from '@/hooks/types';
 import type { ViewerVenue } from './replyReachability';
+import { plainName } from '@/lib/plainName';
 
 export interface TagRefusal {
   reachable: boolean;
@@ -66,15 +67,19 @@ export function tagReachability(
     return REACHABLE;
   }
 
-  const byLowerName = new Map(
-    roomCharacters.flatMap((character) =>
-      fullNamesOf([character.name]).map((name) => [name.toLowerCase(), character] as const)
-    )
-  );
+  const spelled = (spelling: (name: string) => string) =>
+    new Map(
+      roomCharacters.flatMap((character) =>
+        fullNamesOf([character.name]).map((name) => [spelling(name), character] as const)
+      )
+    );
+  // A name spelled as typed wins over one that differs by an accent (#6285).
+  const byLowerName = spelled((name) => name.toLowerCase());
+  const byPlainName = spelled(plainName);
   const occupantOf = (name: string) =>
     firstTargetId !== undefined && name === targetNames[0]
       ? roomCharacters.find((character) => character.persona_id === firstTargetId)
-      : byLowerName.get(name.toLowerCase());
+      : (byLowerName.get(name.toLowerCase()) ?? byPlainName.get(plainName(name)));
 
   // Present in the room but not yet in the scene (#3867): a room-heard address
   // waits for their first pose. Checked before the place rule below because a

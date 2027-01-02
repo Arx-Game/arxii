@@ -26,6 +26,7 @@ from evennia.objects.models import ObjectDB
 from actions.kwarg_parsing import id_kwarg, wire_item_id
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.types import PersonInput
+from core.plain_names import SPELLINGS, plain
 from world.character_sheets.models import CharacterSheet
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
@@ -38,6 +39,7 @@ from world.scenes.name_search import (
     matches_typed_name,
     people_here,
     perceives,
+    rows_named,
     shown_name,
     worn_name,
     worn_persona,
@@ -119,11 +121,20 @@ def label_of(value: object) -> str:
 
 def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[str]]) -> list[T]:
     """The rows called ``wanted`` (any case), else the rows with a name it starts, else the rows
-    with a name that has a word it starts (``coin`` finds "Brass Coin")."""
-    wanted = wanted.strip().lower()
-    if not wanted:
+    with a name that has a word it starts (``coin`` finds "Brass Coin"). Accents matter only
+    where the name as typed finds something (#6285)."""
+    if not wanted.strip():
         return []
-    listed = [(row, [name.lower() for name in names(row)]) for row in rows]
+    named = [(row, list(names(row))) for row in rows]
+    for spelling in SPELLINGS:
+        found = _best_of([(row, [*map(spelling, each)]) for row, each in named], spelling(wanted))
+        if found:
+            return found
+    return []
+
+
+def _best_of[T](listed: list[tuple[T, list[str]]], wanted: str) -> list[T]:
+    wanted = wanted.strip()
     exact = [row for row, called in listed if wanted in called]
     if exact:
         return exact
@@ -323,11 +334,11 @@ def _called(actor: ObjectDB, typed: str, character: ObjectDB) -> bool:
     The face worn always answers to its name. The real name answers only where
     ``matches_typed_name`` lets the whole name reach the actor.
     """
-    wanted = typed.strip().lower()
+    wanted = plain(typed.strip())
     face = worn_persona(character)
-    if face is not None and face.name.lower().startswith(wanted):
+    if face is not None and plain(face.name).startswith(wanted):
         return True
-    return character.key.lower().startswith(wanted) and matches_typed_name(
+    return plain(character.key).startswith(wanted) and matches_typed_name(
         actor, character, character.key
     )
 
@@ -343,7 +354,7 @@ def _persons(actor: ObjectDB, characters: list[ObjectDB], typed: str) -> list[Pe
 def _people_called(actor: ObjectDB, text: str) -> list[PersonInput]:
     """The people in view whose name is ``text``, any case."""
     people = _characters_in_view(actor)
-    return _persons(actor, [each for each in people if matches_typed_name(actor, each, text)], text)
+    return _persons(actor, rows_named(actor, people, text, character=lambda each: each), text)
 
 
 def _people_starting(actor: ObjectDB, text: str) -> list[PersonInput]:

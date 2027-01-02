@@ -23,6 +23,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 from evennia.utils import search
 
+from core.plain_names import NAME_LOOKUPS, rows_called
 from world.character_sheets.models import CharacterSheet
 
 if TYPE_CHECKING:
@@ -99,12 +100,12 @@ def sheet_in_room_for_gm_tool(
 
 def sheets_by_real_name(typed: str) -> QuerySet[CharacterSheet]:
     """Every character whose real name is ``typed`` (any case), whatever face they wear."""
-    return CharacterSheet.objects.filter(character__db_key__iexact=typed)
+    return rows_called(CharacterSheet.objects.all(), "character__db_key", typed)
 
 
 def rows_by_real_name(queryset: QuerySet, sheet_field: str, typed: str) -> QuerySet:
     """The rows whose ``sheet_field`` character has the real name ``typed`` (any case)."""
-    return queryset.filter(**{f"{sheet_field}__character__db_key__iexact": typed})
+    return rows_called(queryset, f"{sheet_field}__character__db_key", typed)
 
 
 def sheet_by_any_name(typed: str) -> CharacterSheet | None:
@@ -112,13 +113,18 @@ def sheet_by_any_name(typed: str) -> CharacterSheet | None:
     name = typed.strip()
     if not name:
         return None
-    return (
-        CharacterSheet.objects.filter(
-            Q(character__db_key__iexact=name) | Q(personas__name__iexact=name)
+    for lookup in NAME_LOOKUPS:
+        sheet = (
+            CharacterSheet.objects.filter(
+                Q(**{f"character__db_key__{lookup}": name})
+                | Q(**{f"personas__name__{lookup}": name})
+            )
+            .distinct()
+            .first()
         )
-        .distinct()
-        .first()
-    )
+        if sheet is not None:
+            return sheet
+    return None
 
 
 # --- Which player, out of character only ---------------------------------------------
@@ -128,7 +134,10 @@ def objects_for_page(typed: str) -> list[ObjectDB]:
     """What ``page <typed>`` may mean: the real name or an alias, whatever is worn."""
     from world.apartments.doors import without_apartment_doors  # noqa: PLC0415
 
-    return without_apartment_doors(list(search.object_search(typed, exact=True)))
+    found = list(search.object_search(typed, exact=True))
+    if not found:
+        found = [sheet.character for sheet in sheets_by_real_name(typed)]
+    return without_apartment_doors(found)
 
 
 def player_tenure_behind(persona: Persona | None) -> RosterTenure | None:
