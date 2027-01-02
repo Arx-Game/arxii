@@ -256,7 +256,7 @@ def aoe_opponent_candidates(
 ) -> list[CombatOpponent]:
     """Opponents an AREA or FILTERED_GROUP technique would act on, before the reach filter.
 
-    - AREA: every ACTIVE opponent in the encounter (one query), minus the caster's own
+    - AREA: every ACTIVE opponent in the encounter, minus the caster's own
       body (a duel, or a cast at her, makes it an opponent) and any whose effective
       allegiance is ALLY_OF_CASTER (a summon or charmed NPC; Decision 4, #4091).
     - FILTERED_GROUP: the opponents stored in ``CombatRoundActionTarget``, falling back
@@ -273,13 +273,7 @@ def aoe_opponent_candidates(
     if technique.target_type == ActionTargetType.AREA:
         from world.npc_services.allegiance import effective_allegiances  # noqa: PLC0415
 
-        opponents = list(
-            CombatOpponent.objects.filter(
-                encounter=participant.encounter, status=OpponentStatus.ACTIVE
-            )
-            .exclude(objectdb=caster_od)
-            .order_by("pk")
-        )
+        opponents = participant.encounter.combat.active_opponents(excluding=caster_od)
         allegiances = effective_allegiances(opponents)
         opponents = [o for o in opponents if allegiances[o.pk] != Allegiance.ALLY_OF_CASTER]
         return _filter_by_target_prerequisites(caster_od, technique, opponents)

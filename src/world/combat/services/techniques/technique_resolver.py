@@ -700,7 +700,7 @@ class CombatTechniqueResolver:
         """Return the ordered list of CombatOpponents to act on for this action.
 
         - AREA: returns ALL ACTIVE opponents in the encounter, enumerated
-          directly from the encounter (one query, no join table required).
+          directly from the encounter (no join table required).
           The client does NOT need to enumerate them at declaration time —
           the encounter is the source of truth for "who is targetable".
         - FILTERED_GROUP: returns only the opponents stored in the
