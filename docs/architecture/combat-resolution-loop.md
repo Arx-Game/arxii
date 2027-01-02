@@ -551,15 +551,9 @@ _process_combo_outcomes
 _resolve_declared_challenges       # deferred challenge post-pass
 _resolve_clashes                   # clash opportunity detection + per-round drivers
 assess_break_bar                   # <-- moved here (was before _resolve_declared_challenges)
-_count_down_vulnerability_windows  # the windows open as the round began, less the held ones
 tick_round_for_targets(timing="end")
 _check_boss_transitions
 ```
-
-The vulnerability countdown sits here, after the round's attacks, and not at the top of the
-round: a window of N rounds is N rounds of attacks that meet it. Counting down after
-`assess_break_bar` keeps a boss in its window's last round out of that round's assessment, and
-a window the assessment just opened is not among those counted down.
 
 The reorder exists so the break bar's HOLD feed — a PC-side LOCK-flavor
 `Clash` win against the boss — can see this same round's resolution.
@@ -1393,7 +1387,7 @@ already_selected = CombatOpponentAction OR PendingOpponentAttack exists for this
 enc.status = RESOLVING; enc.save(...)
 round_number = enc.round_number
 _fire_round_start(enc, round_number)
-# ...note which vulnerability windows are open; they count down after assess_break_bar...
+# ...vulnerability countdown...
 _mature_pending_opponent_attacks(enc, round_number)  # NEW (#2637) — before the query below
 _mature_sustained_actions(enc, round_number)         # NEW (#2705) — same pass, right after
 # --- Build action lookups (queries CombatOpponentAction for this round) ---
