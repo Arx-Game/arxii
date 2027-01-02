@@ -356,12 +356,23 @@ ledger treatment as additions (see the skill's removal table and `intent-provena
 
 ## Fold In, Don't File
 
-Trivial review-surfaced gaps (a missing test, a dedup, a wiring nit) get fixed in
-the current branch/PR now or dropped — never filed as a follow-up issue, no
-exceptions. File only for something substantial enough to need its own PR
+Trivial review-surfaced gaps (a missing test, a dedup of the PR's own code, a wiring
+nit) get fixed in the current branch/PR now or dropped — never filed as a follow-up
+issue. Repeated code that was there before is the exception (below). File only for something substantial enough to need its own PR
 (separable system, scope beyond the current issue, a design question needing a
 human call), with the reason stated in the issue body. Overrides any skill step
 that says to file a follow-up — see `issue-to-merged-pr`'s SKILL.md for detail.
+
+**Mess that was there before the PR gets a follow-up issue, never a bigger PR**
+(owner ruling 2027-01-02: "it shouldn't be part of this PR, but you're repeating this
+pattern, make a followup issue for it"). The mess is code the diff edits or repeats:
+the same check or query in several places with no shared method yet, a tangled
+conditional, or related rows read or cleared by a raw queryset where a cached handler
+on the owner belongs. The PR body lists each one with its places. Whoever drives the PR
+adds them to the open issue for that pattern, or files one labeled `refactor` when a
+search finds none, and links it there. For an outside contributor's PR, that is the
+session reviewing it. What the PR itself adds twice, or a helper that already exists,
+is still fixed in the PR.
 
 **Keep a change small: less scope first, then a simpler build, and several PRs
 last** (owner ruling 2026-12-24, ADR-5804: a huge PR is "often a symptom of the

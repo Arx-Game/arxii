@@ -608,11 +608,17 @@ summary).
 **Trivial findings never get filed — fix now or drop, no exceptions**
 (CLAUDE.md "Fold In, Don't File"). This applies to task-review and
 whole-branch-review findings the same as PR-comment findings — a missing
-test for code this PR just wrote, a one-line dedup, an admin/serializer
+test for code this PR just wrote, a one-line dedup of its own code, an admin/serializer
 wiring nit: **fixed here, or dropped**, never deferred to an issue. Being
 correctly verified against code does not make something worth tracking —
 only substantial, separable scope does. Before opening the PR, loop back
 and address (or consciously drop) these findings directly.
+
+**Repeated or tangled code that was there before is the exception**: the same
+CLAUDE.md section says how it is listed in the PR body and added to an open `refactor`
+issue, or to a new one, without growing this PR. The entries come from the
+**For a follow-up issue** list of `lean-diff-reviewer`, and after the PR opens from
+the same list in GitHub's review (`references/pr-mergeability-checklist.md` section 4).
 
 Only file a follow-up for something that genuinely needs its own PR — a
 separable system, scope well beyond this issue, or an open design question
