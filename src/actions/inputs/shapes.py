@@ -26,7 +26,7 @@ from evennia.objects.models import ObjectDB
 from actions.kwarg_parsing import id_kwarg, wire_item_id
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.types import PersonInput
-from core.plain_names import plain
+from core.plain_names import SPELLINGS, plain
 from world.character_sheets.models import CharacterSheet
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
@@ -121,11 +121,20 @@ def label_of(value: object) -> str:
 
 def best_named[T](wanted: str, rows: Iterable[T], names: Callable[[T], Iterable[str]]) -> list[T]:
     """The rows called ``wanted`` (any case), else the rows with a name it starts, else the rows
-    with a name that has a word it starts (``coin`` finds "Brass Coin")."""
-    wanted = wanted.strip().lower()
-    if not wanted:
+    with a name that has a word it starts (``coin`` finds "Brass Coin"). Accents matter only
+    where the name as typed finds something (#6285)."""
+    if not wanted.strip():
         return []
-    listed = [(row, [name.lower() for name in names(row)]) for row in rows]
+    named = [(row, list(names(row))) for row in rows]
+    for spelling in SPELLINGS:
+        found = _best_of([(row, [*map(spelling, each)]) for row, each in named], spelling(wanted))
+        if found:
+            return found
+    return []
+
+
+def _best_of[T](listed: list[tuple[T, list[str]]], wanted: str) -> list[T]:
+    wanted = wanted.strip()
     exact = [row for row, called in listed if wanted in called]
     if exact:
         return exact

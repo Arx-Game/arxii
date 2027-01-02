@@ -12,9 +12,12 @@ from unittest.mock import MagicMock, patch
 from django.test import tag
 from evennia.utils.ansi import strip_ansi
 
+from actions.definitions.relationship_inputs import OwnTie
+from actions.inputs.shapes import best_named
 from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from world.messengers.factories import TransmissionMethodFactory
+from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.factories import SceneFactory
 from world.scenes.known_faces import contact_faces_named
 from world.scenes.real_person import objects_for_page, sheet_by_any_name
@@ -92,6 +95,34 @@ class ANameTypedWithoutItsAccents(JourneyCase):
             "/api/missives/addressees/", {"search": "elod"}
         )
         self.assertEqual([row["name"] for row in found.data], ["Élodie Béraud"])
+        found = self.api(self.account_of(self.wren)).get("/api/roster/entries/", {"name": "elod"})
+        self.assertEqual(
+            [row["character"]["name"] for row in found.data["results"]], ["Élodie Béraud"]
+        )
+
+    def test_a_tie_to_someone_elsewhere_is_named_by_either_spelling(self) -> None:
+        """Regression for #6285. Only the accented spelling named the tie."""
+        tie = CharacterRelationshipFactory(
+            source=self.wren.sheet_data, target=self.elodie.sheet_data
+        )
+        self.elodie.location = self.make_room("The Far Hall")
+        for typed in ("Élodie Béraud", "Elodie Beraud"):
+            with self.subTest(typed=typed):
+                self.assertEqual(
+                    [each.side for each in OwnTie().named(self.wren, typed, {})], [tie]
+                )
+
+    def test_a_name_on_a_list_of_her_own_is_found(self) -> None:
+        """Regression for #6285. An input that picks a person from a list (an ally, a tie)."""
+        for typed in ("Élodie Béraud", "elodie beraud", "Elodie", "beraud"):
+            with self.subTest(typed=typed):
+                self.assertEqual(
+                    best_named(typed, ["Élodie Béraud", "Wren"], lambda name: [name]),
+                    ["Élodie Béraud"],
+                )
+        self.assertEqual(
+            best_named("Elodie", ["Élodie", "Elodie"], lambda name: [name]), ["Elodie"]
+        )
 
     def test_the_exact_spelling_wins(self) -> None:
         """Regression for #6285. Two people whose names differ by an accent are both reached."""

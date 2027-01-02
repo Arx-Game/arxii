@@ -16,6 +16,7 @@ from actions.inputs.kinds import Flag, InputKind, Number, Record, Target, sent_a
 from actions.inputs.shapes import FaceScope, KnownFace, NamedRow, Shape
 from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
+from core.plain_names import called
 from world.magic.models import Thread
 from world.progression.models import ClassLevelUnlock
 from world.skills.models import Skill, Specialization, TrainingAllocation
@@ -657,13 +658,13 @@ class TaughtStudent(Shape):
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         name, _, skill = text.partition("/")
-        name, skill = name.strip().lower(), skill.strip().lower()
-        if not name:
+        skill = skill.strip().lower()
+        if not name.strip():
             return []
+        rows = [r for r in self._rows(actor) if not skill or r.skill_name.lower() == skill]
         return [
             MentoringChoice(row.allocation_id, _student_label(row))
-            for row in self._rows(actor)
-            if row.student_name.lower() == name and (not skill or row.skill_name.lower() == skill)
+            for row in called(rows, name, lambda row: [row.student_name])
         ]
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:

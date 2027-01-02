@@ -62,27 +62,48 @@ def _pattern(typed: str) -> str:
 
 
 class _PlainLookup(Lookup):
-    """A case-insensitive regular expression built from the typed text."""
+    """``arxii_plain_name`` on both sides, the expression the name indexes are built on.
 
-    template = "{}"
+    The function is in ``world/scenes/sql/plain_names_forward.sql``. SQLite, the fast test
+    tier, has no such function and matches a regular expression instead.
+    """
 
-    def as_sql(self, compiler: Any, connection: Any) -> tuple[str, Any]:
+    sql: str
+    regex: str
+
+    def _typed(self) -> str:
         if len(self.rhs) > _LONGEST_NAME:
             raise EmptyResultSet
-        return IRegex(self.lhs, self.template.format(_pattern(self.rhs))).as_sql(
-            compiler, connection
-        )
+        return unicodedata.normalize("NFC", self.rhs)
+
+    def as_sql(self, compiler: Any, connection: Any) -> tuple[str, Any]:
+        typed = self._typed()
+        lhs, params = self.process_lhs(compiler, connection)
+        return self.sql.format(lhs), [*params, self.as_param(typed, connection)]
+
+    def as_param(self, typed: str, _connection: Any) -> str:
+        return typed
+
+    def as_sqlite(self, compiler: Any, connection: Any) -> tuple[str, Any]:
+        pattern = self.regex.format(_pattern(self._typed()))
+        return IRegex(self.lhs, pattern).as_sql(compiler, connection)
 
 
 @CharField.register_lookup
 class PlainIExact(_PlainLookup):
     lookup_name = "plain_iexact"
-    template = r"\A{}\Z"
+    sql = "arxii_plain_name({}) = arxii_plain_name(%s)"
+    regex = r"\A{}\Z"
 
 
 @CharField.register_lookup
 class PlainIContains(_PlainLookup):
     lookup_name = "plain_icontains"
+    sql = "arxii_plain_name({}) LIKE arxii_plain_name(%s)"
+    regex = "{}"
+
+    def as_param(self, typed: str, connection: Any) -> str:
+        return f"%{connection.ops.prep_for_like_query(typed)}%"
 
 
 def rows_called(queryset: QuerySet, name_field: str, typed: str) -> QuerySet:
@@ -95,10 +116,10 @@ def rows_called(queryset: QuerySet, name_field: str, typed: str) -> QuerySet:
 
 def called[T](rows: Iterable[T], typed: str, names_of: Callable[[T], Iterable[str]]) -> list[T]:
     """The ``rows`` one of whose names is ``typed``: as spelled, else whatever the accents."""
-    named = [(row, list(names_of(row))) for row in rows]
+    rows = list(rows)
     for spelling in SPELLINGS:
         wanted = spelling(typed.strip())
-        found = [row for row, names in named if wanted in map(spelling, names)]
+        found = [row for row in rows if wanted in map(spelling, names_of(row))]
         if found:
             return found
     return []

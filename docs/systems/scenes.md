@@ -2379,6 +2379,8 @@ reached. `core/plain_names.py` owns the comparison: `plain` for names in hand, `
 `called` for the exact spelling first, and the lookups `plain_iexact` and `plain_icontains` for a
 filter or a `search_fields` entry. The three person services and every search for a person use it. The
 web client compares with `frontend/src/lib/plainName.ts`.
+On PostgreSQL both lookups call the function `arxii_plain_name`, and the persona, kinsperson and
+object names are indexed by it (`world/scenes/sql/plain_names_forward.sql`).
 
 ### #2166 multi-character attention
 
