@@ -1576,9 +1576,7 @@ def _detect_lock_escaping(
             continue
 
         template = entry.conditions_applied.filter(is_clash_lock=True).first()
-        threshold = (
-            template.clash_lock_strength or _DEFAULT_THRESHOLD if template else _DEFAULT_THRESHOLD
-        )
+        threshold = (template and template.clash_lock_strength) or _DEFAULT_THRESHOLD
         for participant in npc_action.targets.select_related("character_sheet").order_by("pk"):
             grip = _escaping_clash_grip(participant, npc_action, template)
             if template and not grip:
