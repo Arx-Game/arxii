@@ -47,7 +47,7 @@ class MissiveFilterSet(django_filters.FilterSet):
 
 class MissiveAddresseeFilterSet(django_filters.FilterSet):
     search = django_filters.CharFilter(
-        field_name="name", lookup_expr="icontains", required=True, min_length=2
+        field_name="name", lookup_expr="plain_icontains", required=True, min_length=2
     )
 
     class Meta:

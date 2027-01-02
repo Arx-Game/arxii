@@ -7,6 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 from commands.exceptions import CommandError
+from core.plain_names import plain
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -83,7 +84,7 @@ def _name_at(text: str, start: int, names: Iterable[str]) -> str | None:
         spelled = text[start:end]
         if (
             len(name) > len(longest)
-            and spelled.lower() == name.lower()
+            and plain(spelled) == plain(name)
             and _TARGET_WORD_RE.match(text, end) is None
         ):
             longest = spelled

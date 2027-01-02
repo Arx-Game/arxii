@@ -33,6 +33,7 @@ import { allAnswered, splitAnswers, withoutOutdated } from '../answers';
 import type { FieldValues } from '../answers';
 import type { RitualWithSchema } from '../types';
 import type { RitualSessionDraft } from '../api';
+import { plainName } from '@/lib/plainName';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -76,10 +77,10 @@ function usePresentMatches(query: string): PersonaOption[] {
     const active = state.game.active;
     return (active && state.game.sessions[active]?.room?.characters) || NO_ROOM_CHARACTERS;
   });
-  const typed = query.trim().toLowerCase();
+  const typed = plainName(query.trim());
   if (typed.length < MIN_QUERY_LENGTH) return [];
   return characters.flatMap((c) =>
-    c.persona_id != null && c.name.toLowerCase().includes(typed)
+    c.persona_id != null && plainName(c.name).includes(typed)
       ? [{ id: c.persona_id, name: c.name }]
       : []
   );

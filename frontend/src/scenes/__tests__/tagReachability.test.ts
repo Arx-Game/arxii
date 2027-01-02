@@ -37,6 +37,14 @@ describe('tagReachability', () => {
     );
   });
 
+  it('knows a name typed without its accents, the exact spelling first (#6285)', () => {
+    const venue = { isAtPlace: false, currentPlaceId: null, currentPlaceName: null };
+    const accented = { ...newcomer, name: 'Élodie' };
+    const plain = { ...vayne, name: 'Elodie' };
+    expect(tagReachability(['Elodie'], [...room, accented], 'pose', venue).reachable).toBe(false);
+    expect(tagReachability(['Elodie'], [plain, accented], 'pose', venue).reachable).toBe(true);
+  });
+
   it('still reaches the threshold by whisper (#3867)', () => {
     const result = tagReachability(['Nyx'], [...room, newcomer], 'whisper', {
       isAtPlace: false,

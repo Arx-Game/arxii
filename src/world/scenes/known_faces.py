@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db.models import F, Q
 
+from core.plain_names import called, plain, rows_called
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
 from world.scenes.name_search import finds_by_real_name, worn_persona_of_sheet
@@ -76,7 +77,7 @@ def faces_named(typed: str) -> list[Persona]:
     if not wanted:
         return []
     return _best_first(
-        Persona.objects.filter(name__iexact=wanted).select_related("character_sheet")
+        rows_called(Persona.objects.select_related("character_sheet"), "name", wanted)
     )
 
 
@@ -95,7 +96,7 @@ def listed_faces_named(typed: str) -> list[Persona]:
     wanted = typed.strip()
     if not wanted:
         return []
-    return list(listed_faces().filter(name__iexact=wanted).select_related("character_sheet"))
+    return list(rows_called(listed_faces().select_related("character_sheet"), "name", wanted))
 
 
 def browsable_by(queryset: QuerySet[Persona], account: Any) -> QuerySet[Persona]:
@@ -134,7 +135,7 @@ def contact_faces_named(typed: str) -> list[Persona]:
     if not wanted:
         return []
     return _best_first(
-        contact_faces().filter(name__iexact=wanted).select_related("character_sheet")
+        rows_called(contact_faces().select_related("character_sheet"), "name", wanted)
     )
 
 
@@ -171,23 +172,22 @@ def matches_face_name(viewer: ObjectDB, face: Persona, typed: str) -> bool:
     The face's own name always matches. The character's real name matches only where the
     viewer may know who is behind that face.
     """
-    wanted = typed.strip().lower()
+    wanted = plain(typed.strip())
     if not wanted:
         return False
-    if face.name.lower() == wanted:
+    if plain(face.name) == wanted:
         return True
     knows = finds_by_real_name(viewer) or identity_revealed_to_viewer(
         face, viewer_sheet=viewer.character_sheet
     )
-    return knows and face.character_sheet.character.key.lower() == wanted
+    return knows and plain(face.character_sheet.character.key) == wanted
 
 
 def rows_with_face_named(
     rows: Iterable[Any], typed: str, *, face: Callable[[Any], Persona | None]
 ) -> list[Any]:
     """The ``rows`` whose face is called ``typed`` (any case). ``face`` reads a row's face."""
-    wanted = typed.strip().lower()
-    return [row for row in rows if (persona := face(row)) and persona.name.lower() == wanted]
+    return called(rows, typed, lambda row: [persona.name] if (persona := face(row)) else [])
 
 
 def filter_by_face_name(queryset: QuerySet, face_field: str, typed: str) -> QuerySet:
@@ -195,4 +195,4 @@ def filter_by_face_name(queryset: QuerySet, face_field: str, typed: str) -> Quer
 
     For a command that names a face on rows it already holds (a block, a mute, an asset).
     """
-    return queryset.filter(**{f"{face_field}__name__iexact": typed})
+    return rows_called(queryset, f"{face_field}__name", typed)

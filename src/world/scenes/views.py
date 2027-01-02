@@ -645,7 +645,7 @@ class PersonaViewSet(
     serializer_class = PersonaSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_class = PersonaFilter
-    search_fields = ["name"]
+    search_fields = ["name__plain_icontains"]
     pagination_class = PersonaPagination
     permission_classes = [CanCreatePersonaInScene]
 

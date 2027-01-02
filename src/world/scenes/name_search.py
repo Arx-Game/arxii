@@ -25,13 +25,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from core.plain_names import NAME_LOOKUPS, SPELLINGS, called, plain
 from core_management.permissions import is_staff_observer
 from typeclasses.characters import Character
 from typeclasses.mixins import perceived_by
 from world.conditions.services import can_perceive
 from world.scenes.models import Persona
 from world.scenes.persona_display import identity_revealed_to_viewer, resolve_display_for_viewer
-from world.scenes.real_person import gm_tool_asking
+from world.scenes.real_person import gm_tool_asking, sheets_by_real_name
 from world.scenes.services import active_persona_for_sheet, same_face_for
 
 if TYPE_CHECKING:
@@ -137,23 +138,32 @@ def _matching_worn_names(
     Evennia prefers an exact match and falls back to a prefix; this does the same.
     """
     wanted = searchdata.strip().lower()
-    named = [(c, p.name.lower()) for c in characters if (p := worn_persona(c)) is not None]
-    exact_matches = [c for c, name in named if name == wanted]
-    if exact_matches or exact:
-        return exact_matches
-    return [c for c, name in named if name.startswith(wanted)]
+    named = [(c, [p.name.lower()]) for c in characters if (p := worn_persona(c)) is not None]
+    return _whole_or_started(named, wanted, exact=exact)
+
+
+def _whole_or_started(
+    named: list[tuple[ObjectDB, list[str]]], wanted: str, *, exact: bool
+) -> list[ObjectDB]:
+    """The characters one of whose names is ``wanted``, else (not ``exact``) starts with it."""
+    whole = [c for c, names in named if wanted in names]
+    if whole or exact:
+        return whole
+    return [c for c, names in named if any(name.startswith(wanted) for name in names)]
 
 
 def _globally_worn(searchdata: str) -> list[ObjectDB]:
     """Every character now wearing a persona named ``searchdata`` (a global search is exact)."""
-    personas = Persona.objects.filter(name__iexact=searchdata.strip()).select_related(
-        "character_sheet__character"
-    )
-    return [
-        persona.character_sheet.character
-        for persona in personas
-        if active_persona_for_sheet(persona.character_sheet).pk == persona.pk
-    ]
+    personas = Persona.objects.select_related("character_sheet__character")
+    for lookup in NAME_LOOKUPS:
+        worn = [
+            persona.character_sheet.character
+            for persona in personas.filter(**{f"name__{lookup}": searchdata.strip()})
+            if active_persona_for_sheet(persona.character_sheet).pk == persona.pk
+        ]
+        if worn:
+            return worn
+    return []
 
 
 def names_reaching(viewer: ObjectDB, character: ObjectDB) -> Iterator[str]:
@@ -203,10 +213,10 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     rules to a search. Here a mask also matches by the words the viewer sees in place of a
     name, which a search does not match (#5703).
     """
-    wanted = typed.strip().lower()
+    wanted = plain(typed.strip())
     if not wanted:
         return False
-    return any(name.lower() == wanted for name in names_reaching(viewer, character))
+    return any(plain(name) == wanted for name in names_reaching(viewer, character))
 
 
 def someone_called(viewer: ObjectDB, people: list[ObjectDB], typed: str) -> ObjectDB | None:
@@ -216,16 +226,22 @@ def someone_called(viewer: ObjectDB, people: list[ObjectDB], typed: str) -> Obje
     it is a word of one person's name only. The web composer takes any such word for somebody
     here (``personWords`` in ``frontend/src/game/composerLine.ts``).
     """
-    whole = next((each for each in people if matches_typed_name(viewer, each, typed)), None)
-    if whole is not None:
-        return whole
-    word = typed.strip().lower()
-    called = [
-        each
-        for each in people
-        if any(word in _NAME_WORD.findall(name.lower()) for name in names_reaching(viewer, each))
-    ]
-    return called[0] if len(called) == 1 else None
+    if not typed.strip():
+        return None
+    named = [(each, list(names_reaching(viewer, each))) for each in people]
+    for spelling in SPELLINGS:
+        wanted = spelling(typed.strip())
+        whole = [each for each, names in named if wanted in map(spelling, names)]
+        if whole:
+            return whole[0]
+        by_word = [
+            each
+            for each, names in named
+            if any(wanted in _NAME_WORD.findall(spelling(name)) for name in names)
+        ]
+        if len(by_word) == 1:
+            return by_word[0]
+    return None
 
 
 def face_called(viewer: ObjectDB, character: ObjectDB, typed: str) -> Persona:
@@ -234,13 +250,15 @@ def face_called(viewer: ObjectDB, character: ObjectDB, typed: str) -> Persona:
     A record is about the face that was named: the character's own face when the viewer
     typed their real name and may know it, otherwise the face worn now.
     """
-    wanted = typed.strip().lower()
     sheet = character.character_sheet
     worn = active_persona_for_sheet(sheet)
-    if worn.name.lower().startswith(wanted):
-        return worn
-    if _knows_real_name(viewer, character) and character.key.lower().startswith(wanted):
-        return sheet.primary_persona
+    knows = _knows_real_name(viewer, character)
+    for spelling in SPELLINGS:
+        wanted = spelling(typed.strip())
+        if spelling(worn.name).startswith(wanted):
+            return worn
+        if knows and spelling(character.key).startswith(wanted):
+            return sheet.primary_persona
     return worn
 
 
@@ -255,7 +273,9 @@ def rows_named(
 
     ``character`` reads a row's character, for example ``lambda p: p.character_sheet.character``.
     """
-    return [row for row in rows if matches_typed_name(viewer, character(row), typed)]
+    if not typed.strip():
+        return []
+    return called(rows, typed, lambda row: names_reaching(viewer, character(row)))
 
 
 def narrow_to_worn_names(
@@ -290,4 +310,36 @@ def narrow_to_worn_names(
         searchdata,
         exact=exact or candidates is None,
     )
-    return kept + [c for c in by_face if c not in kept]
+    matched = kept + [c for c in by_face if c not in kept]
+    return matched or _found_without_accents(searcher, searchdata, candidates, exact=exact)
+
+
+def _found_without_accents(
+    searcher: ObjectDB,
+    searchdata: str,
+    candidates: Iterable[ObjectDB] | None,
+    *,
+    exact: bool,
+) -> list[ObjectDB]:
+    """Whom a search that matched nothing finds once accents stop mattering (#6285).
+
+    The same names reach the same people as in ``narrow_to_worn_names``: the worn face by its
+    name or the start of it, and, where the searcher may know it, the real name or the start of
+    any word of it, as Evennia matches one. A global search takes whole names only.
+    """
+    if candidates is None:
+        by_real_name = (sheet.character for sheet in sheets_by_real_name(searchdata.strip()))
+        known = [each for each in by_real_name if _knows_real_name(searcher, each)]
+        return list(dict.fromkeys([*_globally_worn(searchdata), *known]))
+
+    named = []
+    for each in candidates:
+        face = None if each.character_sheet is None else worn_persona(each)
+        if face is None:
+            continue
+        names = [plain(face.name)]
+        if _knows_real_name(searcher, each):
+            words = plain(each.key).split()
+            names += [" ".join(words[start:]) for start in range(len(words))]
+        named.append((each, names))
+    return _whole_or_started(named, plain(searchdata.strip()), exact=exact)

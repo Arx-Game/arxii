@@ -36,6 +36,7 @@ import type { PosthumousOverride } from '../api';
 import type { JournalEntryFieldsValue } from '../entryFields';
 import { FIELD_INPUT_CLASS, FIELD_LABEL_CLASS } from '../fieldClasses';
 import { PillButton } from './Pill';
+import { plainName } from '@/lib/plainName';
 
 export interface JournalEntryFieldsProps {
   value: JournalEntryFieldsValue;
@@ -53,9 +54,13 @@ export function JournalEntryFields({ value, onChange, showAfterDeath }: JournalE
   // A typed name is somebody only on an exact match against what the search has
   // answered with so far; both sides move, so this is derived, never latched.
   const match = useMemo(() => {
-    const wanted = value.aboutTerm.trim().toLowerCase();
+    const wanted = value.aboutTerm.trim();
     if (!wanted) return null;
-    return results.find((result) => result.name.toLowerCase() === wanted) ?? null;
+    return (
+      results.find((result) => result.name.toLowerCase() === wanted.toLowerCase()) ??
+      results.find((result) => plainName(result.name) === plainName(wanted)) ??
+      null
+    );
   }, [value.aboutTerm, results]);
   const matchPersonaId = match?.id ?? null;
   const matchName = match?.name ?? '';

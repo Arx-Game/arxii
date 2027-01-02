@@ -112,17 +112,17 @@ class CovenantMember(Shape):
         text: str,
         bound: dict[str, Any],
     ) -> list[Any]:
-        from world.scenes.name_search import face_called, matches_typed_name  # noqa: PLC0415
+        from world.scenes.name_search import face_called, rows_named  # noqa: PLC0415
 
         typed = text.strip()
-        found = []
-        for row in self._rows(actor):
-            character = row.character_sheet.character
-            if matches_typed_name(actor, character, typed) and (
-                face_called(actor, character, typed).pk == row.sworn_as_id
-            ):
-                found.append(row)
-        return found
+        rows = rows_named(
+            actor, self._rows(actor), typed, character=lambda row: row.character_sheet.character
+        )
+        return [
+            row
+            for row in rows
+            if face_called(actor, row.character_sheet.character, typed).pk == row.sworn_as_id
+        ]
 
     def lookup_id(
         self,

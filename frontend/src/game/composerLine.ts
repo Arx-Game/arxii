@@ -27,6 +27,8 @@
  * yet: there the line is prose, unless its `@` word is a command.
  */
 
+import { plainName } from '@/lib/plainName';
+
 /** A name character, as Python's Unicode `\w` plus the hyphen the server's token allows. */
 const NAME_CHARS = '[\\p{L}\\p{N}_-]+';
 /** One word of a name, read at a given place in the line. */
@@ -105,7 +107,7 @@ export function fullNamesOf(people: readonly string[]): string[] {
 function personWords(fullNames: readonly string[]): Set<string> {
   const words = new Set<string>();
   for (const fullName of fullNames) {
-    const name = fullName.toLowerCase();
+    const name = plainName(fullName);
     words.add(name);
     words.add(name.replace(/\s+/g, '-'));
     for (const word of name.match(NAME_WORD) ?? []) words.add(word);
@@ -126,7 +128,7 @@ function longestSpelled(line: string, start: number, names: readonly string[]): 
     if (name.length <= longest.length) continue;
     const end = start + name.length;
     const spelled = line.slice(start, end);
-    if (spelled.toLowerCase() === name.toLowerCase() && !matchAt(WORD_THERE, line, end)) {
+    if (plainName(spelled) === plainName(name) && !matchAt(WORD_THERE, line, end)) {
       longest = spelled;
     }
   }
@@ -193,7 +195,7 @@ function heldForWord(word: string, settled: boolean): ComposerLine {
 
 /** A list addresses people only: every name must be present. */
 function readTargetList(trimmed: string, names: string[], people: Set<string>): ComposerLine {
-  const missing = names.filter((name) => !people.has(name.toLowerCase()));
+  const missing = names.filter((name) => !people.has(plainName(name)));
   if (missing.length === 0) return prose(trimmed, trimmed, uniqueNames(names));
   return {
     kind: 'held',
@@ -220,7 +222,7 @@ function readAtLine(trimmed: string, context: ComposerLineContext): ComposerLine
   // Where `@` addresses nobody, or the room is not known, nobody can be absent.
   const here = context.addressing && context.people ? fullNamesOf(context.people) : null;
   const people = here ? personWords(here) : null;
-  const isPerson = (name: string) => people?.has(name.toLowerCase()) ?? false;
+  const isPerson = (name: string) => people?.has(plainName(name)) ?? false;
 
   const names = targetNames(trimmed, here ?? []);
   const word = names?.[0] ?? matchAt(WORD_THERE, trimmed, 1);

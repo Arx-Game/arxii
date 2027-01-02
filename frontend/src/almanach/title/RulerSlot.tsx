@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { useAlmanachMutation, useHouseDocument } from '../queries';
 import { personUrl } from '../shared/tier';
 import type { AlmanachFamilyNode } from '../types';
+import { plainName } from '@/lib/plainName';
 
 interface RulerSlotProps {
   titleId: number;
@@ -55,11 +56,11 @@ export function RulerSlot({ titleId, houseId, holderId, holderName }: RulerSlotP
       union.member_ids.forEach((id) => weddedIds.add(id));
     }
   }
-  const needle = q.trim().toLowerCase();
+  const needle = plainName(q.trim());
   const roll = nodes
     .filter((node) => node.id !== holderId)
     .filter((node) => memberIds.has(node.id) || weddedIds.has(node.id))
-    .filter((node) => needle === '' || node.name.toLowerCase().includes(needle))
+    .filter((node) => needle === '' || plainName(node.name).includes(needle))
     .sort((a, b) => Number(isDead(a)) - Number(isDead(b)) || a.name.localeCompare(b.name));
 
   const close = () => {
