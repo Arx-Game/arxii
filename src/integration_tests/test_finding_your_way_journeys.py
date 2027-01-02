@@ -406,8 +406,8 @@ class ThroughACityGate(_TownWithATavern):
         super().setUp()
         self.kind = PortalAnchorKindFactory(
             name="Old Gate",
-            departure_verb="vanishes into the light of",
-            arrival_verb="stumbles out of the light of",
+            departure_verb="vanishes into",
+            arrival_verb="stumbles out of",
             gifted_anima_cost=1,
             hub_room=self.taproom,
         )
@@ -435,15 +435,15 @@ class ThroughACityGate(_TownWithATavern):
         self.assertTrue(result.success, result.message)
         self.assertEqual(self.ysmay.location, self.taproom.objectdb)
         self.assertEqual(self.anima(), 1)
-        self.assertTold(self.cole, "Ysmay vanishes into the light of the harbor gate.")
-        self.assertTold(self.bram, "Ysmay stumbles out of the light of the hub gate.")
+        self.assertTold(self.cole, "Ysmay vanishes into the harbor gate.")
+        self.assertTold(self.bram, "Ysmay stumbles out of the hub gate.")
 
         self.assertEqual(self.offered(self.ysmay), ["Gate", "Yard"])
         self.telnet(self.ysmay, "portal to gate")
         self.assertEqual(self.ysmay.location, self.gate.objectdb)
         self.assertEqual(self.anima(), 0)
-        self.assertTold(self.bram, "Ysmay vanishes into the light of the hub gate.")
-        self.assertTold(self.cole, "Ysmay stumbles out of the light of the harbor gate.")
+        self.assertTold(self.bram, "Ysmay vanishes into the hub gate.")
+        self.assertTold(self.cole, "Ysmay stumbles out of the harbor gate.")
 
     def test_no_gate_joins_two_cities(self) -> None:
         result = self.web(self.ysmay, "travel_to", target=self.yard.pk).detail
@@ -460,6 +460,33 @@ class ThroughACityGate(_TownWithATavern):
         self.assertEqual(self.offered(self.cole), [])
         self.assertIn("No portal of yours", self.telnet(self.cole, "portal to taproom"))
         self.assertEqual(self.cole.location, self.gate.objectdb)
+
+    def test_a_second_gate_of_a_city_only_leads_out(self) -> None:
+        staff = self.account_of(self.cole)
+        staff.is_staff = True
+        staff.save()
+        staff_room = {"room_id": self.yard.pk, "kind_name": "Old Gate", "name": "the old gate"}
+        for _ in range(2):  # taken down and put up again under the same key
+            old = PortalAnchor.objects.active().get(room_profile=self.yard)
+            self.web(self.cole, "staff_remove_portal_anchor", anchor_id=old.pk)
+            placed = self.web(
+                self.cole, "staff_place_portal_anchor", **staff_room, is_network_open=False
+            ).detail
+            self.assertTrue(placed.success, placed.message)
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=self.yard,
+            holder_persona=self.ysmay.sheet_data.primary_persona,
+        )
+        self.web(self.ysmay, "travel_to", target=self.taproom.pk)
+        self.assertEqual(self.offered(self.ysmay), ["Gate"])
+        self.assertIn("No portal of yours", self.telnet(self.ysmay, "portal to yard"))
+
+        self.ysmay.move_to(self.yard.objectdb, quiet=True)
+        self.assertEqual(self.offered(self.ysmay), ["Taproom"])
+        self.telnet(self.ysmay, "portal to taproom")
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.assertTold(self.bram, "Ysmay stumbles out of the hub gate.")
 
     def test_staff_cannot_remove_the_hub_room(self) -> None:
         staff = self.account_of(self.cole)

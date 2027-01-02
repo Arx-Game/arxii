@@ -5886,7 +5886,9 @@ governed entirely by the anchor's own openness/standing gate, #2222 Decision 5b)
 3. The **destination** room carries an active `PortalAnchor` of the same kind.
 4. That destination anchor is **open-or-standing**: `is_network_open=True`, OR the
    traveler holds owner/tenant standing at the destination room
-   (`world.locations.services.is_owner`/`is_tenant`).
+   (`world.locations.services.is_owner`/`is_tenant`). Standing does not open a city gate:
+   with `is_network_open=False` it only leads out. Staff set this with "Leads out only" when
+   they place it, so a city can have more than one gate to Arx while Arx leads to one of them.
 5. If the kind has a `hub_room`, that room is one end of the trip.
 
 **Services** (`world/magic/services/portal_travel.py`):

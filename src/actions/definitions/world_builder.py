@@ -2848,8 +2848,9 @@ class StaffPlacePortalAnchorAction(_WorldBuilderAction):
     """Install a ``PortalAnchor`` from the canvas (staff variant, #2451).
 
     Kwargs: ``room_id``, ``kind_name``, ``name``, optional ``fixture_key``
-    (auto-suggested from ``room-<id>/<kind_name-slugified>`` when omitted).
-    No standing/cost gate — see ``install_portal_anchor_as_staff``.
+    (auto-suggested from ``room-<id>/<kind_name-slugified>`` when omitted),
+    optional ``is_network_open`` (default True; False makes a city gate that
+    only leads out, #6274). No standing/cost gate — see ``install_portal_anchor_as_staff``.
     """
 
     key: str = "staff_place_portal_anchor"
@@ -2889,6 +2890,7 @@ class StaffPlacePortalAnchorAction(_WorldBuilderAction):
                 kind=kind,
                 name=anchor_name,
                 fixture_key=fixture_key,
+                is_network_open=kwargs.get("is_network_open") is not False,
             )
         except PortalAnchorKindAlreadyInstalled:
             return ActionResult(

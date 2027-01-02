@@ -409,7 +409,8 @@ A staff-authored catalog row (`PortalAnchorKind`) naming a medium of portal trav
 FK marks a technique as a travel-mode technique through that medium — many gifts can each
 unlock travel through the same anchor kind, or their own distinct one. A kind with a
 `gifted_anima_cost` is a **city gate** (#6274, ADR-6274): any Gifted character travels by it,
-and its `hub_room` (Arx) is one end of every trip.
+and its `hub_room` (Arx) is one end of every trip. A city gate with `is_network_open` off only
+leads out.
 _Avoid_: anchor type, portal kind.
 
 **Portal Anchor** (#2222, ADR-0121):

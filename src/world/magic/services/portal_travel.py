@@ -9,7 +9,7 @@ consulted (issue #2222 Decision 5b) — network reachability is governed
 entirely by the anchor's own openness/standing gate. A kind with a
 ``gifted_anima_cost`` needs no technique: any Gifted character travels by it,
 and only staff place or remove its anchors (#6274). A kind with a ``hub_room``
-leads only to and from that room.
+leads only to and from that room, and a closed anchor of it only leads out.
 
 Public functions:
 - ``travel_anchor_kinds_for(character)`` — the anchor kinds the character can
@@ -121,10 +121,11 @@ def _anchor_reachable(anchor: PortalAnchor, persona: Persona | None) -> bool:
 
     Never consults ``RoomProfile.is_public`` — only the anchor's own
     ``is_network_open`` flag, or owner/tenant standing at the anchor's room.
+    A closed city gate only leads out, whoever holds the room (#6274).
     """
     if anchor.is_network_open:
         return True
-    if persona is None:
+    if persona is None or anchor.kind.gifted_anima_cost is not None:
         return False
 
     from world.locations.constants import LocationRole  # noqa: PLC0415
@@ -363,6 +364,7 @@ def install_portal_anchor_as_staff(
     name: str,
     *,
     fixture_key: str | None = None,
+    is_network_open: bool = True,
 ) -> PortalAnchor:
     """Install a ``PortalAnchor`` from the staff world-builder canvas (#2451).
 
@@ -371,7 +373,8 @@ def install_portal_anchor_as_staff(
     debit entirely (staff authoring, not a player action; mirrors slice 2's
     budget-free staff sibling for ``dig_room``). Still enforces the one
     real data invariant: no two active anchors of the same ``kind`` in one room
-    (``PortalAnchorKindAlreadyInstalled``, same as the player path).
+    (``PortalAnchorKindAlreadyInstalled``, same as the player path). A dissolved
+    anchor gives up ``fixture_key``, so staff can put one back where it stood.
     """
     room_profile = _room_profile_for(room)
     if room_profile is None:
@@ -382,11 +385,19 @@ def install_portal_anchor_as_staff(
         msg = f"room_profile={room_profile.pk} already has an active anchor of kind={kind.pk}."
         raise PortalAnchorKindAlreadyInstalled(msg)
 
+    if fixture_key is not None:
+        for old in PortalAnchor.objects.filter(
+            fixture_key=fixture_key, dissolved_at__isnull=False
+        ):
+            old.fixture_key = None
+            old.save(update_fields=["fixture_key"])
+
     return PortalAnchor.objects.create(
         room_profile=room_profile,
         kind=kind,
         name=name,
         fixture_key=fixture_key,
+        is_network_open=is_network_open,
     )
 
 
