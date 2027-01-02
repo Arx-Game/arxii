@@ -39,6 +39,7 @@ from world.checks.test_helpers import (
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.factories import CombatOpponentFactory, wire_armor_soak_modifier_target
 from world.combat.models import (
+    BreakBarContribution,
     CombatEncounter,
     CombatOpponent,
     CombatOpponentAction,
@@ -642,12 +643,15 @@ class DamageVariations(BossFightScenarioCase):
         (the break bar's spec, #2016). A cast in the window's last round therefore still meets
         the boss a level less tough and takes the authored bonus, and the window is shut once
         that round is over. Before, the round was taken off before anyone acted, so the cast
-        met the full wall."""
+        met the full wall. The wall is not worn down again while it is open."""
         self.cast_with_every_roll("Success")
         boss = self.boss()
         boss.vulnerability_rounds_remaining = 1
         boss.vulnerability_intensity_bonus = LEVEL_WIDTH
+        # A wall that one hit can break, so a window that fed it would open again at once.
+        boss.break_bar_threshold = boss.break_bar_current = 1
         boss.save()
+        BreakBarContribution.objects.all().delete()
 
         last_round, _ = self.cast_with_every_roll("Success")
 
@@ -657,6 +661,10 @@ class DamageVariations(BossFightScenarioCase):
         )
         self.assert_told_damage(target=self.boss().name, damage=last_round)
         self.assertEqual(self.boss().vulnerability_rounds_remaining, 0)
+        self.assertFalse(
+            BreakBarContribution.objects.filter(opponent_id=self.boss_pk).exists(),
+            "A hit on the open wall wore it down again.",
+        )
 
     def compel(self, resonance) -> None:
         """Lay on the caster a Compulsion at the stage that floods ``resonance`` into a cast. It
