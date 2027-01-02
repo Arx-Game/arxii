@@ -18,8 +18,8 @@ from world.combat.constants import (
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.services.declarations.declaration_validation import (
-    CANNOT_ACT_SENTENCE,
-    fight_moment_sentence,
+    refuse_closed_declaration,
+    refuse_who_cannot_act,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.equipment.equipped_weapon import (
@@ -32,7 +32,6 @@ from world.combat.services.techniques.technique_resolver import CombatTechniqueR
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind, ResistResult
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.checks.types import CheckResult, ExtraTraitTerm
@@ -65,15 +64,10 @@ def declare_joust(
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
     from world.conditions.services import has_condition  # noqa: PLC0415
     from world.items.constants import GearArchetype  # noqa: PLC0415
-    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
-    if not can_act(participant.character_sheet):
-        msg = CANNOT_ACT_SENTENCE
-        raise ValueError(msg)
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_who_cannot_act(participant.character_sheet)
+    refuse_closed_declaration(encounter)
     if encounter.encounter_type != EncounterType.DUEL:
         msg = "Cannot joust: only valid in a duel."
         raise ValueError(msg)

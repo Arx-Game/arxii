@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from operator import attrgetter
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -64,6 +65,8 @@ from world.magic.types.power_ledger import PowerLedger, PowerLedgerBuilder
 from world.traits.models import CheckOutcome
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.areas.positioning.models import Rampart
@@ -82,6 +85,7 @@ if TYPE_CHECKING:
         CombatOpponentAction,
         CombatParticipant,
         CombatRoundAction,
+        ThreatPoolEntry,
     )
     from world.conditions.models import ConditionInstance, ConditionTemplate
     from world.magic.models import Restriction, Technique
@@ -1287,23 +1291,79 @@ def detect_clash_opportunities(*, encounter: CombatEncounter, round_number: int)
     Atomic — if any individual row write fails, none persist.
 
     Returns the list of newly-created ``Clash`` rows (already-existing WARD/BREAK
-    rows are not included in the returned list). Every read that opens clashes is ordered
-    by pk (the declared actions, the opponents' actions, a lock-applying action's targets,
+    rows are not included in the returned list). Every list that opens clashes is in pk
+    order (the declared actions, the opponents' actions, a lock-applying action's targets,
     the opponents with a barrier), so the ``Clash.pk`` order the round resolves them in
     does not depend on the order the database returns rows in.
     """
+    from world.combat.models import (  # noqa: PLC0415
+        CombatOpponentAction,
+        CombatRoundAction,
+    )
+
+    pc_actions = list(
+        CombatRoundAction.objects.filter(
+            participant__encounter=encounter,
+            round_number=round_number,
+            focused_action__isnull=False,
+            focused_opponent_target__isnull=False,
+        )
+        .select_related(
+            "participant__character_sheet",
+            "focused_action",
+            "focused_opponent_target",
+        )
+        .order_by("pk")
+    )
+    npc_actions = list(
+        CombatOpponentAction.objects.filter(
+            opponent__encounter=encounter, round_number=round_number
+        )
+        .select_related("opponent", "threat_entry")
+        .order_by("pk")
+    )
+    # A beaten opponent opens nothing (#5770).
+    standing_npc_actions = [a for a in npc_actions if a.opponent.status == OpponentStatus.ACTIVE]
+
     created: list[Clash] = []
 
-    created.extend(_detect_clash_flavor(encounter=encounter, round_number=round_number))
-    created.extend(_detect_lock_sustaining(encounter=encounter, round_number=round_number))
-    created.extend(_detect_lock_escaping(encounter=encounter, round_number=round_number))
-    created.extend(_detect_ward(encounter=encounter, round_number=round_number))
-    created.extend(_detect_break(encounter=encounter, round_number=round_number))
+    created.extend(_detect_clash_flavor(encounter, round_number, pc_actions, standing_npc_actions))
+    created.extend(_detect_lock_sustaining(encounter, round_number, pc_actions, npc_actions))
+    created.extend(_detect_lock_escaping(encounter, round_number, standing_npc_actions))
+    created.extend(_detect_ward(encounter, round_number, standing_npc_actions))
+    created.extend(_detect_break(encounter, round_number))
 
     return created
 
 
-def _detect_clash_flavor(*, encounter: CombatEncounter, round_number: int) -> list[Clash]:
+def _first_action_of(
+    opponent: CombatOpponent, npc_actions: Iterable[CombatOpponentAction]
+) -> CombatOpponentAction | None:
+    """The first of ``npc_actions`` that is ``opponent``'s, or None."""
+    return next((a for a in npc_actions if a.opponent_id == opponent.pk), None)
+
+
+def _open_clash_exists(
+    encounter: CombatEncounter,
+    opponent: CombatOpponent,
+    flavor: ClashFlavor,
+    entry: ThreatPoolEntry | None = None,
+) -> bool:
+    """Whether ``opponent`` already has an ACTIVE clash of ``flavor``, from ``entry`` if given."""
+    return any(
+        clash.npc_opponent_id == opponent.pk
+        and clash.flavor == flavor
+        and (entry is None or clash.triggering_threat_entry_id == entry.pk)
+        for clash in encounter.clashes_cached
+    )
+
+
+def _detect_clash_flavor(
+    encounter: CombatEncounter,
+    round_number: int,
+    pc_actions: list[CombatRoundAction],
+    npc_actions: list[CombatOpponentAction],
+) -> list[Clash]:
     """Detect CLASH-flavor opportunities: opposed clash-capable attacks.
 
     For each PC round action with a clash-capable technique targeting an opponent,
@@ -1317,24 +1377,7 @@ def _detect_clash_flavor(*, encounter: CombatEncounter, round_number: int) -> li
 
     Private helper — call only from ``detect_clash_opportunities``.
     """
-    from world.combat.models import CombatRoundAction  # noqa: PLC0415
-
     created: list[Clash] = []
-
-    pc_actions = (
-        CombatRoundAction.objects.filter(
-            participant__encounter=encounter,
-            round_number=round_number,
-            focused_action__clash_capable=True,
-            focused_opponent_target__isnull=False,
-        )
-        .select_related(
-            "participant__character_sheet",
-            "focused_action",
-            "focused_opponent_target",
-        )
-        .order_by("pk")
-    )
 
     # Pre-resolve clash config once for the intensity floor.
     from world.combat.services import get_clash_config  # noqa: PLC0415
@@ -1343,10 +1386,11 @@ def _detect_clash_flavor(*, encounter: CombatEncounter, round_number: int) -> li
     intensity_floor = get_clash_config().clash_min_intensity
 
     for pc_action in pc_actions:
-        if is_stopped(pc_action.participant):
+        if not pc_action.focused_action.clash_capable or is_stopped(pc_action.participant):
             continue
         clash = _build_clash_for_action(
             pc_action,
+            npc_actions,
             encounter=encounter,
             round_number=round_number,
             intensity_floor=intensity_floor,
@@ -1359,6 +1403,7 @@ def _detect_clash_flavor(*, encounter: CombatEncounter, round_number: int) -> li
 
 def _build_clash_for_action(
     pc_action: CombatRoundAction,
+    npc_actions: list[CombatOpponentAction],
     *,
     encounter: CombatEncounter,
     round_number: int,
@@ -1370,10 +1415,7 @@ def _build_clash_for_action(
     clash-capable NPC action exists this round, the property opposition gate
     passes, and the intensity floor is met.
     """
-    from world.combat.models import (  # noqa: PLC0415
-        Clash,
-        CombatOpponentAction,
-    )
+    from world.combat.models import Clash  # noqa: PLC0415
     from world.combat.services import compute_intensity_for_clash  # noqa: PLC0415
 
     technique = pc_action.focused_action
@@ -1385,16 +1427,8 @@ def _build_clash_for_action(
 
     # The opponent may emit several actions in one round (e.g. a swarm). A PC's
     # focused action forms at most one clash, so pick a clash-capable NPC action.
-    npc_action = (
-        CombatOpponentAction.objects.select_related("threat_entry")
-        .filter(
-            opponent=opponent,
-            opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
-            round_number=round_number,
-            threat_entry__clash_capable=True,
-        )
-        .order_by("pk")
-        .first()
+    npc_action = _first_action_of(
+        opponent, (a for a in npc_actions if a.threat_entry.clash_capable)
     )
     if npc_action is None:
         return None  # no clash-capable NPC action this round — no clash
@@ -1438,7 +1472,12 @@ def _build_clash_for_action(
     )
 
 
-def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) -> list[Clash]:
+def _detect_lock_sustaining(
+    encounter: CombatEncounter,
+    round_number: int,
+    pc_actions: list[CombatRoundAction],
+    npc_actions: list[CombatOpponentAction],
+) -> list[Clash]:
     """Detect LOCK/SUSTAINING opportunities: PC lock-applying techniques.
 
     For each PC whose focused technique is lock-applying (``is_lock_applying``
@@ -1456,35 +1495,13 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
 
     Private helper — call only from ``detect_clash_opportunities``.
     """
-    from world.combat.models import (  # noqa: PLC0415
-        Clash,
-        CombatOpponentAction,
-        CombatRoundAction,
-    )
+    from world.combat.models import Clash  # noqa: PLC0415
 
     created: list[Clash] = []
 
-    pc_actions = (
-        CombatRoundAction.objects.filter(
-            participant__encounter=encounter,
-            round_number=round_number,
-            focused_action__isnull=False,
-            focused_opponent_target__isnull=False,
-        )
-        .select_related(
-            "participant__character_sheet",
-            "focused_action",
-            "focused_opponent_target",
-        )
-        .order_by("pk")
-    )
-
     for pc_action in pc_actions:
         technique = pc_action.focused_action
-        if not technique.is_lock_applying:
-            continue
-
-        if technique.clash_resolution_pool is None:
+        if not technique.is_lock_applying or technique.clash_resolution_pool is None:
             continue
 
         opponent = pc_action.focused_opponent_target
@@ -1509,17 +1526,7 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
         threshold = lock_application.condition.clash_lock_strength or _DEFAULT_THRESHOLD
 
         # Find the NPC's round action for break-free pressure source.
-        triggering_entry = None
-        npc_action = (
-            CombatOpponentAction.objects.filter(
-                opponent=opponent,
-                round_number=round_number,
-            )
-            .select_related("threat_entry")
-            .first()
-        )
-        if npc_action is not None:
-            triggering_entry = npc_action.threat_entry
+        npc_action = _first_action_of(opponent, npc_actions)
 
         clash = Clash.objects.create(
             encounter=encounter,
@@ -1534,14 +1541,16 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
             pc_win_threshold=threshold,
             npc_win_threshold=None,
             started_round=round_number,
-            triggering_threat_entry=triggering_entry,
+            triggering_threat_entry=npc_action.threat_entry if npc_action else None,
         )
         created.append(clash)
 
     return created
 
 
-def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> list[Clash]:
+def _detect_lock_escaping(
+    encounter: CombatEncounter, round_number: int, npc_actions: list[CombatOpponentAction]
+) -> list[Clash]:
     """Detect LOCK/ESCAPING opportunities: lock-applying NPC actions.
 
     For each NPC round action whose threat entry is ``is_lock_applying``, and
@@ -1557,33 +1566,17 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
 
     Private helper — call only from ``detect_clash_opportunities``.
     """
-    from world.combat.models import (  # noqa: PLC0415
-        Clash,
-        CombatOpponentAction,
-    )
+    from world.combat.models import Clash  # noqa: PLC0415
 
     created: list[Clash] = []
 
-    npc_actions = (
-        CombatOpponentAction.objects.filter(
-            opponent__encounter=encounter,
-            opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
-            round_number=round_number,
-            threat_entry__is_lock_applying=True,
-        )
-        .select_related("opponent", "threat_entry")
-        .order_by("pk")
-    )
-
     for npc_action in npc_actions:
         entry = npc_action.threat_entry
-        if entry.clash_resolution_pool is None:
+        if not entry.is_lock_applying or entry.clash_resolution_pool is None:
             continue
 
         template = entry.conditions_applied.filter(is_clash_lock=True).first()
-        threshold = (
-            template.clash_lock_strength or _DEFAULT_THRESHOLD if template else _DEFAULT_THRESHOLD
-        )
+        threshold = (template and template.clash_lock_strength) or _DEFAULT_THRESHOLD
         for participant in npc_action.targets.select_related("character_sheet").order_by("pk"):
             grip = _escaping_clash_grip(participant, npc_action, template)
             if template and not grip:
@@ -1639,7 +1632,9 @@ def _rampart_covering_ward_target(npc_action: CombatOpponentAction) -> Rampart |
     return rampart_at(position)
 
 
-def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash]:
+def _detect_ward(
+    encounter: CombatEncounter, round_number: int, npc_actions: list[CombatOpponentAction]
+) -> list[Clash]:
     """Detect WARD opportunities: sustained NPC attacks.
 
     For each NPC round action with a sustained-attack threat entry, create a
@@ -1657,38 +1652,17 @@ def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash
 
     Private helper — call only from ``detect_clash_opportunities``.
     """
-    from world.combat.models import (  # noqa: PLC0415
-        Clash,
-        CombatOpponentAction,
-    )
+    from world.combat.models import Clash  # noqa: PLC0415
 
     created: list[Clash] = []
 
-    npc_actions = (
-        CombatOpponentAction.objects.filter(
-            opponent__encounter=encounter,
-            opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
-            round_number=round_number,
-            threat_entry__is_sustained_attack=True,
-        )
-        .select_related("opponent", "threat_entry")
-        .order_by("pk")
-    )
-
     for npc_action in npc_actions:
         entry = npc_action.threat_entry
-        if entry.clash_resolution_pool is None:
+        if not entry.is_sustained_attack or entry.clash_resolution_pool is None:
             continue
 
         # Idempotency: skip if an active WARD already exists for this pair.
-        already_active = Clash.objects.filter(
-            encounter=encounter,
-            npc_opponent=npc_action.opponent,
-            flavor=ClashFlavor.WARD,
-            status=ClashStatus.ACTIVE,
-            triggering_threat_entry=entry,
-        ).exists()
-        if already_active:
+        if _open_clash_exists(encounter, npc_action.opponent, ClashFlavor.WARD, entry):
             continue
 
         duration = entry.sustained_duration_rounds or 1
@@ -1719,7 +1693,7 @@ def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash
     return created
 
 
-def _detect_break(*, encounter: CombatEncounter, round_number: int) -> list[Clash]:
+def _detect_break(encounter: CombatEncounter, round_number: int) -> list[Clash]:
     """Detect BREAK opportunities: opponents with a standing barrier.
 
     For each CombatOpponent in the encounter with a non-null ``barrier_strength``,
@@ -1733,35 +1707,16 @@ def _detect_break(*, encounter: CombatEncounter, round_number: int) -> list[Clas
 
     Private helper — call only from ``detect_clash_opportunities``.
     """
-    from world.combat.models import (  # noqa: PLC0415
-        Clash,
-        CombatOpponent,
-    )
+    from world.combat.models import Clash  # noqa: PLC0415
 
     created: list[Clash] = []
 
-    opponents = (
-        CombatOpponent.objects.filter(
-            encounter=encounter,
-            barrier_strength__isnull=False,
-            barrier_break_pool__isnull=False,
-        )
-        .select_related("barrier_break_pool")
-        .order_by("pk")
-    )
-
-    for opponent in opponents:
-        if opponent.barrier_break_pool is None:
+    for opponent in sorted(encounter.opponents_cached, key=attrgetter("pk")):
+        if opponent.barrier_strength is None or opponent.barrier_break_pool is None:
             continue
 
         # Idempotency: skip if an active BREAK already exists for this opponent.
-        already_active = Clash.objects.filter(
-            encounter=encounter,
-            npc_opponent=opponent,
-            flavor=ClashFlavor.BREAK,
-            status=ClashStatus.ACTIVE,
-        ).exists()
-        if already_active:
+        if _open_clash_exists(encounter, opponent, ClashFlavor.BREAK):
             continue
 
         clash = Clash.objects.create(

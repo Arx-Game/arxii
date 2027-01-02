@@ -14,8 +14,9 @@ from world.combat.constants import (
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.services.declarations.declaration_validation import (
     _validate_no_pending_sustained,
-    fight_moment_sentence,
+    refuse_closed_declaration,
     refuse_who_cannot_act,
+    refuse_who_cannot_declare,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
@@ -33,7 +34,6 @@ from world.combat.surge_rolls import (
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
-from world.scenes.constants import RoundStatus
 from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
@@ -123,15 +123,7 @@ def declare_taunt(
     """
 
     encounter = participant.encounter
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
-
-    if participant.status != ParticipantStatus.ACTIVE:
-        msg = "Cannot taunt: participant is no longer active in this encounter."
-        raise ValueError(msg)
-
-    refuse_who_cannot_act(participant.character_sheet)
+    refuse_who_cannot_declare(participant, "taunt")
 
     opponent_target, ally_target = _taunt_targets(encounter, target, taunter=participant)
 
@@ -175,9 +167,7 @@ def join_and_declare_taunt(
     """
 
     refuse_join(encounter, character_sheet)
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_closed_declaration(encounter)
     refuse_who_cannot_act(character_sheet)
     if isinstance(target, CombatParticipant) and target.character_sheet_id == character_sheet.pk:
         msg = "Cannot taunt yourself."

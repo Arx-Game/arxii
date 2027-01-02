@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from operator import attrgetter
 
 from world.combat.models import (
-    Clash,
     ClashContributionDeclaration,
     CombatEncounter,
     CombatOpponent,
@@ -36,8 +36,8 @@ def _resolve_clashes(
        build ``PreparedClashContribution`` objects, and call ``run_clash_round``.
        Clashes are iterated in ``Clash.pk`` order for deterministic resolution,
        and each clash's contributions in declaration pk order (a changed
-       declaration keeps its row, so its place). Both reads say so with an
-       ``order_by``: left unordered, the database picks.
+       declaration keeps its row, so its place). Both are ordered here: left
+       unordered, the database picks.
 
        TODO(Phase 5 / initiative ordering): order PC-initiated clashes by the
        initiating participant's initiative slot, mirroring how
@@ -72,7 +72,6 @@ def _resolve_clashes(
         detect_clash_opportunities,
         run_clash_round,
     )
-    from world.combat.constants import ClashStatus  # noqa: PLC0415
 
     # 1. Detect new opportunities this round (creates Clash rows).
     detect_clash_opportunities(encounter=encounter, round_number=round_number)
@@ -80,14 +79,7 @@ def _resolve_clashes(
     # 2. Find all ACTIVE clashes (includes any just created in step 1).
     # TODO(Phase 5 / initiative ordering): order by initiating participant's
     # initiative slot instead of pk for PC-initiated clashes.
-    active_clashes = list(
-        Clash.objects.filter(
-            encounter=encounter,
-            status=ClashStatus.ACTIVE,
-        )
-        .select_related("npc_opponent", "triggering_threat_entry")
-        .order_by("pk")
-    )
+    active_clashes = sorted(encounter.clashes_cached, key=attrgetter("pk"))
 
     if not active_clashes:
         return []

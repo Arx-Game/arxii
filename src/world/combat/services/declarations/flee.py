@@ -28,8 +28,8 @@ from world.combat.models import (
     EngagementLock,
     FleeTierModifier,
 )
-from world.combat.services.declarations.declaration_validation import fight_moment_sentence
-from world.combat.services.declarations.round_action import upsert_round_action
+from world.combat.services.declarations.declaration_validation import refuse_closed_declaration
+from world.combat.services.declarations.round_action import declared_maneuvers, upsert_round_action
 from world.combat.services.declarations.social_check import _record_combat_consequence
 from world.combat.services.encounter.config import get_flee_config
 from world.combat.services.encounter.participant import struck_body_follows_the_seat
@@ -40,7 +40,6 @@ from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
 from world.mechanics.constants import ManeuverEffectKey
 from world.mechanics.effect_targets import effect_values
-from world.scenes.constants import RoundStatus
 from world.scenes.level_services import scene_level
 from world.scenes.services import persona_names_for_sheets
 
@@ -62,9 +61,7 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
     encounter = participant.encounter
 
     # Encounter status check
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_closed_declaration(encounter)
 
     if participant.status != ParticipantStatus.ACTIVE:
         msg = "Cannot flee: participant is no longer active in this encounter."
@@ -199,15 +196,9 @@ def _resolve_flee(
     # recorded provenance carries a labeled contribution per coverer.
     coverers = [
         cover_action.participant
-        for cover_action in CombatRoundAction.objects.filter(
-            participant__encounter=encounter,
-            participant__status=ParticipantStatus.ACTIVE,
-            round_number=action.round_number,
-            maneuver=CombatManeuver.COVER,
-            focused_ally_target=participant,
+        for cover_action in declared_maneuvers(encounter, CombatManeuver.COVER).filter(
+            focused_ally_target=participant
         )
-        .select_related("participant__character_sheet__character")
-        .order_by("pk")
         if can_act(cover_action.participant.character_sheet)
     ]
     cover_names = persona_names_for_sheets(c.character_sheet_id for c in coverers)

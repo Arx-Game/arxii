@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
-
-from world.combat.constants import CombatManeuver, ParticipantStatus
-from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.models import CombatParticipant
+from world.combat.services.declarations.round_action import first_able, interposes_guarding
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -38,30 +36,11 @@ def _try_catch_sent_flying(participant: CombatParticipant) -> Character | None:
     exhausted guardian (who is told privately, #3574): the marker stays for
     explicit resolution).
     """
-    from world.vitals.services import can_act  # noqa: PLC0415
-
     encounter = participant.encounter
     if encounter.status != RoundStatus.RESOLVING:
         return None
 
-    # Q(...) | Q(...), not `focused_ally_target__in=[participant, None]`: the
-    # latter silently drops the None entry (Django compiles field__in with a
-    # None member to a bare `IN (x)`, never `x OR field IS NULL`) — see the
-    # bug-fix note on _try_interpose's identical query, discovered while
-    # writing this sibling (#2638).
-    actions = (
-        CombatRoundAction.objects.filter(
-            Q(focused_ally_target=participant) | Q(focused_ally_target__isnull=True),
-            participant__encounter=encounter,
-            round_number=encounter.round_number,
-            maneuver=CombatManeuver.INTERPOSE,
-            participant__status=ParticipantStatus.ACTIVE,
-        )
-        .exclude(participant=participant)
-        .select_related("participant__character_sheet__character")
-        .order_by("pk")
-    )
-    action = next((a for a in actions if can_act(a.participant.character_sheet)), None)
+    action = first_able(interposes_guarding(participant))
     if action is None:
         return None
 

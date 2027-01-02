@@ -159,6 +159,18 @@ def windup_damage_scale(downgrades: int) -> float:
     return max(WINDUP_MIN_DAMAGE_SCALE, 1.0 - WINDUP_DOWNGRADE_STEP * downgrades)
 
 
+def _landing_action(pending: PendingOpponentAttack, round_number: int) -> CombatOpponentAction:
+    """Create the attack row a matured wind-up lands with, before its targets are set."""
+    return CombatOpponentAction.objects.create(
+        opponent=pending.opponent,
+        round_number=round_number,
+        threat_entry=pending.threat_entry,
+        damage_scale=windup_damage_scale(pending.downgrades),
+        matured_from_called_out_windup=pending.called_out,
+        covered_position=pending.covered_position,
+    )
+
+
 def _mature_one_pending_attack(
     encounter: CombatEncounter,
     pending: PendingOpponentAttack,
@@ -172,11 +184,9 @@ def _mature_one_pending_attack(
 
     if pending.downgrades >= WINDUP_FIZZLE_DOWNGRADES:
         _broadcast_windup_fizzled(pending)
-        pending.delete()
         return
 
     if pending.opponent.status != OpponentStatus.ACTIVE:
-        pending.delete()
         return
 
     # A wind-up aimed at a player or at the place one stood comes to nothing when its
@@ -186,41 +196,23 @@ def _mature_one_pending_attack(
     side = allegiances.get(pending.opponent.pk, Allegiance.ENEMY)
     if aimed_at_players and side != Allegiance.ENEMY:
         _broadcast_windup_fizzled(pending, reason="loses its target")
-        pending.delete()
         return
 
     entry = pending.threat_entry
-    scale = windup_damage_scale(pending.downgrades)
 
     # A place-covering wind-up lands on its place whoever stands there (#4676):
     # cover_place picks the occupants when it resolves.
     if pending.covered_position_id is not None:
-        CombatOpponentAction.objects.create(
-            opponent=pending.opponent,
-            round_number=round_number,
-            threat_entry=entry,
-            damage_scale=scale,
-            matured_from_called_out_windup=pending.called_out,
-            covered_position=pending.covered_position,
-        )
-        pending.delete()
+        _landing_action(pending, round_number)
         return
 
     if pending.target_id is not None:
         target = pending.target
         if target.status != ParticipantStatus.ACTIVE or is_dead(target.character_sheet):
             _broadcast_windup_fizzled(pending, reason="loses its target")
-            pending.delete()
             return
-        action = CombatOpponentAction.objects.create(
-            opponent=pending.opponent,
-            round_number=round_number,
-            threat_entry=entry,
-            damage_scale=scale,
-            matured_from_called_out_windup=pending.called_out,
-        )
+        action = _landing_action(pending, round_number)
         action.targets.set([target])
-        pending.delete()
         return
 
     # Room-targeting wind-up (no single stored target): re-derive the pool at
@@ -241,16 +233,9 @@ def _mature_one_pending_attack(
     )
     if not target_pool:
         _broadcast_windup_fizzled(pending, reason="loses its target")
-        pending.delete()
         return
 
-    action = CombatOpponentAction.objects.create(
-        opponent=pending.opponent,
-        round_number=round_number,
-        threat_entry=entry,
-        damage_scale=scale,
-        matured_from_called_out_windup=pending.called_out,
-    )
+    action = _landing_action(pending, round_number)
     _set_npc_action_targets(
         action,
         entry,
@@ -258,7 +243,6 @@ def _mature_one_pending_attack(
         targeting_participants=targeting_participants,
         rotation=0,
     )
-    pending.delete()
 
 
 def _mature_pending_opponent_attacks(encounter: CombatEncounter, round_number: int) -> None:
@@ -292,6 +276,8 @@ def _mature_pending_opponent_attacks(encounter: CombatEncounter, round_number: i
             allegiances=allegiances,
             active_opponents=all_active,
         )
+        # It matures once, whatever came of it.
+        pending.delete()
 
 
 def _apply_windup_interception_rider(

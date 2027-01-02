@@ -126,9 +126,11 @@ def _rows_its_side_allows(
     if side == Allegiance.ENEMY:
         return attack_rows
     calmed = side == Allegiance.NEUTRAL
-    kept = [] if calmed else [row for row in attack_rows if _cached_opponent_targets(row)]
+    kept = []
     for row in attack_rows:
-        if row not in kept:
+        if not calmed and _cached_opponent_targets(row):
+            kept.append(row)
+        else:
             row.delete()
     return None if calmed else kept
 

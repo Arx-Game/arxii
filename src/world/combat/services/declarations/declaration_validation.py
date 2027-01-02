@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
-from world.combat.constants import ActionCategory, SustainedKind
+from world.combat.constants import ActionCategory, ParticipantStatus, SustainedKind
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -69,14 +69,6 @@ class RoundStepRefusedError(ValueError):
 CANNOT_ACT_SENTENCE = ActionDispatchError(ActionDispatchError.CANNOT_ACT).user_message
 
 
-def refuse_who_cannot_act(character_sheet: CharacterSheet) -> None:
-    """Refuse a declaration by a character who is dead or unconscious (#6236)."""
-    from world.vitals.services import can_act  # noqa: PLC0415
-
-    if not can_act(character_sheet):
-        raise ValueError(CANNOT_ACT_SENTENCE)
-
-
 _FIGHT_MOMENT_SENTENCES: dict[str, str] = {
     RoundStatus.DECLARING: "The fight is taking declarations right now.",
     RoundStatus.RESOLVING: "The round is being resolved right now.",
@@ -88,6 +80,32 @@ _FIGHT_MOMENT_SENTENCES: dict[str, str] = {
 def fight_moment_sentence(status: str) -> str:
     """What a fight in ``status`` is doing, for a refusal made at the wrong moment (#5848)."""
     return _FIGHT_MOMENT_SENTENCES[status]
+
+
+def refuse_closed_declaration(encounter: CombatEncounter) -> None:
+    """Refuse a declaration in a fight that is not taking them right now."""
+    if encounter.status != RoundStatus.DECLARING:
+        raise ValueError(fight_moment_sentence(encounter.status))
+
+
+def refuse_who_cannot_act(character_sheet: CharacterSheet) -> None:
+    """Refuse a declaration by a character who is dead or unconscious (#6236)."""
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    if not can_act(character_sheet):
+        raise ValueError(CANNOT_ACT_SENTENCE)
+
+
+def refuse_who_cannot_declare(participant: CombatParticipant, verb: str) -> None:
+    """Refuse a maneuver unless the fight takes declarations and its maker is fit to act.
+
+    ``verb`` names the maneuver in the refusal of someone who has left the fight.
+    """
+    refuse_closed_declaration(participant.encounter)
+    if participant.status != ParticipantStatus.ACTIVE:
+        msg = f"Cannot {verb}: participant is no longer active in this encounter."
+        raise ValueError(msg)
+    refuse_who_cannot_act(participant.character_sheet)
 
 
 def _validate_no_pending_sustained(

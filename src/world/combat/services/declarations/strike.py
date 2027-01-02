@@ -38,15 +38,14 @@ from world.combat.constants import (
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.pull_helpers import strike_pull_use
 from world.combat.services.declarations.declaration_validation import (
-    CANNOT_ACT_SENTENCE,
-    fight_moment_sentence,
+    refuse_closed_declaration,
+    refuse_who_cannot_act,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.types import ActionOutcome, StrikeWeapon
 from world.fatigue.constants import EffortLevel
 from world.items.constants import WEAPON_ARCHETYPES, GearArchetype
 from world.items.services.natural_weapons import is_natural_weapon
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -259,15 +258,10 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
 
     Raises ValueError with a plain message for each refusal.
     """
-    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
-    if not can_act(participant.character_sheet):
-        msg = CANNOT_ACT_SENTENCE
-        raise ValueError(msg)
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_who_cannot_act(participant.character_sheet)
+    refuse_closed_declaration(encounter)
     if opponent.encounter_id != encounter.pk or opponent.status != OpponentStatus.ACTIVE:
         msg = "Cannot strike: that opponent is not fighting in this encounter."
         raise ValueError(msg)
@@ -327,15 +321,10 @@ def declare_strike_thing(
     Raises ValueError with a plain message for each refusal.
     """
     from world.combat.services.thing_damage import things_to_strike  # noqa: PLC0415
-    from world.vitals.services import can_act  # noqa: PLC0415
 
     encounter = participant.encounter
-    if not can_act(participant.character_sheet):
-        msg = CANNOT_ACT_SENTENCE
-        raise ValueError(msg)
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
+    refuse_who_cannot_act(participant.character_sheet)
+    refuse_closed_declaration(encounter)
     room = encounter.room
     if room is None or all(each.pk != thing.pk for each in things_to_strike(room)):
         msg = f"Cannot strike: {thing.key} cannot be struck here."

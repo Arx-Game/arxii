@@ -21,8 +21,9 @@ from world.combat.models import (
 )
 from world.combat.morale import move_morale
 from world.combat.services.declarations.declaration_validation import (
-    fight_moment_sentence,
+    refuse_closed_declaration,
     refuse_who_cannot_act,
+    refuse_who_cannot_declare,
 )
 from world.combat.services.declarations.social_check import roll_social_check
 from world.combat.services.encounter.participant import join_encounter, refuse_join
@@ -31,7 +32,6 @@ from world.combat.surge_rolls import apply_rolled_surge, persona_name_of, surge_
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
-from world.scenes.constants import RoundStatus
 from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
@@ -62,13 +62,7 @@ def declare_rally(
     Rally. This function only records the declaration.
     """
     encounter = participant.encounter
-    _refuse_closed_declaration(encounter)
-
-    if participant.status != ParticipantStatus.ACTIVE:
-        msg = "Cannot rally: participant is no longer active in this encounter."
-        raise ValueError(msg)
-
-    refuse_who_cannot_act(participant.character_sheet)
+    refuse_who_cannot_declare(participant, "rally")
 
     if ally is not None and ally.pk == participant.pk:
         msg = "Cannot rally yourself."
@@ -113,7 +107,7 @@ def join_and_declare_rally(
         ValueError: The join or the Rally is refused.
     """
     refuse_join(encounter, character_sheet)
-    _refuse_closed_declaration(encounter)
+    refuse_closed_declaration(encounter)
     refuse_who_cannot_act(character_sheet)
     _refuse_absent_ally(encounter, ally)
     returning = CombatParticipant.objects.filter(
@@ -122,13 +116,6 @@ def join_and_declare_rally(
     if returning is not None:
         _changes_to_make_room(returning)
     return declare_rally(join_encounter(encounter, character_sheet), ally)
-
-
-def _refuse_closed_declaration(encounter: CombatEncounter) -> None:
-    """Raise unless ``encounter`` is taking declarations."""
-    if encounter.status != RoundStatus.DECLARING:
-        msg = fight_moment_sentence(encounter.status)
-        raise ValueError(msg)
 
 
 def _refuse_absent_ally(encounter: CombatEncounter, ally: CombatParticipant | None) -> None:
