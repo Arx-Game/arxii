@@ -303,7 +303,7 @@ class AoETargetPrerequisitesTests(TestCase):
     """AREA/FILTERED_GROUP techniques silently filter targets by target_prerequisites (#1793).
 
     _resolved_opponent_targets' AREA/FILTERED_GROUP branches enumerate opponents
-    independently of _build_affected_targets/_check_combat_target_prerequisites
+    independently of _build_affected_targets/target_prerequisite_refusal
     (the pre-flight hard-block only ever sees the single focused opponent/ally),
     so damage/condition application must apply the SAME silent filter the
     non-combat resolve_targets applies for AoE — not a raise.

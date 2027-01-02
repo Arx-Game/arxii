@@ -25,6 +25,7 @@ from world.combat.constants import ActionCategory
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
+from world.combat.services.rounds.waiting_strikes import _pc_waiter_eligible
 from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -41,6 +42,7 @@ from world.mechanics.constants import PropertyHolder
 from world.mechanics.factories import (
     AerialPropertyFactory,
     CharacterEngagementFactory,
+    ObjectPropertyFactory,
     PrerequisiteFactory,
 )
 from world.scenes.constants import RoundStatus
@@ -275,3 +277,14 @@ class PcLiveReachTests(FightSetup, TestCase):
             self._faltered_rows(), [f"{self._persona_name()}’s {technique.name}{FALTERS_SUFFIX}"]
         )
         self.assertIn(NOT_THIS_TARGET, told)
+
+    def test_a_waiting_strike_keeps_waiting_for_a_mover_that_qualifies(self) -> None:
+        """A mover its technique cannot be cast at does not use the held strike up."""
+        technique = self._technique()
+        self._only_reaches_the_airborne(technique)
+        opponent, body = self._opponent()
+        action = CombatRoundAction(participant=self.participant, focused_action=technique)
+
+        self.assertFalse(_pc_waiter_eligible(action, opponent))
+        ObjectPropertyFactory(object=body, property=AerialPropertyFactory())
+        self.assertTrue(_pc_waiter_eligible(action, opponent))

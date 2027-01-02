@@ -156,82 +156,38 @@ def _resolve_primary_target_sheet(action: CombatRoundAction) -> CharacterSheet |
     return None
 
 
-def _check_combat_target_prerequisites(
-    technique: Technique, caster_od: ObjectDB, targets: list[ObjectDB]
-) -> None:
-    """Enforce technique.target_prerequisites against combat's explicit target list.
-
-    SINGLE is the only target_type that hard-blocks here: its target list
-    (from _build_affected_targets) is the real, complete target set for the
-    cast, so a failure hard-blocks the cast — mirroring the non-combat
-    SINGLE hard-block in validate_cast_target. In a round the PC slot asks first
-    (``target_prerequisite_refusal``) and fizzles the cast, so the raise from
-    ``resolve_combat_technique`` is a backstop there and never fails the round.
-
-    For target_type=SELF, the caster IS the target — but the real cast dispatcher
-    (``_target_spec_for_technique_action`` in ``actions/player_interface.py``) never
-    supplies an explicit opponent/ally target for a SELF technique, so
-    ``_build_affected_targets`` returns [] (see
-    ``test_affected_emitted_for_self_targeted_buff``). Check the caster directly in
-    that case rather than relying on targets being populated — mirrors Task 5's
-    non-combat SELF fix in ``world/magic/services/targeting.py``.
-
-    AREA/FILTERED_GROUP get NO pre-flight check at all: ``targets`` here is built
-    from ``action.focused_opponent_target``, a single FK that for an AoE dispatch
-    holds only the arbitrary "first" opponent from a client-supplied
-    ``focused_opponent_target_ids`` list (see
-    ``RoundContext._resolve_focused_targets``) — not a real single target, and not
-    the full AoE set. Hard-blocking the whole cast because THAT one arbitrary
-    opponent fails a prerequisite would wrongly kill a cast where other opponents
-    in the same AoE set legitimately pass. Defer entirely to
-    ``_filter_by_target_prerequisites``'s silent per-opponent filter downstream
-    (``_resolved_opponent_targets``, #1793 second-pass fix).
-    """
-    from actions.constants import ActionTargetType  # noqa: PLC0415
-    from world.magic.services.targeting import InvalidCastTarget  # noqa: PLC0415
-    from world.mechanics.services import prerequisites_met  # noqa: PLC0415
-
-    prereqs = technique.cached_target_prerequisites
-    if not prereqs:
-        return
-
-    if technique.target_type in (ActionTargetType.AREA, ActionTargetType.FILTERED_GROUP):
-        return
-
-    msg = "Target does not meet this technique's targeting requirement."
-
-    if technique.target_type == ActionTargetType.SELF:
-        if not prerequisites_met(prereqs, caster_od, caster_od):
-            raise InvalidCastTarget(msg)
-        return
-
-    for target_od in targets:
-        if not prerequisites_met(prereqs, caster_od, target_od):
-            raise InvalidCastTarget(msg)
-
-
 def target_prerequisite_refusal(
     participant: CombatParticipant, action: CombatRoundAction, technique: Technique
 ) -> str | None:
-    """The sentence for the caster when the declared target fails the technique's
-    ``target_prerequisites`` at resolution, or ``None`` when the cast may go on.
+    """The sentence for the caster when the cast's target fails the technique's
+    ``target_prerequisites``, or ``None`` when the cast may go on.
 
     Nothing asks at declaration, and a property can come or go before the caster's slot, so
-    the PC slot asks here first and fizzles that one cast for free. A round never fails on
-    it. The check and the sentence are ``_check_combat_target_prerequisites``'s own, which
-    ``resolve_combat_technique`` still runs as the backstop.
-    """
-    from world.magic.services.targeting import InvalidCastTarget  # noqa: PLC0415
+    ``resolve_pc_technique`` asks here and fizzles that one cast for free.
 
-    try:
-        _check_combat_target_prerequisites(
-            technique,
-            participant.character_sheet.character,
-            _build_affected_targets(participant, action),
-        )
-    except InvalidCastTarget as refusal:
-        return refusal.user_message
-    return None
+    A SELF cast declares no target, so ``_build_affected_targets`` is empty for it and the
+    caster is asked directly. AREA and FILTERED_GROUP are never refused: the one declared
+    target is only the first of their opponents, and ``_filter_by_target_prerequisites``
+    leaves out each opponent that fails (#1793).
+    """
+    from actions.constants import ActionTargetType  # noqa: PLC0415
+    from world.mechanics.services import prerequisites_met  # noqa: PLC0415
+
+    prereqs = technique.cached_target_prerequisites
+    if not prereqs or technique.target_type in (
+        ActionTargetType.AREA,
+        ActionTargetType.FILTERED_GROUP,
+    ):
+        return None
+
+    caster = participant.character_sheet.character
+    if technique.target_type == ActionTargetType.SELF:
+        targets = [caster]
+    else:
+        targets = _build_affected_targets(participant, action)
+    if all(prerequisites_met(prereqs, caster, target) for target in targets):
+        return None
+    return "Target does not meet this technique's targeting requirement."
 
 
 def opponents_in_reach(
@@ -258,11 +214,10 @@ def _filter_by_target_prerequisites(
 ) -> list[CombatOpponent]:
     """Silently drop opponents that fail technique.target_prerequisites.
 
-    AREA/FILTERED_GROUP only: these are enumerated independently of
-    _build_affected_targets/_check_combat_target_prerequisites (which skips
-    AREA/FILTERED_GROUP entirely, deferring to this filter, #1793 second-pass
-    fix), so a target_prerequisites-gated technique would otherwise land on every
-    opponent regardless of eligibility. Mirrors resolve_targets' silent
+    For AREA/FILTERED_GROUP, which target_prerequisite_refusal leaves to this filter
+    (#1793), and for a waiting strike choosing its mover. Without it a
+    target_prerequisites-gated technique would land on every opponent regardless of
+    eligibility. Mirrors resolve_targets' silent
     AREA/FILTERED_GROUP filter (world/magic/services/targeting.py) rather than
     raising: an AoE cast skips ineligible targets, it does not block (ADR-0045).
     """

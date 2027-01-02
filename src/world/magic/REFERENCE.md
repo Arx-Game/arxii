@@ -344,14 +344,10 @@ frontend target picker — was resolved in #1321; see "Targeting/hostility" belo
 (M2M to `mechanics.Prerequisite`) lets a technique require a target currently hold a
 Property at or above a threshold. Enforced symmetrically in both cast paths: non-combat
 (`validate_cast_target`/`resolve_targets`, `services/targeting.py`) and combat
-(`resolve_combat_technique`, `world/combat/services.py`). In both, SINGLE/SELF raise
-`InvalidCastTarget` pre-flight (SELF checks the caster directly, since a SELF cast
-conventionally supplies no explicit target). In a fight nothing asks at declaration, so a
-PC's slot asks first at resolution (`target_prerequisite_refusal`, called by
-`resolve_pc_technique`) and fizzles that one cast for free instead of letting the raise
-fail the round: the room reads that the cast falters, the caster is told the sentence, and
-no anima or fatigue is spent (see "The PC slot: target prerequisites" in
-`docs/architecture/combat-resolution-loop.md`). AREA/FILTERED_GROUP get NO pre-flight
+(`resolve_pc_technique`, `world/combat/services/techniques/`). Pre-flight, SINGLE/SELF
+raise `InvalidCastTarget` outside combat and falter that one cast for free in a round
+(SELF checks the caster directly, since a SELF cast conventionally supplies no explicit
+target); AREA/FILTERED_GROUP get NO pre-flight
 check at all and instead defer entirely to a silent per-target filter downstream
 (`resolve_targets` non-combat, `_filter_by_target_prerequisites` combat) — an AoE cast
 skips ineligible targets rather than hard-blocking the whole cast (ADR-0045). This is a
