@@ -139,8 +139,8 @@ migrates to the tip **before** pulling a regenerated `main`.
 
 Rules for the regeneration PR: run it from a worktree on the tip of `main` with a
 clean tree and the dev database at the tip, **and only once production has
-deployed that tip** (compare the last successful "Stand up infra" run's SHA; if
-`main` carries a migration production has not recorded, press the button first).
+deployed that tip** (compare the version the last successful "Stand up infra" run
+deployed, `reviewing-migrations` skill; if `main` carries a migration production has not recorded, press the button with `ref` = `main` first).
 The snapshot is every migration on `main` at the cut, so a migration production
 lacks leaves it partially recorded and the guard refuses the next deploy (it did
 on 2026-09-06, `227 of 228`; recovery is two button presses, `infra/README.md`

@@ -21,10 +21,10 @@ on:
         type: boolean
         default: false
       ref:
-        description: 'Git ref to deploy (branch, tag or commit SHA). Leave at main except to recover a database the migration generation guard refused (ADR-0276): press once with the commit the guard names, then once more with main.'
+        description: 'Version to deploy. latest is the newest published release. Type a version such as v0.4.0, main for an urgent fix, or a commit SHA to recover a database the migration generation guard refused (ADR-0276).'
         required: false
         type: string
-        default: main
+        default: latest
       run_content_refresh:
         description: 'Also refresh the private lore-repo checkout on this run (rare — this refreshes the checkout only, it does not load content into the database)'
         required: false
@@ -80,9 +80,9 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           # The release ref app_deploy checks out (`app_ref`). standup.sh
-          # validates the shape and writes it into the generated group_vars;
-          # an empty value (a `gh workflow run` that omits the input) means
-          # main. A commit SHA works but forgoes the shallow clone (Ansible's
+          # turns `latest` into the newest release's tag, validates the shape
+          # and writes it into the generated group_vars. An empty value means
+          # latest. A commit SHA works but forgoes the shallow clone (Ansible's
           # git module only shallow-clones branches and tags).
           ARXII_APP_REF: ${{ inputs.ref }}
           # #3153: on-demand content-repo refresh — off by default; standup.sh

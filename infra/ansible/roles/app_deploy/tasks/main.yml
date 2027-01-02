@@ -68,6 +68,34 @@
     group: "{{ app_group }}"
     mode: "0751"
 
+# An ordinary press installs the newest release. When somebody has since deployed
+# `main` for an urgent fix, that release is older than what is live, and nothing
+# below would notice: `migrate --check` passes on a database that is ahead. So ask
+# GitHub before touching the files. A typed version may go back, on purpose.
+- name: Read which commit is live
+  ansible.builtin.slurp:
+    src: "{{ app_reload_stamp }}"
+  register: app_live_commit
+  failed_when: false
+  when: app_ref_is_latest | bool
+
+- name: Compare the newest release with the live commit
+  ansible.builtin.uri:
+    url: "{{ app_compare_url }}/{{ app_live_commit.content | b64decode | trim }}...{{ app_ref }}"
+  register: app_live_comparison
+  check_mode: false
+  failed_when: false
+  when: app_live_commit.content is defined
+
+- name: Refuse a newest release that does not contain the live commit
+  ansible.builtin.assert:
+    that: app_live_comparison.json.status | default('') in ['ahead', 'identical']
+    fail_msg: >-
+      GitHub does not show that the newest release, {{ app_ref }}, contains what is live
+      now. The game was left as it is. Publish a release that contains it, or type a version to
+      deploy that one on purpose.
+  when: app_live_commit.content is defined
+
 - name: Check out the release at its ref (idempotent; no secrets — public repo)
   ansible.builtin.git:
     repo: "{{ app_repo }}"
@@ -87,11 +115,11 @@
   register: app_checkout
 
 # NOTE: the `current` symlink is intentionally NOT flipped yet. Everything
-# below through collectstatic runs against {{ app_release_dir }} (the
-# checked-out release), not `current` — a failure in uv sync / the frontend
-# build / migrate / collectstatic must leave the currently-live release
-# (whatever `current` still points at) untouched, instead of stranding a
-# half-deployed `current` with no rollback.
+# below through collectstatic runs against {{ app_release_dir }}, not `current`,
+# which does not exist on a first converge. On every later one it already points
+# at this same folder (#6241): the running game keeps the code it has in memory,
+# and a run that dies below leaves the new files there. The way out is another
+# press with a version that works.
 
 # Which is exactly why the hardening overlay is symlinked in here rather than
 # written to a release path by django_hardening: `current` does not exist at
@@ -242,9 +270,9 @@
 # Idempotency precheck: a converge where the checkout didn't change and a
 # built bundle already exists for this release needs no rebuild (pnpm
 # install + vite build are the slow part of every deploy otherwise). The
-# toolchain marker (below) closes the gap where dist/ exists and the
-# checkout is unchanged, but app_frontend_node_major/app_frontend_
-# pnpm_version themselves were bumped since that bundle was built.
+# marker (below) names the commit and toolchain the bundle was built from: a
+# deploy that died between the checkout and the build leaves the last version's
+# bundle beside the new code, and the next press sees an unchanged checkout.
 - name: Check whether this release already has a built frontend bundle
   ansible.builtin.stat:
     path: "{{ app_frontend_dist_index }}"
@@ -268,7 +296,7 @@
          or not app_frontend_dist_stat.stat.exists
          or not app_frontend_toolchain_marker_stat.stat.exists
          or (app_frontend_toolchain_marker_content | default({'content': ''})).content
-            | b64decode != (app_frontend_node_major ~ ' ' ~ app_frontend_pnpm_version) }}
+            | b64decode != app_frontend_built_from }}
 
 - name: Install frontend deps (pnpm install --frozen-lockfile)
   ansible.builtin.command: pnpm install --frozen-lockfile
@@ -296,9 +324,9 @@
 # noqa'd: this is deliberately NOT a handler — the marker must be written
 # in-order, immediately after the build task it records, not at end of play
 # (a failed later task would otherwise leave a built dist with no marker).
-- name: Record the frontend build's toolchain marker (node major + pnpm version)  # noqa: no-handler
+- name: Record the frontend build's marker (commit, node major, pnpm version)  # noqa: no-handler
   ansible.builtin.copy:
-    content: "{{ app_frontend_node_major }} {{ app_frontend_pnpm_version }}"
+    content: "{{ app_frontend_built_from }}"
     dest: "{{ app_frontend_toolchain_marker }}"
     owner: "{{ app_user }}"
     group: "{{ app_group }}"
@@ -545,8 +573,7 @@
   register: app_collectstatic
   changed_when: "'0 static files copied' not in app_collectstatic.stdout"
 
-# Everything above is proven to work against THIS release directory before
-# we ever touch what's live. Only now do we flip the symlink.
+# Changes something on a first converge only: later ones already point here.
 - name: Atomically point `current` at this release
   ansible.builtin.file:
     src: "{{ app_release_dir }}"

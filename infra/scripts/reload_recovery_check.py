@@ -47,6 +47,8 @@ SERVER_PORT = int(DEFAULTS["app_server_web_port"])
 EVIDENCE_DIR = Path(DEFAULTS["app_reload_evidence_dir"])
 UV = "/usr/local/bin/uv"
 ENV_FILE = Path("/etc/arxii/arxii.env")
+FIRST_VERSION = "v0.1.0"
+SECOND_VERSION = "v0.2.0"
 ALERT_PORT = 8999
 ALERT_LOG = Path("/tmp/arxii-alerts.log")  # noqa: S108 - throwaway runner
 TELNET_PORT = 4000
@@ -137,7 +139,9 @@ def setup() -> None:
         raise RuntimeError(msg)
     sh("systemctl --version | head -n1")
     sh(f"id {APP_USER} || useradd -m -s /bin/bash {APP_USER}")
-    PROJECT.mkdir(parents=True, exist_ok=True)
+    release = release_dir(FIRST_VERSION)
+    release.mkdir(parents=True, exist_ok=True)
+    PROJECT.symlink_to(release)
     lock = tomllib.loads((REPO / "uv.lock").read_text())
     evennia = next(p for p in lock["package"] if p[NAME_KEY] == EVENNIA_PACKAGE)
     # Evennia's launcher still imports distutils, which only setuptools provides now.
@@ -195,6 +199,14 @@ def setup() -> None:
     alert_src = REPO / "infra/ansible/roles/offbox_alerting/templates/arxii-alert.sh.j2"
     install_script("/usr/local/sbin/arxii-alert", alert_src.read_text())
     sh("systemctl daemon-reload")
+
+
+def release_dir(version: str) -> Path:
+    """The folder the role checks this version out into."""
+    template = Environment(undefined=StrictUndefined).from_string(  # noqa: S701 - a path
+        DEFAULTS["app_release_dir"]
+    )
+    return Path(template.render(app_releases_dir=DEFAULTS["app_releases_dir"], app_ref=version))
 
 
 def install_script(dest: str, content: str) -> None:
@@ -430,6 +442,35 @@ def clean_reload(c: Checks) -> None:
     player.close()
 
 
+def second_version(c: Checks) -> None:
+    """A deploy of another version over a running game (#6241), by the role's own paths."""
+    player = Player()
+    before_portal = portal()
+    first, second = release_dir(FIRST_VERSION), release_dir(SECOND_VERSION)
+    if second != first:
+        sh(f"cp -a {first} {second}")
+    # The new version's code says so when a Server starts from it.
+    running = second / GAMEDIR.name / "server/logs/running-version"
+    hook = second / GAMEDIR.name / "server/conf/at_server_startstop.py"
+    original = hook.read_text()
+    hook.write_text(f"{original}\nopen({str(running)!r}, 'w').write({SECOND_VERSION!r})\n")
+    try:
+        sh(f"ln -sfn {second} {PROJECT}")
+        rc = sh(f"systemctl reload {UNIT}", check=False, timeout=400).returncode
+        c.expect(rc == 0, "systemctl reload exits 0")
+        saw = running.read_text() if running.exists() else "nothing"
+        c.expect(saw == SECOND_VERSION, f"the Server runs the second version's code (saw {saw})")
+        grace_period_passed()
+        run_watchdog()
+        c.expect(portal() == before_portal, "the Portal PID is unchanged after the watchdog runs")
+        c.expect(alerts() == "", "the watchdog took no action and sent no alert")
+        c.expect(player.still_playing(), "the logged-in player's next command is answered")
+    finally:
+        hook.write_text(original)
+        sh(f"ln -sfn {first} {PROJECT}")
+    player.close()
+
+
 def port_held_then_freed(c: Checks) -> None:
     player = Player()
     before_portal = portal()
@@ -642,6 +683,7 @@ def upgrade_from_old_unit(c: Checks) -> None:
 
 SCENARIOS: dict[str, Callable[[Checks], None]] = {
     "clean reload": clean_reload,
+    "second version over a running game": second_version,
     "first deploy, old unit to new": upgrade_from_old_unit,
     "port held, freed after 30 s": port_held_then_freed,
     "port held throughout": port_held_throughout,

@@ -13,6 +13,7 @@ from web.api.views.general_views import (
     SocialProvidersAPIView,
 )
 from web.api.views.page_background_views import PageBackgroundListAPIView
+from web.api.views.patch_notes_views import PatchNotesAPIView
 from web.api.views.search_views import (
     MissionGiverTargetSearchAPIView,
     OnlineCharacterSearchAPIView,
@@ -21,6 +22,7 @@ from web.api.views.search_views import (
 
 urlpatterns = [
     path("backgrounds/", PageBackgroundListAPIView.as_view(), name="api-backgrounds"),
+    path("patch-notes/", PatchNotesAPIView.as_view(), name="api-patch-notes"),
     # Caddy forward_auth subrequest for the Arx I archive vhost (#3320).
     path(
         "arx1-archive/authorize/",

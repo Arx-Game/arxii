@@ -48,9 +48,12 @@ readonly SMOKE_ATTEMPTS=3
 readonly SMOKE_RETRY_S="${SMOKE_RETRY_S:-20}"
 
 DRY_RUN=0
-# Release ref to deploy; see preflight for the shape rule and standup.yml's
-# `ref` input for when to set it to anything but main.
-readonly APP_REF="${ARXII_APP_REF:-main}"
+# What to deploy, from standup.yml's `ref` input: `latest` (the newest published
+# release), a version tag, `main` or a commit SHA. resolve_latest_release turns
+# `latest` into a tag; preflight has the shape rule.
+APP_REF="${ARXII_APP_REF:-latest}"
+APP_REF_IS_LATEST=false
+readonly RELEASES_URL="https://github.com/Arx-Game/arxii/releases"
 
 log()  { printf '[standup] %s\n' "$*"; }
 fail() { printf '[standup] REFUSING: %s\n' "$*" >&2; exit 1; }
@@ -119,8 +122,27 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# `latest` -> the tag of the newest published release (#6241). GitHub redirects
+# releases/latest to that release's page, and skips drafts and pre-releases. The
+# redirect needs no token, and the API's hourly limit for shared runners does not
+# apply to it. A repository with no release yet redirects to the list: deploy
+# main, as before versions existed. Any other answer refuses.
+resolve_latest_release() {
+  [[ "${APP_REF}" == "latest" ]] || return 0
+  local target
+  target="$(curl -fsS --max-time 30 -o /dev/null -w '%{redirect_url}' "${RELEASES_URL}/latest")" \
+      || fail "could not ask GitHub for the newest release; try again, or name a version"
+  case "${target}" in
+    "${RELEASES_URL}/tag/"?*)
+      APP_REF="${target#"${RELEASES_URL}/tag/"}"; APP_REF_IS_LATEST=true; log "latest release: ${APP_REF}" ;;
+    "${RELEASES_URL}") APP_REF=main; log "no release is published yet; deploying main" ;;
+    *) fail "GitHub did not name the newest release (answered '${target}'); name a version instead" ;;
+  esac
+}
+
 # Presence checks only — never print values; do not add `set -x` here.
 preflight() {
+  resolve_latest_release
   # jq parses the single `tofu output -json` read below (replacing ~15
   # individual `tofu output` invocations — #2236 review); python3 validates
   # the generated group_vars YAML further down. Both are local-toolchain
@@ -159,10 +181,8 @@ preflight() {
       || fail "state_bucket_label (the BACKUPS bucket) equals TF_STATE_BUCKET" \
               "(the Terraform state bucket); they must be different buckets"
   # The release ref (standup.yml's `ref` input -> app_deploy's app_ref). It
-  # names the checkout on the box (/opt/arxii/releases/<ref>) as well as
-  # what git fetches, so it must be one path segment: no slash, no
-  # whitespace, no leading dash. Empty means main (a `gh workflow run` that
-  # omits the input arrives as ""). Deliberately unrestricted beyond shape:
+  # is what git fetches and a value in the generated YAML: no slash, no
+  # whitespace, no leading dash. Deliberately unrestricted beyond shape:
   # a commit SHA is what recovering a guard-refused database needs
   # (ADR-0276), and a tag is what a rollback needs.
   [[ "${APP_REF}" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] \
@@ -266,6 +286,8 @@ main() {
     log "  9. ansible-playbook -i '${INVENTORY}' '${ANSIBLE_DIR}/site.yml' (writer keys inline env)"
     log " 10. smoke.sh on the box over SSH: read-only checks of the live site; a failure turns the run red and undoes nothing"
     log "No changes made."
+    # A green dry run deployed nothing, and its note says so (see the real one below).
+    [[ -z "${GITHUB_ACTIONS:-}" ]] || printf '::notice title=Deployed version::none (dry run)\n'
     exit 0
   fi
 
@@ -418,9 +440,11 @@ offsite_r2_endpoint: "${r2_s3_endpoint}"
 admin_authorized_keys: ${authorized_keys_json}
 
 # app_deploy (roles/app_deploy/defaults/main.yml). The release ref, from
-# standup.yml's "ref" input; main on every ordinary press. Shape-checked in
-# preflight.
+# standup.yml's "ref" input; the newest release on every ordinary press.
+# Shape-checked in preflight.
 app_ref: "${APP_REF}"
+# True when nobody typed it: the role then refuses to go back to older code.
+app_ref_is_latest: ${APP_REF_IS_LATEST}
 # #3863: restart both Evennia daemons instead of reloading, from standup.yml's
 # "full_restart" input; false on every ordinary press. Validated in preflight
 # to the literal true/false (an unquoted YAML boolean here, on purpose).
@@ -477,6 +501,9 @@ EOF
   ARXII_BACKUP_WRITER_SECRET_KEY="${backup_writer_secret_key}" \
   ansible-playbook -i "${INVENTORY}" "${ANSIBLE_DIR}/site.yml" "${ansible_extra_args[@]}"
 
+  # An annotation, so the run's page and the API both say what production holds
+  # now: the run itself records only the branch it was started from.
+  [[ -n "${GITHUB_ACTIONS:-}" ]] && printf '::notice title=Deployed version::%s\n' "${APP_REF}"
   log "Stand-up complete. (Reminder: revoke the provisioning tokens at the provider — see README.)"
 
   check_live_site "${ip}" "${web_fqdn}" "${tls_telnet_port}"

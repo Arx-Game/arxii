@@ -21,6 +21,7 @@ import {
 import { AuthCallbackPage } from './evennia_replacements/AuthCallbackPage';
 import { UnverifiedAccountPage } from './pages/UnverifiedAccountPage';
 import { HowToStartPage } from './pages/HowToStartPage';
+import { PatchNotesPage } from './patch-notes/PatchNotesPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { BlocksSettingsPage } from './social/pages/BlocksSettingsPage';
 import { MutesSettingsPage } from './social/pages/MutesSettingsPage';
@@ -443,6 +444,7 @@ function App() {
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/account/unverified" element={<UnverifiedAccountPage />} />
           <Route path="/how-to-start" element={<HowToStartPage />} />
+          <Route path="/patch-notes" element={<PatchNotesPage />} />
           {/* Guarded (2026-07 audit): unauthenticated visits fired the subtree's
             account-scoped queries straight into 403s. */}
           <Route

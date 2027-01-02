@@ -68,12 +68,12 @@ In-process exporter exposing Prometheus metrics on `/metrics`. Lives in Arx II s
 
 ### 4.4 Configuration management + deploy (Ansible)
 - One Ansible codebase performs **both provisioning and deploy**. The playbook is the version-controlled, executable definition of "what an Arx II box is and how a release reaches it."
-- Deploy uses the **release-directory + `current` symlink** pattern: each release in `releases/<tag>/`, atomic symlink repoint, instant code-rollback by repointing to the previous release.
+- Every version is checked out into one release directory behind the `current` symlink (#6241). The design called for `releases/<tag>/` with an instant rollback by repointing; that is **not built**, because a reload keeps the old Portal, whose pidfile and code path stay in the directory it started in. Rollback is pressing the button with an older version.
 - **Restore-from-backup role** is pluggable: `pg_dump` four times a day now; WAL archiving (pgBackRest/WAL-G to the same bucket → minutes-RPO point-in-time recovery) is a deferred lever, a config change not a redesign.
 - **Reload-not-restart:** code-only releases apply via `evennia reload` (the Portal keeps players connected — Evennia's two-process model). Hard restart only for dependency, Portal, or settings changes.
 
 ### 4.5 CI/CD (GitHub Actions)
-- Trigger **only** on a semver release tag. GitHub Actions tag filter (glob) `v[0-9]*.[0-9]*.[0-9]*-release`; CI's first step then strict-regex-validates the tag against `^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-release$` and hard-fails before doing anything if malformed. Net: only a deliberate, semver-shaped `vMAJOR.MINOR.PATCH-release` (e.g. `v1.2.3-release`) deploys — `very-cool-tag`, a bare `v1.2.3`, and a non-semver `v1.2-release` all trigger nothing. Build + test, publish a reproducible artifact (deps resolved in CI, not on the box at deploy time).
+- **A person starts every deploy** (#6241): the button deploys the newest published GitHub release, or a version typed into it. Tags are plain semver (`v0.4.0`). Publishing a release starts nothing by itself. How to release is in `infra/README.md`, "Releasing a version". Building a reproducible artifact in CI is **not built**: the server still resolves dependencies from the lockfiles and builds the frontend.
 - **Approval gate:** a GitHub Environments "approve" button (not SSH) before prod.
 - CI invokes the Ansible playbook; it does not contain the deploy logic. Deploy logic is runnable independent of GitHub.
 - **Post-reload health gate:** reads §4.2 metrics (reactor lag, error rate); failure → automatic code-rollback (symlink to previous release).
@@ -166,7 +166,7 @@ Devs need prod DB backups on local machines (local instances, realistic integrat
 
 ## 5. Data & Control Flow
 
-- **Deploy:** tag → CI build/test/artifact → approval gate → Ansible (migrate with expand/contract + dry-run → unpack release → repoint `current` → `evennia reload`) → health gate → success or auto code-rollback.
+- **Deploy** (as designed; §4.5 says what is built): published release → the button → approval gate → Ansible (migrate with expand/contract + dry-run → unpack release → repoint `current` → `evennia reload`) → health gate → success or auto code-rollback.
 - **Metrics:** in-process sampler → `/metrics` → Prometheus scrape → Grafana dashboards + alert rules; off-box heartbeat independently alerts on total-box failure.
 - **Disaster recovery / clone:** `tofu apply` (provision) → Ansible restore-from-backup role (pull latest dump, restore, start) → a usable box, including the ephemeral-stage and migration-rehearsal use cases. **Built** (#2236 Phase 3 P1): `infra/scripts/rehearse.sh` (+ the gated `Dress rehearsal (stage)` workflow) is the full realization of this — apply → converge the real site.yml → smoke-test → backup → restore → destroy, all against the ephemeral-stage root. `infra/scripts/restore-rehearsal.sh` remains the narrower, faster, restore-ONLY drill (no full converge) for when that's all that's needed. See `infra/README.md`'s "Dress rehearsal" section.
 
@@ -215,7 +215,7 @@ This sub-project is a hard prerequisite for the Arx I legacy relocation (sub-pro
 ## 11. Acceptance Criteria
 
 1. `tofu apply` + `ansible-playbook site.yml` from zero produces a working Arx II box (Postgres, Caddy TLS, game process under systemd) with no manual steps.
-2. A semver release tag (`v1.2.3-release`) triggers CI → gated → deploy via `evennia reload` with connected players not dropped for a code-only change; `very-cool-tag`, bare `v1.2.3`, and non-semver `v1.2-release` trigger **no** deploy.
+2. Pressing the button deploys the newest published release via `evennia reload`, with connected players not dropped for a code-only change; a typed version deploys that version; publishing a release alone deploys nothing.
 3. A migration with an unmarked destructive op (e.g. `RemoveField`) fails the CI classifier; the same migration with an explicit `# release-safety:` marker passes; an intentionally-irreversible data migration (no reverse, by design) is **not** flagged.
 4. A simulated bad release auto-rolls-back on the health gate.
 5. Grafana shows idmapper cache size/slope, reactor lag, and per-subsystem timing; an induced reactor stall is visible; flows-vs-scripts cost is readable from real data.

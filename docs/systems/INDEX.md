@@ -702,6 +702,13 @@ Fills an empty development database with starter rows (`arx seed dev`). See
 Staff dashboards for balance values, game operations and loading the content repository. See
 [tuning.md](tuning.md) and [content-authoring.md](content-authoring.md).
 
+### Patch notes (#6241)
+The public `/patch-notes` page, read from the repository's GitHub releases. No table: staff
+write the text on the release itself. How to release is in
+[infra/README.md](../../infra/README.md), "Releasing a version".
+
+- Main entry points: `web.patch_notes.patch_notes` and `GET /api/patch-notes/`.
+
 ### Refusals a player reads
 The web client prints the server's refusal as it is, so every refusal is a sentence in plain
 words. Code in `src/web/api/exceptions.py` and `frontend/src/lib/errors.ts`.

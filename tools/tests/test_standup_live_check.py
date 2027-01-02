@@ -1,4 +1,4 @@
-"""The deploy ends with read-only checks of the live site (#2236).
+"""A press picks its version (#6241) and ends with checks of the live site (#2236).
 
 The real ``standup.sh`` runs here against stand-ins for everything that leaves
 the machine: ``tofu``, ``ansible-playbook``, ``ssh`` and Cloudflare's API. The
@@ -16,6 +16,7 @@ import shutil
 import subprocess
 
 import pytest
+import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
 FQDN = "play.standin.example"
@@ -61,6 +62,9 @@ case "$url" in
   */client/v4/*) printf '{"success":true,"result":{"rules":[]}}\\n200' ;;
   */ws/) printf 101 ;;
   */static/*) printf 200 ;;
+  https://github.com/*/releases/latest) [ -n "$GITHUB_DOWN" ] && exit 22
+     [ -n "$GITHUB_ODD" ] && { printf '%s' "$GITHUB_ODD"; exit; }
+     printf '%s' "${url%/latest}${NEWEST_RELEASE:+/tag/$NEWEST_RELEASE}" ;;
   */admin/login/) printf '302 https://play.standin.example/login?next=%%2Fadmin%%2F' ;;
   *) echo page >> "$CALLS"
      if [ "$(grep -c '^page' "$CALLS")" -ge "${UP_ON_ATTEMPT:-1}" ]; then
@@ -132,6 +136,12 @@ class Deploy:
             check=False,
             timeout=60,
         )
+
+    def deployed_ref(self) -> tuple[str, bool]:
+        """The release the converge was told to check out, and whether nobody typed it."""
+        text = (self.infra / "ansible/inventory/group_vars/arxii_prod.yml").read_text()
+        told = yaml.safe_load(text)
+        return told["app_ref"], told["app_ref_is_latest"]
 
     def steps(self) -> list[str]:
         lines = self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -214,3 +224,49 @@ def test_a_dry_run_checks_nothing(deploy):
 
     assert run.returncode == 0
     assert deploy.steps() == []
+
+
+def test_an_ordinary_press_deploys_the_newest_release(deploy):
+    run = deploy.press(NEWEST_RELEASE="v0.3.0")
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert deploy.deployed_ref() == ("v0.3.0", True)
+    assert "::notice title=Deployed version::v0.3.0" in run.stdout
+
+
+def test_a_typed_version_is_deployed_instead_of_the_newest(deploy):
+    run = deploy.press(NEWEST_RELEASE="v0.3.0", ARXII_APP_REF="v0.2.0")
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert deploy.deployed_ref() == ("v0.2.0", False)
+
+
+def test_main_is_deployed_until_a_release_exists(deploy):
+    run = deploy.press()
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert deploy.deployed_ref() == ("main", False)
+
+
+def test_a_press_that_cannot_learn_the_newest_release_changes_nothing(deploy):
+    run = deploy.press(NEWEST_RELEASE="v0.3.0", GITHUB_DOWN="1")
+
+    assert run.returncode == 1
+    assert "could not ask GitHub for the newest release" in run.stderr
+    assert deploy.steps() == []
+
+
+def test_an_answer_that_names_no_release_changes_nothing(deploy):
+    run = deploy.press(GITHUB_ODD="https://github.com/login")
+
+    assert run.returncode == 1
+    assert "did not name the newest release (answered 'https://github.com/login')" in run.stderr
+    assert deploy.steps() == []
+
+
+def test_a_dry_run_names_the_version_it_would_deploy(deploy):
+    run = deploy.press("--dry-run", NEWEST_RELEASE="v0.3.0")
+
+    assert run.returncode == 0
+    assert "app_ref=v0.3.0" in run.stdout
+    assert "::notice title=Deployed version::none (dry run)" in run.stdout

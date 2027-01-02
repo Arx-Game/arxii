@@ -129,15 +129,23 @@ gate: **the commit it was cut from must already be deployed to production.** Its
 `_generations.py` snapshots every migration on `main` at the cut as the outgoing
 generation; one production has not recorded makes that generation partially
 recorded, and the `migrate` guard refuses the deploy (2026-09-06, `227 of 228`).
-Compare `COMMITS[N]` in `src/world/migrations/_generations.py` against the last
-successful "Stand up infra" run:
+Compare `COMMITS[N]` in `src/world/migrations/_generations.py` against what the last
+successful "Stand up infra" run deployed. The run's own commit is only the branch it was
+started from, so read its "Deployed version" note (#6241):
 
 ```bash
-gh run list --workflow=standup.yml --status success --limit 1 --json headSha --jq '.[0].headSha'
-git merge-base --is-ancestor <COMMITS[N]> <that sha> && echo deployed
+run=$(gh run list --workflow=standup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+job=$(gh api "repos/Arx-Game/arxii/actions/runs/$run/jobs" --jq '.jobs[0].id')
+gh api "repos/Arx-Game/arxii/check-runs/$job/annotations" \
+  --jq '.[] | select(.title == "Deployed version") | .message'
+git fetch origin tag <that version>
+git merge-base --is-ancestor <COMMITS[N]> <that version> && echo deployed
 ```
 
-If it is not an ancestor, press the button before enqueueing. If the deploy has
+When the note says `none (dry run)`, that run deployed nothing: read the one before it. When
+the note says `main`, or a run from before #6241 has no note, use the run's `headSha`.
+
+If it is not an ancestor, press the button with `ref` = `main` before enqueueing. If the deploy has
 already failed, recovery is two presses of the button's `ref` input
 (`infra/README.md`, "Recovering a guard-refused database").
 
