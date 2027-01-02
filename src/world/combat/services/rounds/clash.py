@@ -34,7 +34,10 @@ def _resolve_clashes(
     2. **Per-clash round driver** — for each ACTIVE Clash (including any just
        created in step 1), gather the PC's ``ClashContributionDeclaration`` rows,
        build ``PreparedClashContribution`` objects, and call ``run_clash_round``.
-       Clashes are iterated in ``Clash.pk`` order for deterministic resolution.
+       Clashes are iterated in ``Clash.pk`` order for deterministic resolution,
+       and each clash's contributions in declaration pk order (a changed
+       declaration keeps its row, so its place). Both reads say so with an
+       ``order_by``: left unordered, the database picks.
 
        TODO(Phase 5 / initiative ordering): order PC-initiated clashes by the
        initiating participant's initiative slot, mirroring how
@@ -81,7 +84,9 @@ def _resolve_clashes(
         Clash.objects.filter(
             encounter=encounter,
             status=ClashStatus.ACTIVE,
-        ).select_related("npc_opponent", "triggering_threat_entry")
+        )
+        .select_related("npc_opponent", "triggering_threat_entry")
+        .order_by("pk")
     )
 
     if not active_clashes:
@@ -92,12 +97,14 @@ def _resolve_clashes(
         ClashContributionDeclaration.objects.filter(
             encounter=encounter,
             round_number=round_number,
-        ).select_related(
+        )
+        .select_related(
             "clash",
             "participant__character_sheet",
             "technique",
             "technique__action_template",
         )
+        .order_by("pk")
     )
     # One who was stopped this round adds nothing and pays nothing (#5770).
     fighters = {decl.participant_id: decl.participant for decl in declarations}
