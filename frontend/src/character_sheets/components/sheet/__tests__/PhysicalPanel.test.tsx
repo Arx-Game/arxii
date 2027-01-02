@@ -11,7 +11,9 @@ const sheet = makeCharacterSheet({
   appearance: {
     ...makeCharacterSheet().appearance,
     height_band: null,
-    form_traits: [{ trait: 'Hair Color', value: 'Brown', pattern: '', colors: [], eye: false }],
+    form_traits: [
+      { trait: 'Hair Color', value: 'Brown', plain: 'Brown', pattern: '', colors: [], eye: false },
+    ],
     unknown_lines: [
       { key: 'height', label: 'Height', value: '???' },
       { key: 'trait:7', label: 'Eyes', value: '???' },
@@ -41,6 +43,7 @@ describe('PhysicalPanel', () => {
           {
             trait: 'Hair Color',
             value: 'Auburn, deep, with light blonde streaks',
+            plain: 'Auburn, deep, with light blonde streaks',
             pattern: 'streaks',
             colors: ['#5c2618', '#e3cb8f'],
             eye: false,

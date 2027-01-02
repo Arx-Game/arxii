@@ -786,6 +786,7 @@ def _build_appearance(
             FormTraitEntry(
                 trait=t.trait_display,
                 value=t.display,
+                plain=t.plain,
                 pattern=t.pattern,
                 colors=list(t.colors),
                 eye=t.eye,

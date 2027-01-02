@@ -49,11 +49,13 @@ Wording, styling, a few lines of code, tests or tooling. Read `CLAUDE.md` and `d
 - a test that would pass without the change, or that repeats another test
 - a player-facing sentence with a placeholder, a typo or a raw model name
 
+Then read the whole of each function the diff edits, and search for other copies of the checks and queries it edits or repeats. Mess that was there before the PR, as `CLAUDE.md` "Fold In, Don't File" describes it, is not a finding. List it under `For a follow-up issue`, one line each with its places.
+
 No praise and no opinions on style. Drop anything you could not confirm.
 
 ## Answer
 
 The first line is `mine`, `sonnet` or `opus`, and nothing else. After it:
 
-- for `mine`: your findings, or "No issues found."
+- for `mine`: your findings, or "No issues found.", then any `For a follow-up issue` lines
 - for the others: one sentence that names the file or function that decides it, and up to three places where a mistake would hurt most, with what could go wrong there.

@@ -816,6 +816,7 @@ def _form_trait_entries(
                 FormTraitEntry(
                     trait=trait.display_name,
                     value=described_value(option.display_name, descriptor),
+                    plain=option.display_name,
                     pattern="",
                     colors=[],
                     eye=False,
@@ -826,6 +827,7 @@ def _form_trait_entries(
             FormTraitEntry(
                 trait=trait.display_name,
                 value=described_value(look.described, descriptor),
+                plain=look.plain,
                 pattern=look.pattern,
                 colors=list(look.colors),
                 eye=look.eye,

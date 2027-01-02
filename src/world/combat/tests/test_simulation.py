@@ -541,7 +541,7 @@ class SimulationFightersTests(TestCase):
 
         def watch(encounter: CombatEncounter) -> None:
             fighter = encounter.participants.get().character_sheet.character
-            # Her own first: the copies are made in whatever order the database gave the rows.
+            # Her own ward first: the copies are made in whatever order the database returns.
             worn = sorted(
                 fighter.conditions.active(), key=lambda row: row.source_character != fighter
             )
