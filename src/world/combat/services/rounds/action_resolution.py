@@ -40,6 +40,7 @@ from world.combat.services.rounds.waiting_strikes import (
 )
 from world.combat.services.techniques.pc_action import _resolve_pc_action
 from world.combat.types import ActionOutcome
+from world.conditions.constants import Allegiance
 from world.conditions.control_loss import trigger_lines_after_action
 
 if TYPE_CHECKING:
@@ -101,6 +102,37 @@ def _resolve_pc_slot(
     return outcomes
 
 
+def _rows_its_side_allows(
+    entity: CombatOpponent, attack_rows: list[CombatOpponentAction]
+) -> list[CombatOpponentAction] | None:
+    """The attack rows the opponent's side, read now, still lets it make; None to sit out.
+
+    The rows were aimed when the round began (a wind-up's, a round or more before), and a
+    charm, a turning or a calm can land on it before its slot (ADR-4091). A row aimed at
+    other opponents stands whatever its side is, so the side is read only for an opponent
+    holding a row that could land on a player character: one with no opponent target,
+    which a place-covering row is until it resolves. An enemy keeps every row. A calmed
+    opponent skips its round (None). A charmed or a turned one keeps only the rows aimed
+    at other opponents; a dropped blow is not aimed again this round, and nothing is said.
+
+    A dropped row is deleted: the clash detection at the round's end reads the stored rows,
+    and a blow that was never made must not open a clash.
+    """
+    if all(_cached_opponent_targets(row) for row in attack_rows):
+        return attack_rows
+    from world.npc_services.allegiance import derive_allegiance  # noqa: PLC0415
+
+    side = derive_allegiance(entity, entity.encounter)
+    if side == Allegiance.ENEMY:
+        return attack_rows
+    calmed = side == Allegiance.NEUTRAL
+    kept = [] if calmed else [row for row in attack_rows if _cached_opponent_targets(row)]
+    for row in attack_rows:
+        if row not in kept:
+            row.delete()
+    return None if calmed else kept
+
+
 def _resolve_npc_slot(  # noqa: PLR0913 - the slot carries the loop's check seams
     entity: CombatOpponent,
     move: CombatOpponentMove | None,
@@ -111,15 +143,22 @@ def _resolve_npc_slot(  # noqa: PLR0913 - the slot carries the loop's check seam
 ) -> list[ActionOutcome]:
     """An NPC's slot: its move plan (arrivals draw waiting strikes), then each attack row.
 
+    The opponent's side is read first (``_rows_its_side_allows``): one won over since its
+    blow was aimed at a player character does not land it, and a calmed one does nothing.
+
     The plan (``run_move_plan``, #4609) advances, takes cover, bashes a wall, backs away
     or holds a waiting strike. Each attack row first draws the waiting strikes of its
     defenders (#4608). A strike that stops the opponent cancels the rest of its move and
     every attack still to come. A hit on an opponent that cannot answer the attacker
     shakes its morale. An opponent whose plan and attacks did nothing at all strains
-    against the wall that holds it ("{name} strains against {barrier}.").
+    against the wall that holds it ("{name} strains against {barrier}."); one whose blow
+    was dropped for its side is not held by a wall, so it says nothing.
     """
     encounter = entity.encounter
     outcomes: list[ActionOutcome] = []
+    rows = _rows_its_side_allows(entity, attack_rows)
+    if rows is None:
+        return outcomes
 
     def on_hop(_here: Position, announce: Callable[[], None]) -> bool:
         strike = fire_waiting_strikes(
@@ -134,12 +173,12 @@ def _resolve_npc_slot(  # noqa: PLR0913 - the slot carries the loop's check seam
         outcomes.extend(strike.outcomes)
         return strike.mover_stopped
 
-    moved = run_move_plan(entity, move, attack_rows, on_hop=on_hop)
+    moved = run_move_plan(entity, move, rows, on_hop=on_hop)
     if moved.stopped:
         return outcomes
     attacked = _resolve_npc_attacks(
         entity,
-        [*attack_rows, *moved.attack_rows],
+        [*rows, *moved.attack_rows],
         outcomes,
         offense_check_fn,
         defense_check_type,
@@ -149,6 +188,7 @@ def _resolve_npc_slot(  # noqa: PLR0913 - the slot carries the loop's check seam
         move is not None
         and not moved.progressed
         and not attacked
+        and len(rows) == len(attack_rows)
         and entity.status == OpponentStatus.ACTIVE
     ):
         narrate_strain(entity)
@@ -163,7 +203,11 @@ def _resolve_npc_attacks(  # noqa: PLR0913 - the slot carries the loop's check s
     defense_check_type: CheckType | None,
     defense_check_fn: PerformCheckFn | None,
 ) -> bool:
-    """Resolve the opponent's attack rows into ``outcomes``; True when one was resolved."""
+    """Resolve the opponent's attack rows into ``outcomes``.
+
+    True when one was resolved, or dropped because something in this slot won the opponent
+    over: either way no wall is holding it.
+    """
     encounter = entity.encounter
     attacked = False
     for npc_action in attack_rows:
@@ -191,6 +235,10 @@ def _resolve_npc_attacks(  # noqa: PLR0913 - the slot carries the loop's check s
             outcomes.extend(strike.outcomes)
             if strike.mover_stopped:
                 break
+        # A strike that was waiting for it, here or on its way in, may have won it over.
+        if outcomes and not _rows_its_side_allows(entity, [npc_action]):
+            attacked = True
+            continue
         outcome = _resolve_npc_action(entity, npc_action, defense_check_type, defense_check_fn)
         apply_unanswered_hit_morale(entity, outcome)
         outcomes.append(outcome)

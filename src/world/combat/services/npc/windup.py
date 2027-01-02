@@ -179,6 +179,16 @@ def _mature_one_pending_attack(
         pending.delete()
         return
 
+    # A wind-up aimed at a player or at the place one stood comes to nothing when its
+    # opponent was charmed, turned or calmed since it began (ADR-4091): it never targets
+    # a player character now, and the blow is not aimed again.
+    aimed_at_players = pending.target_id is not None or pending.covered_position_id is not None
+    side = allegiances.get(pending.opponent.pk, Allegiance.ENEMY)
+    if aimed_at_players and side != Allegiance.ENEMY:
+        _broadcast_windup_fizzled(pending, reason="loses its target")
+        pending.delete()
+        return
+
     entry = pending.threat_entry
     scale = windup_damage_scale(pending.downgrades)
 
