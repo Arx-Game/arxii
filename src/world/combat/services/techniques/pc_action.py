@@ -487,7 +487,7 @@ def _work_technique(
         )
 
     # Combo rider: appended in addition to the pipeline result when the
-    # action is combo-upgraded and the target is alive.
+    # action is combo-upgraded and the target is still in the fight.
     # The rider is the bonus of an attack that landed: a miss earns none (#5424).
     if action.combo_upgrade and target is not None and not cast_missed(combat_result):
         _apply_combo_rider(participant, action, target, outcome)

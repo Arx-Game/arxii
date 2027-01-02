@@ -1253,6 +1253,14 @@ class CombatOpponent(PopsParentRowsMixin, EncounterPayloadRowMixin, SharedMemory
         """True when this opponent is a passive duel-mirror surface for a PC participant."""
         return self.mirrors_participant_id is not None
 
+    def still_active(self) -> bool:
+        """Re-read the row and say whether this opponent is still in the fight.
+
+        False once it was defeated, fled or was removed, also by an earlier hit this round.
+        """
+        self.refresh_from_db()
+        return self.status == OpponentStatus.ACTIVE
+
     @property
     def health_percentage(self) -> float:
         if self.max_health == 0:
