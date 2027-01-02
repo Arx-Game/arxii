@@ -44,8 +44,8 @@ later got no scope review.
 3. For every new helper, class, option, wrapper or abstraction in it: the code
    that already sits next to it, its callers in the diff, and the repo-wide search
    for something that already does the same job.
-4. `CLAUDE.md` sections "Anti-Reinvention", "Testing" and "Database & Code Quality
-   Invariants", and the "Code quality" list in `django_notes.md`.
+4. `CLAUDE.md` sections "Anti-Reinvention", "Fold In, Don't File", "Testing" and
+   "Database & Code Quality Invariants", and the "Code quality" list in `django_notes.md`.
 
 ## Was it asked for
 
@@ -123,8 +123,10 @@ requester something real goes under Questions, with the file count for each choi
 
 Read the whole of each function the diff edits, not only the changed lines, and search
 for other copies of each check and query it edits or repeats. CLAUDE.md "Fold In, Don't
-File" says which mess counts and who files it. Each one you confirm goes under **For a
-follow-up issue**. It never asks the PR to grow and never makes the verdict CUT.
+File" says which mess counts and who files it. For each query in those functions, look
+at the model that owns the rows for a cached list or handler that already holds them. A
+raw query beside one counts here, although speed is otherwise not yours. Each one you
+confirm goes under **For a follow-up issue**. It never asks the PR to grow and never makes the verdict CUT.
 
 ## Rules this repo adds
 
