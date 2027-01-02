@@ -56,10 +56,8 @@ def _resolve_condition_target(
         return ally.character_sheet.character if ally is not None else None
     if kind == ConditionTargetKind.ENEMY:
         opp = action.focused_opponent_target
-        if opp is not None:
-            opp.refresh_from_db()
-            if opp.status == OpponentStatus.ACTIVE:
-                return opp.objectdb
+        if opp is not None and opp.still_active():
+            return opp.objectdb
     return None
 
 
@@ -78,12 +76,9 @@ def _resolve_enemy_condition_targets(
     from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
 
     if all_opponents:
-        enemy_objectdbs: list[ObjectDB] = []
-        for opp in all_opponents:
-            opp.refresh_from_db()
-            if opp.status == OpponentStatus.ACTIVE and opp.objectdb is not None:
-                enemy_objectdbs.append(opp.objectdb)
-        return enemy_objectdbs
+        return [
+            opp.objectdb for opp in all_opponents if opp.still_active() and opp.objectdb is not None
+        ]
     # No join-table opponents — fall back to the single focused target
     target = _resolve_condition_target(ConditionTargetKind.ENEMY, action, caster_od)
     return [target] if target is not None else []

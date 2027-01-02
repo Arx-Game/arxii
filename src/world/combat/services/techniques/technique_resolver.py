@@ -964,8 +964,7 @@ class CombatTechniqueResolver:
             scaled = _amplified(part.amount, amplify_percent)
             if scaled <= 0:
                 continue
-            target.refresh_from_db()
-            if target.status != OpponentStatus.ACTIVE:
+            if not target.still_active():
                 break
             results.append(
                 _svc.apply_damage_to_opponent(
@@ -1086,8 +1085,7 @@ class CombatTechniqueResolver:
         )
         if amount <= 0:
             return None
-        target.refresh_from_db()
-        if target.status != OpponentStatus.ACTIVE:
+        if not target.still_active():
             return None
         return _svc.apply_damage_to_opponent(
             target,
@@ -1201,8 +1199,7 @@ class CombatTechniqueResolver:
 
         results: list[OpponentDamageResult] = []
         for target in targets:
-            target.refresh_from_db()
-            if target.status != OpponentStatus.ACTIVE:
+            if not target.still_active():
                 continue
             target_results, weapon_landed = self._apply_profiles_to_target(
                 target,
@@ -1297,8 +1294,7 @@ class CombatTechniqueResolver:
         amplify_percent = obj_property.property.detonation.amplify_percent
 
         def cast_damage(opponent: CombatOpponent) -> list[OpponentDamageResult]:
-            opponent.refresh_from_db()
-            if opponent.status != OpponentStatus.ACTIVE or not profiles:
+            if not opponent.still_active() or not profiles:
                 return []
             results, _landed = self._apply_profiles_to_target(
                 opponent,

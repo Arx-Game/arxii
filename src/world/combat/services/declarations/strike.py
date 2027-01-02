@@ -940,8 +940,7 @@ def _apply_typed_parts(
     for part in typed_parts:
         if part.damage_type is None or part.amount <= 0:
             continue
-        target.refresh_from_db()
-        if target.status != OpponentStatus.ACTIVE:
+        if not target.still_active():
             break
         landing.damage_results.append(
             _svc.apply_damage_to_opponent(
@@ -1056,8 +1055,7 @@ def _resolve_strike(participant: CombatParticipant, action: CombatRoundAction) -
     target = action.focused_opponent_target
     if target is None:
         return outcome
-    target.refresh_from_db()
-    if target.status != OpponentStatus.ACTIVE:
+    if not target.still_active():
         return outcome
 
     character = participant.character_sheet.character

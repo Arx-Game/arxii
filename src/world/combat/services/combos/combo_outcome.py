@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from django.db.models import F, Sum
 
 from world.combat import services as _svc
-from world.combat.constants import OpponentStatus
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -260,8 +259,7 @@ def _apply_combo_rider(
     skipped when the target is no longer ACTIVE: defeated (by the pipeline or
     earlier), fled, or removed by a GM.
     """
-    target.refresh_from_db()
-    if target.status != OpponentStatus.ACTIVE:
+    if not target.still_active():
         return
     combo = action.combo_upgrade
     if combo.required_progress_condition_id is not None:
