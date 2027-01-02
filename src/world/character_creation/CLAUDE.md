@@ -146,9 +146,8 @@ player's `draft_data.family_template_id` pick. Entry into a staff family is a
 and the Lineage step section for the family-block page order, pricing, and finalize
 order (`_materialize_named_family` -> `_bind_vacancy` -> `_bind_kinship_node`).
 `CharacterOriginSlot` is instance data (FK->`CharacterSheet`, FK->`OriginTemplateSlot`,
-nullable FK->`OriginTemplateSlotChoice`); `assemble_origin_prose()` composes its answers
-into prose (pure concatenation, no LLM) for the Durance testament. Since #5178 that prose
-is not written into `Profile.background`, which is the player's own Background text.
+nullable FK->`OriginTemplateSlotChoice`). Its answers are not written into
+`Profile.background`, which is the player's own Background text (#5178).
 Not required at CG submit (mirrors #2427 Glimpse); finish-later via
 `OriginStoryEditorDialog` (`set-origin-slot`/`clear-origin-slot` sheet API actions -
 `choice_id` there is staff-only, since a costed pick is set at character creation).

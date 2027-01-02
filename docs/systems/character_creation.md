@@ -1442,9 +1442,8 @@ nothing counts beats by age: the purse is the only governor.
 At finalize (`_finalize_beats`) each taken beat becomes a `CharacterOriginSlot` row with
 `beat` set (`slot` null; exactly one of the two), its `unknown` state and its line; the
 answers are ordinary `CharacterDistinction` rows whose source is the beat. The told
-background (`Profile.background`) is the player's own text from Final Touches (#5178); the
-prose composed from the Upbringing answers and the beats by stage
-(`assemble_origin_prose`) is read only by the Durance testament. The beats themselves are
+background (`Profile.background`) is the player's own text from Final Touches (#5178).
+Nothing turns the Upbringing answers or the beats into prose (#6262). The beats are
 the owner's and staff's (the sheet's private block, `character_sheets.md`). A `Secret`
 may name an unknown beat (`Secret.resolves_beat`); when the subject learns it the beat
 is no longer unknown. Age is experience through beats, not banked stat points:
@@ -1456,10 +1455,8 @@ life through `Species.cg_point_cost` on the purse's species line.
 (demo https://claude.ai/artifact/D7gFL3Cm8wL52jK94SAj28; the leaf is the next slice).
 *Grouped answers:* `DistinctionOffer.group` is the heading a beat's answer sits under
 ("Treatment"), serialized as `VisibleOffer.group`; the paste's beat token takes it as a third
-segment, `beat:<stage>/<beat name>/<group>`. *The life by stage:* `assemble_origin_prose`
-prints each stage's known beats under the stage's name; a stage every one of whose beat
-rows is unknown reads "<Stage>: unknown" (the leaf marks Unknown per stage by setting
-every beat in it). The paragraph a stage once ended on (`draft_data.stage_descriptions`,
+segment, `beat:<stage>/<beat name>/<group>`. *The life by stage:* the
+leaf marks Unknown per stage by setting every beat in it. The paragraph a stage once ended on (`draft_data.stage_descriptions`,
 a `CharacterOriginSlot` row with `life_stage` set) was removed by #5178; migrations 0450
 and 0451 delete those rows and drop the column. *A secret with a cover:* the beat's
 state at `draft_data.beats[<beat_id>]` also carries `secret_offer_ids` (the picks on the
@@ -1846,7 +1843,7 @@ gang; the template's liege and served house do not apply). See societies.md.
 
 **Finalize order (`_finalize_origin_slots`, `_create_distinctions`,
 `_seed_connection_reputation`):** every visible answered prompt is upserted via
-`set_origin_slot` (the rows `assemble_origin_prose` reads; `Profile.background` is the
+`set_origin_slot` (`Profile.background` is the
 player's own text since #5178). Bundled Distinctions no longer
 have their own finalize hook (#3675); `reconcile_offer_picks` already folds every
 visible answer's bundled `DistinctionOffer` into `draft.draft_data["distinctions"]`

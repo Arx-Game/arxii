@@ -60,33 +60,19 @@ def enroll_in_durance_cohort(
     return enrollment
 
 
-def _compose_testament(sheet: CharacterSheet) -> str:
-    """Compose the intake testament from Glimpse story + origin prose + name."""
-    from world.character_creation.services import assemble_origin_prose
-    from world.magic.models import CharacterAura
-
-    parts = [f"I am {sheet.character.key}."]
-    try:
-        aura = sheet.aura
-    except CharacterAura.DoesNotExist:
-        aura = None
-    if aura and aura.glimpse_story:
-        parts.append(aura.glimpse_story)
-    origin = assemble_origin_prose(sheet)
-    if origin:
-        parts.append(origin)
-    return "\n\n".join(parts)
-
-
 def _post_testament(
     inductee_sheet: CharacterSheet, *, testament: str
 ) -> tuple[Scene | None, object | None]:
-    """Post the testament oration as a POSE via the active-scene helper."""
+    """Post the testament oration as a POSE via the active-scene helper.
+
+    With no testament the pose is the name alone: the Glimpse story and the life
+    beats are private, so only the player's own words may carry them.
+    """
     from world.magic.audere_majora import _post_declaration
 
     text = (testament or "").strip()
     if not text:
-        text = _compose_testament(inductee_sheet)
+        text = f"I am {inductee_sheet.character.key}."
     return _post_declaration(inductee_sheet.character, text, as_self=True)
 
 
@@ -109,8 +95,7 @@ def register_durance_via_session(*, session: RitualSession) -> dict:
 
     Dispatched by ``fire_session`` inside the session's transaction. For each
     ACCEPTED inductee (participant who is not the initiator):
-    - Compose the testament from Glimpse story + origin prose.
-    - Post it as a POSE in the active scene.
+    - Post the player's testament as a POSE to the room.
     - Enroll the active persona in the current open Academy cohort.
     - Set ``CharacterSheet.durance_entered_at``.
     - Record witnesses from the scene.

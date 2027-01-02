@@ -254,9 +254,11 @@ export function RitualSessionResponseDialog({
         {/* Participant fields form (shown before accepting) */}
         {hasSchema && (
           <div className="mt-4">
-            <p className="mb-2 text-sm font-medium text-foreground">
-              Choices (required to accept):
-            </p>
+            {effectiveSchema.fields.some((field) => field.required) && (
+              <p className="mb-2 text-sm font-medium text-foreground">
+                Choices (required to accept):
+              </p>
+            )}
             <RitualForm
               schema={effectiveSchema}
               values={participantValues}

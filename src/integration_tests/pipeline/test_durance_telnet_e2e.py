@@ -34,7 +34,6 @@ from world.classes.factories import (
 from world.classes.models import PathStage
 from world.magic.constants import ParticipationRule, TargetKind
 from world.magic.factories import (
-    CharacterAuraFactory,
     GiftFactory,
     ResonanceFactory,
     RitualFactory,
@@ -379,8 +378,8 @@ def _heard(character) -> str:
 class DuranceRegistrationTelnetTests(TestCase):
     """Intake rite through CmdRitual: draft -> join with NO testament -> fire (#4743).
 
-    An empty testament makes the rite compose one from the Glimpse story. A friend in the
-    room hears what the room is told.
+    The pose is then the name line alone (#6262). A friend in the room hears what the room
+    is told.
     """
 
     def setUp(self) -> None:
@@ -423,20 +422,7 @@ class DuranceRegistrationTelnetTests(TestCase):
             scene=self.scene, persona=self.inductee_sheet.primary_persona
         ).content
 
-    def test_the_testament_carries_the_glimpse_story(self) -> None:
-        """The posted testament carries the Glimpse story; the room is sent no code word."""
-        CharacterAuraFactory(
-            character=self.inductee_sheet, glimpse_story="A lamp lit itself in my hands."
-        )
-
-        self._register_with_empty_testament()
-
-        self.assertEqual(
-            self._testament(), "I am IntakeInductee.\n\nA lamp lit itself in my hands."
-        )
-        self.assertNotIn("durance_antiphon", _heard(self.friend))
-
-    def test_no_aura(self) -> None:
+    def test_the_name_line_alone(self) -> None:
         """The testament is the name line alone."""
         self._register_with_empty_testament()
 

@@ -694,7 +694,7 @@ receipts = advance_class_level_via_session(session=locked_ritual_session)
     `AdvancementUnlockNotPurchasedError` (names the unlock + its XP cost) when missing. This is
     an *additional*, independently-required gate stacked alongside step 4's requirements, never
     a substitute — see ADR "XP unlocks, never grants — major acquisitions stack gates."
-5. Post the testament oration (+ cited deeds) as a POSE in the active scene.
+5. Post the testament oration (+ cited deeds) as a POSE in the active scene, or in the room when no scene runs.
 6. Apply the level write and create the `ClassLevelAdvancement` receipt.
 7. Record scene witnesses (`_record_witnesses`) into `receipt.witnesses` via `scene_witness_personas`,
    excluding inductee + officiant.
