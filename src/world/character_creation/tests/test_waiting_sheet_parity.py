@@ -496,6 +496,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                 {
                     "trait": "Hair",
                     "value": "Red (red as a fox)",
+                    "plain": "Red",
                     "pattern": "",
                     "colors": [],
                     "eye": False,
@@ -503,6 +504,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                 {
                     "trait": "Eyes",
                     "value": "Green, deep",
+                    "plain": "Green, deep",
                     "pattern": "",
                     "colors": ["#38683b"],
                     "eye": False,

@@ -30,6 +30,8 @@ class PresentedTrait:
     normalized: str
     descriptor: str
     display: str
+    # The value with none of the player's own words in it (#6286), a described color's included.
+    plain: str = ""
     # The feature's natural colors as ``#rrggbb`` and where the second one sits (#5611),
     # for the swatch the sheet draws. Empty unless the natural coloring is what shows.
     pattern: str = ""
