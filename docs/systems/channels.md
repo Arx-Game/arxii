@@ -227,7 +227,7 @@ note, led by the channel name and the speaker label.
 Posting is the conversation rail's **Channels** group (`railRows.ts`,
 `channelRowKey`): one row per joined, unmuted channel in the player's order. A
 row selects that channel's lines and addresses the composer to it
-(`channelRowComposerMode`, whose label names the speaker: "Post in Public as
+(`channelRowComposerMode`, whose label names the speaker: "Talk in Public as
 Ariel"; `CommandInput` posts through
 `POST /api/channels/messages/`, the same call a lane makes). A channel with no
 speaker chosen shows the Speak as picker on its row, and the composer refuses

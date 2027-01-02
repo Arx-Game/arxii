@@ -180,7 +180,7 @@ export function channelRowComposerMode(
   return {
     command: 'channel',
     targets: [],
-    label: speaker ? `Post in ${channel.name} as ${speaker}` : `Post in ${channel.name}`,
+    label: speaker ? `Talk in ${channel.name} as ${speaker}` : `Talk in ${channel.name}`,
     locked: true,
     ...(speaker ? { channelId: channel.id } : {}),
   };

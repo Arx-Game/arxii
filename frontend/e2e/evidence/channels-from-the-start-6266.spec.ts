@@ -64,7 +64,7 @@ for (const staff of [false, true]) {
 
     const rail = page.getByTestId('conversation-rail');
     await rail.getByTestId('rail-channels').getByRole('button', { name: 'Public' }).click();
-    await expect(page.getByText('Post in Public as Tehom')).toBeVisible();
+    await expect(page.getByText('Talk in Public as Tehom')).toBeVisible();
     await expect(page.getByText('Anyone walking the lantern route tonight?')).toBeVisible();
 
     const joinable = rail.getByRole('region', { name: 'Join a channel' });
