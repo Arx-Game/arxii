@@ -54,9 +54,7 @@ describe('SidebarTabPanel', () => {
     const fold = screen.getByTestId('actions-fold') as HTMLDetailsElement;
     expect(fold.open).toBe(true);
     expect(within(fold).getByText('Actions')).toBeInTheDocument();
-    const names = within(fold)
-      .getAllByRole('button')
-      .map((button) => button.textContent?.trim());
+    const names = [...fold.querySelectorAll('button, a')].map((each) => each.textContent?.trim());
     expect(names).toEqual([
       'Who',
       'Map',
@@ -162,5 +160,32 @@ describe('SidebarTabPanel', () => {
     await user.click(screen.getByText('Actions'));
     await user.click(screen.getByRole('button', { name: 'Status' }));
     expect(screen.getByText('Status here')).toBeInTheDocument();
+  });
+
+  // Regression for #6277: the Codex button opened a panel holding only a link to the Codex.
+  it('the Codex button opens the Codex in a new tab and leaves the room in place', () => {
+    render(<ControlledSidebarTabPanel roomPanel={<div>Room contents</div>} eventsPanel={null} />);
+    const codex = screen.getByRole('link', { name: 'Codex' });
+    expect(codex).toHaveAttribute('href', '/codex');
+    expect(codex).toHaveAttribute('target', '_blank');
+    expect(screen.getByText('Room contents')).toBeInTheDocument();
+  });
+
+  // Regression for #6277: nothing but the room's small name led out of a section.
+  it('the way back says so, and pressing the open section again closes it', async () => {
+    const user = userEvent.setup();
+    render(
+      <ControlledSidebarTabPanel
+        roomTabLabel="Quiet courtyard"
+        roomPanel={<div>Room contents</div>}
+        eventsPanel={null}
+        statusPanel={<div>Status here</div>}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    expect(screen.getByRole('button', { name: 'Back to Quiet courtyard' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    expect(screen.getByText('Room contents')).toBeInTheDocument();
+    expect(screen.queryByText('Status here')).not.toBeInTheDocument();
   });
 });

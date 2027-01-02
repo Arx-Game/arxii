@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 
 export interface PlacePortalAnchorDialogProps {
   roomId: number;
@@ -31,11 +32,13 @@ export function PlacePortalAnchorDialog({
 }: PlacePortalAnchorDialogProps) {
   const [kindName, setKindName] = useState('');
   const [name, setName] = useState('');
+  const [leadsOutOnly, setLeadsOutOnly] = useState(false);
 
   useEffect(() => {
     if (open) {
       setKindName('');
       setName('');
+      setLeadsOutOnly(false);
     }
   }, [open]);
 
@@ -46,6 +49,7 @@ export function PlacePortalAnchorDialog({
       room_id: roomId,
       kind_name: kindName.trim(),
       name: name.trim(),
+      is_network_open: !leadsOutOnly,
     });
     onOpenChange(false);
   };
@@ -74,6 +78,14 @@ export function PlacePortalAnchorDialog({
               onChange={(event) => setName(event.target.value)}
               placeholder="a tall silvered mirror"
             />
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              id="place-anchor-out-only"
+              checked={leadsOutOnly}
+              onCheckedChange={setLeadsOutOnly}
+            />
+            <Label htmlFor="place-anchor-out-only">Leads out only</Label>
           </div>
         </div>
         <DialogFooter>

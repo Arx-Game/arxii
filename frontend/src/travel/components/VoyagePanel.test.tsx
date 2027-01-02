@@ -93,4 +93,15 @@ describe('VoyagePanel', () => {
     expect(await screen.findByText(/Waiting for the leader/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Depart' })).not.toBeInTheDocument();
   });
+
+  // Regression for #6277: with no travel methods the player was given an empty list to pick from.
+  it('offers no list to pick from when there are no travel methods', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('[]', { headers: { 'Content-Type': 'application/json' } }))
+    );
+    renderPanel();
+    expect(await screen.findByText('No travel methods available.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
 });

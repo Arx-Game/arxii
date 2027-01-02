@@ -1287,7 +1287,10 @@ def detect_clash_opportunities(*, encounter: CombatEncounter, round_number: int)
     Atomic — if any individual row write fails, none persist.
 
     Returns the list of newly-created ``Clash`` rows (already-existing WARD/BREAK
-    rows are not included in the returned list).
+    rows are not included in the returned list). Every read that opens clashes is ordered
+    by pk (the declared actions, the opponents' actions, a lock-applying action's targets,
+    the opponents with a barrier), so the ``Clash.pk`` order the round resolves them in
+    does not depend on the order the database returns rows in.
     """
     created: list[Clash] = []
 
@@ -1318,15 +1321,19 @@ def _detect_clash_flavor(*, encounter: CombatEncounter, round_number: int) -> li
 
     created: list[Clash] = []
 
-    pc_actions = CombatRoundAction.objects.filter(
-        participant__encounter=encounter,
-        round_number=round_number,
-        focused_action__clash_capable=True,
-        focused_opponent_target__isnull=False,
-    ).select_related(
-        "participant__character_sheet",
-        "focused_action",
-        "focused_opponent_target",
+    pc_actions = (
+        CombatRoundAction.objects.filter(
+            participant__encounter=encounter,
+            round_number=round_number,
+            focused_action__clash_capable=True,
+            focused_opponent_target__isnull=False,
+        )
+        .select_related(
+            "participant__character_sheet",
+            "focused_action",
+            "focused_opponent_target",
+        )
+        .order_by("pk")
     )
 
     # Pre-resolve clash config once for the intensity floor.
@@ -1457,15 +1464,19 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
 
     created: list[Clash] = []
 
-    pc_actions = CombatRoundAction.objects.filter(
-        participant__encounter=encounter,
-        round_number=round_number,
-        focused_action__isnull=False,
-        focused_opponent_target__isnull=False,
-    ).select_related(
-        "participant__character_sheet",
-        "focused_action",
-        "focused_opponent_target",
+    pc_actions = (
+        CombatRoundAction.objects.filter(
+            participant__encounter=encounter,
+            round_number=round_number,
+            focused_action__isnull=False,
+            focused_opponent_target__isnull=False,
+        )
+        .select_related(
+            "participant__character_sheet",
+            "focused_action",
+            "focused_opponent_target",
+        )
+        .order_by("pk")
     )
 
     for pc_action in pc_actions:
@@ -1553,12 +1564,16 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
 
     created: list[Clash] = []
 
-    npc_actions = CombatOpponentAction.objects.filter(
-        opponent__encounter=encounter,
-        opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
-        round_number=round_number,
-        threat_entry__is_lock_applying=True,
-    ).select_related("opponent", "threat_entry")
+    npc_actions = (
+        CombatOpponentAction.objects.filter(
+            opponent__encounter=encounter,
+            opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
+            round_number=round_number,
+            threat_entry__is_lock_applying=True,
+        )
+        .select_related("opponent", "threat_entry")
+        .order_by("pk")
+    )
 
     for npc_action in npc_actions:
         entry = npc_action.threat_entry
@@ -1569,7 +1584,7 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
         threshold = (
             template.clash_lock_strength or _DEFAULT_THRESHOLD if template else _DEFAULT_THRESHOLD
         )
-        for participant in npc_action.targets.select_related("character_sheet").all():
+        for participant in npc_action.targets.select_related("character_sheet").order_by("pk"):
             grip = _escaping_clash_grip(participant, npc_action, template)
             if template and not grip:
                 continue
@@ -1649,12 +1664,16 @@ def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash
 
     created: list[Clash] = []
 
-    npc_actions = CombatOpponentAction.objects.filter(
-        opponent__encounter=encounter,
-        opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
-        round_number=round_number,
-        threat_entry__is_sustained_attack=True,
-    ).select_related("opponent", "threat_entry")
+    npc_actions = (
+        CombatOpponentAction.objects.filter(
+            opponent__encounter=encounter,
+            opponent__status=OpponentStatus.ACTIVE,  # a beaten one opens nothing (#5770)
+            round_number=round_number,
+            threat_entry__is_sustained_attack=True,
+        )
+        .select_related("opponent", "threat_entry")
+        .order_by("pk")
+    )
 
     for npc_action in npc_actions:
         entry = npc_action.threat_entry
@@ -1721,11 +1740,15 @@ def _detect_break(*, encounter: CombatEncounter, round_number: int) -> list[Clas
 
     created: list[Clash] = []
 
-    opponents = CombatOpponent.objects.filter(
-        encounter=encounter,
-        barrier_strength__isnull=False,
-        barrier_break_pool__isnull=False,
-    ).select_related("barrier_break_pool")
+    opponents = (
+        CombatOpponent.objects.filter(
+            encounter=encounter,
+            barrier_strength__isnull=False,
+            barrier_break_pool__isnull=False,
+        )
+        .select_related("barrier_break_pool")
+        .order_by("pk")
+    )
 
     for opponent in opponents:
         if opponent.barrier_break_pool is None:

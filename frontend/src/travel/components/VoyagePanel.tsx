@@ -182,6 +182,14 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
   }
 
   // State 1: No active voyage
+  if (methods?.length === 0) {
+    return (
+      <div className="space-y-3 p-3">
+        <VoyageInviteList characterId={characterId} />
+        <p className="text-sm text-muted-foreground">No travel methods available.</p>
+      </div>
+    );
+  }
   const defaultMethod = (methods ?? []).find((m) => m.is_default);
   const selectedMethod = methods?.find((m) => m.id === selectedMethodId) ?? defaultMethod;
   const travelMode = selectedMethod?.travel_mode ?? '';

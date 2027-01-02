@@ -1808,8 +1808,10 @@ def load_world_content(content_root: Path) -> WorldLoadResult:
        instead of skipped.
     2. Loads the grid bundles (creating the rooms/areas/exits those FK
        targets may have named).
-    3. Retries the deferred set to a FIXED POINT (#2474 review fix), not just
-       once: a multi-hop chain (e.g. ``PathGiftGrant.starter_techniques`` names
+    3. Retries the deferred set inside step 2, once the rooms exist and before
+       the clue and anchor rows: a portal anchor names its kind, and that kind
+       may name a hub room (#6274). It retries to a FIXED POINT (#2474 review
+       fix), not just once: a multi-hop chain (e.g. ``PathGiftGrant.starter_techniques`` names
        a ``Technique``, which itself names a ``Gift`` that was ALSO deferred)
        can need more than one retry pass to fully resolve, since alphabetical
        file order can attempt the grant before the technique it depends on
@@ -1833,11 +1835,15 @@ def load_world_content(content_root: Path) -> WorldLoadResult:
 
     result = build_all(content_root)
     created, updated, deferred = load_entries(result, defer_unresolved=True)
-    grid = load_grid_bundles(content_root)
+    deferred_resolved = 0
 
-    retry_created, retry_updated, deferred_resolved = _retry_deferred(deferred, result)
-    created += retry_created
-    updated += retry_updated
+    def retry_deferred() -> None:
+        nonlocal created, updated, deferred_resolved
+        retry_created, retry_updated, deferred_resolved = _retry_deferred(deferred, result)
+        created += retry_created
+        updated += retry_updated
+
+    grid = load_grid_bundles(content_root, rooms_loaded=retry_deferred)
 
     return WorldLoadResult(
         created=created,

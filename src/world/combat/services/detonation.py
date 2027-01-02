@@ -577,8 +577,7 @@ def _damage_each_caught(  # noqa: PLR0913 - keyword-only trigger options
     results: list[OpponentDamageResult] = []
     for amount, damage_type in _damage_effects(consequences):
         for opponent in caught:
-            opponent.refresh_from_db()
-            if opponent.status != OpponentStatus.ACTIVE:
+            if not opponent.still_active():
                 continue
             results.append(
                 apply_damage_to_opponent(

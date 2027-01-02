@@ -4,7 +4,8 @@
 Doorway, etc.) carrying narrative arrival/departure verbs. ``PortalAnchor`` is
 a concrete anchor installed in a specific room; a ``Technique`` marked with
 ``travel_anchor_kind`` (see ``models/techniques.py``) is a portal-travel
-technique that moves the caster between anchors of that kind.
+technique that moves the caster between anchors of that kind. A kind with a
+``gifted_anima_cost`` is a gate: any Gifted character travels by it (#6274).
 """
 
 from __future__ import annotations
@@ -45,6 +46,28 @@ class PortalAnchorKind(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         max_length=120,
         default="steps into",
         help_text="Verb phrase narrating departure through an anchor of this kind.",
+    )
+    gifted_anima_cost = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Set it to let any Gifted character travel by this kind, for this much anima. "
+            "Players cannot install or dissolve such an anchor. Empty: only a character who "
+            "knows a technique of this kind can travel by it."
+        ),
+    )
+    hub_room = models.ForeignKey(
+        ROOM_PROFILE_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        # An unkeyed room cannot be named in an export.
+        limit_choices_to={"fixture_key__isnull": False},
+        help_text=(
+            "Set it to make every trip by this kind start or end in this room. "
+            "Empty: each anchor of this kind leads to every other one."
+        ),
     )
 
     objects = NaturalKeyManager()

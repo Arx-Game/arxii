@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
 from core_management.content_export import export_to_content_repo
@@ -26,6 +26,7 @@ from evennia_extensions.models import RoomProfile
 from world.areas.models import Area
 from world.character_creation.constants import FALLBACK_STARTING_ROOM_FIXTURE_KEY
 from world.character_creation.models import StartingArea
+from world.magic.models import PortalAnchor
 from world.seeds.character_creation import ensure_canonical_fallback_room
 from world.traits.models import Trait
 
@@ -136,6 +137,44 @@ class LoadWorldContentSequencingTests(TestCase):
         # Everything else in the same run still loaded.
         self.assertTrue(Trait.objects.filter(name="Performance").exists())
         self.assertGreaterEqual(world_result.created, 1)
+
+
+class GateKindHubRoomTests(TestCase):
+    """A portal kind, its hub room and its anchors, loaded into an empty database."""
+
+    @tag("regression")
+    def test_gate_kind_naming_a_hub_room_loads_with_its_anchors(self) -> None:
+        """Regression for #6274. A kind needs its hub room, and its anchors need the kind."""
+        grid = build_sample_grid()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        kind = grid.portal_anchor.kind
+        hub_key = grid.taproom.fixture_key
+        kind.hub_room = grid.taproom
+        kind.save()
+        export_to_content_repo(root)
+        export_grid_bundles(root)
+        grid.portal_anchor.delete()
+        kind.delete()
+        ObjectDB.objects.filter(
+            pk__in=[
+                grid.north_exit.pk,
+                grid.south_exit.pk,
+                grid.stray_exit.pk,
+                grid.taproom_obj.pk,
+                grid.market_obj.pk,
+                grid.player_room_obj.pk,
+            ]
+        ).delete()
+        grid.city.delete()
+        grid.region.delete()
+
+        world_result = load_world_content(root)
+
+        self.assertEqual(world_result.skipped, [])
+        anchor = PortalAnchor.objects.get(fixture_key="arx-city/golden-hart-taproom/mirror")
+        self.assertEqual(anchor.kind.hub_room.fixture_key, hub_key)
 
 
 class RealBootstrapFallbackRoomTests(TestCase):

@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from django.db.models import F, Sum
 
 from world.combat import services as _svc
-from world.combat.constants import OpponentStatus
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -254,13 +253,13 @@ def _apply_combo_rider(
     target: CombatOpponent,
     outcome: ActionOutcome,
 ) -> None:
-    """Append combo-upgraded bonus damage when the target is still alive.
+    """Append combo-upgraded bonus damage when the target is still in the fight.
 
     The combo rider is applied in addition to the pipeline result. It is
-    skipped when the target has been defeated (by the pipeline or earlier).
+    skipped when the target is no longer ACTIVE: defeated (by the pipeline or
+    earlier), fled, or removed by a GM.
     """
-    target.refresh_from_db()
-    if target.status == OpponentStatus.DEFEATED:
+    if not target.still_active():
         return
     combo = action.combo_upgrade
     if combo.required_progress_condition_id is not None:

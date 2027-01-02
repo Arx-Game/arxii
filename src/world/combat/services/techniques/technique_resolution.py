@@ -11,7 +11,6 @@ from world.combat.services.techniques.intensity import _sum_active_flat_bonuses
 from world.combat.services.techniques.technique_resolver import CombatTechniqueResolver
 from world.combat.services.techniques.technique_targets import (
     _build_affected_targets,
-    _check_combat_target_prerequisites,
     _resolve_primary_target_sheet,
     stored_cast_resonance,
 )
@@ -125,9 +124,6 @@ def resolve_combat_technique(  # noqa: PLR0913 - the cast, its check and the pla
     )
 
     targets = _build_affected_targets(participant, action)
-    _check_combat_target_prerequisites(
-        action.focused_action, participant.character_sheet.character, targets
-    )
 
     # Runs inside use_technique, after its gates, so only a cast that goes off pays (#4738).
     fury = fury_cast_for(

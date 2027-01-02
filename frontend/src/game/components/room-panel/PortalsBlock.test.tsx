@@ -46,7 +46,7 @@ describe('PortalsBlock', () => {
     } as unknown as ReturnType<typeof usePortalDestinationsQuery>);
     mockDispatch();
 
-    const { container } = renderWithProviders(<PortalsBlock characterId={null} />);
+    const { container } = renderWithProviders(<PortalsBlock characterId={null} roomId={1} />);
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -57,7 +57,7 @@ describe('PortalsBlock', () => {
     } as unknown as ReturnType<typeof usePortalDestinationsQuery>);
     mockDispatch();
 
-    const { container } = renderWithProviders(<PortalsBlock characterId={42} />);
+    const { container } = renderWithProviders(<PortalsBlock characterId={42} roomId={1} />);
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -76,7 +76,7 @@ describe('PortalsBlock', () => {
     } as unknown as ReturnType<typeof usePortalDestinationsQuery>);
     mockDispatch();
 
-    renderWithProviders(<PortalsBlock characterId={42} />);
+    renderWithProviders(<PortalsBlock characterId={42} roomId={1} />);
 
     expect(screen.getByText('Mirror')).toBeInTheDocument();
     expect(screen.getByText(/a tall silvered mirror/)).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('PortalsBlock', () => {
       ],
     } as unknown as ReturnType<typeof usePortalDestinationsQuery>);
 
-    renderWithProviders(<PortalsBlock characterId={42} />);
+    renderWithProviders(<PortalsBlock characterId={42} roomId={1} />);
 
     await user.click(screen.getByTestId('portal-travel-7'));
 
@@ -134,7 +134,7 @@ describe('PortalsBlock', () => {
       ],
     } as unknown as ReturnType<typeof usePortalDestinationsQuery>);
 
-    renderWithProviders(<PortalsBlock characterId={42} />);
+    renderWithProviders(<PortalsBlock characterId={42} roomId={1} />);
 
     await user.click(screen.getByTestId('portal-travel-7'));
 

@@ -55,16 +55,16 @@ def _observe_hazard_safely(instance) -> None:
     this supplies the sun-specific refuge behavior and thresholds.
     """
     from world.conditions.hazard_prompt import observe_hazard  # noqa: PLC0415
+    from world.species.services import in_damaging_stage  # noqa: PLC0415
     from world.species.sun_constants import (  # noqa: PLC0415
         AUTO_FLEE_AFTER_DAMAGE_OBSERVATIONS,
-        BURNING_SEVERITY_THRESHOLD,
     )
     from world.species.sun_refuge import flee_to_sun_refuge  # noqa: PLC0415
 
     # The reconcile just before this deletes the condition of whoever left the sun.
     if instance.pk is None or instance.resolved_at is not None:
         return
-    if instance.severity < BURNING_SEVERITY_THRESHOLD:
+    if not in_damaging_stage(instance):
         return
     target = instance.target
     observe_hazard(

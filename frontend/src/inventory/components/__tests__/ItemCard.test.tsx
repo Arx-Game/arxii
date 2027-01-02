@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ItemCard } from '../ItemCard';
 import type { ItemInstance } from '../../types';
+import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { makeItemInstance } from '@/test/utils/itemFixtures';
 
 function linenTunic(overrides: Partial<ItemInstance> = {}): ItemInstance {
@@ -94,5 +95,22 @@ describe('ItemCard', () => {
     };
     render(<ItemCard item={item} />);
     expect(screen.getByText('Linen Tunic')).toBeInTheDocument();
+  });
+
+  // Regression for #6277: a left click on a carried item did nothing.
+  it('opens its menu on a left click when the click has no other use', async () => {
+    renderWithProviders(<ItemCard item={linenTunic()} actorId={42} accountId={7} />);
+    fireEvent.click(screen.getByRole('button', { name: /Linen Tunic/ }));
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+  });
+
+  it('keeps the left click for its own use when it has one', () => {
+    const onClick = vi.fn();
+    renderWithProviders(
+      <ItemCard item={linenTunic()} actorId={42} accountId={7} onClick={onClick} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Linen Tunic/ }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

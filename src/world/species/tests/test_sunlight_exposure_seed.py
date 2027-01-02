@@ -1,7 +1,8 @@
 """Sunlight Exposure condition seed: stages, stage-level DoT, penalties (#1588, #2846)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
+from world.checks.factories import CheckCategoryFactory
 from world.conditions.factories import ensure_radiant_damage_type
 from world.conditions.models import (
     ConditionCheckModifier,
@@ -36,7 +37,7 @@ class EnsureSunlightExposureContentTest(TestCase):
             "No template-level DoT: sub-Burning severities must not damage",
         )
         stages = {s.name: s for s in ConditionStage.objects.filter(condition=tpl)}
-        self.assertEqual(len(stages), 3)
+        self.assertEqual(len(stages), 4)
         burning_dot = ConditionDamageOverTime.objects.get(stage=stages[SUNLIGHT_STAGE_BURNING])
         self.assertEqual(burning_dot.damage_type, radiant)
         self.assertEqual(burning_dot.base_damage, SUNLIGHT_EXPOSURE_DAMAGE)
@@ -50,8 +51,6 @@ class EnsureSunlightExposureContentTest(TestCase):
 
     def test_check_penalties_cover_existing_categories(self):
         """Every existing CheckCategory gets a severity-scaled penalty row."""
-        from world.checks.factories import CheckCategoryFactory
-
         CheckCategoryFactory(name="TestPhysical")
         CheckCategoryFactory(name="TestSocial")
         tpl = ensure_sunlight_exposure_content()
@@ -67,11 +66,30 @@ class EnsureSunlightExposureContentTest(TestCase):
         second = ensure_sunlight_exposure_content()
         self.assertEqual(first.pk, second.pk)
         self.assertEqual(ConditionTemplate.objects.filter(name="Sunlight Exposure").count(), 1)
-        self.assertEqual(ConditionStage.objects.filter(condition=first).count(), 3)
+        self.assertEqual(ConditionStage.objects.filter(condition=first).count(), 4)
         self.assertEqual(
             ConditionDamageOverTime.objects.filter(stage__condition=first).count(),
             2,
         )
+
+    @tag("regression")
+    def test_what_staff_change_is_kept(self):
+        """Regression for #6280. Every check of a character in the sun wrote the rows again."""
+        stage = ensure_sunlight_exposure_content().stages.get(name=SUNLIGHT_STAGE_BURNING)
+        stage.name = "Scorched"
+        stage.description = "Your skin smokes."
+        stage.save()
+        penalty = ConditionCheckModifier.objects.create(
+            condition=stage.condition, check_category=CheckCategoryFactory(), modifier_value=-3
+        )
+
+        ensure_sunlight_exposure_content()
+
+        stage.refresh_from_db()
+        self.assertEqual((stage.name, stage.description), ("Scorched", "Your skin smokes."))
+        penalty.refresh_from_db()
+        self.assertEqual(penalty.modifier_value, -3)
+        self.assertEqual(ConditionStage.objects.filter(condition=stage.condition).count(), 4)
 
 
 class EnsureSunlightDistinctionsTest(TestCase):

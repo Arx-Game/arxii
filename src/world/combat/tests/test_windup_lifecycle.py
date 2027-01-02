@@ -9,10 +9,11 @@ and the auto-callout v1 shape.
 
 from __future__ import annotations
 
+import random
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -253,10 +254,10 @@ class WindupMaturationTests(FightSetup, TestCase):
     def setUp(self) -> None:
         pool = ThreatPoolFactory()
         self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=1)
-        # Deliberately NOT wired to this pool — decouples the opponent's live
-        # selection (the resolve_round auto-select fallback, #2637 design 8)
-        # from the manually-created pending row under test, which references
-        # this entry by FK regardless of the opponent's current threat_pool.
+        # Not wired to the opponent's pool: the pending row under test references
+        # this entry by FK whatever the opponent's threat_pool is. A winding-up
+        # opponent picks nothing from its pool either way; the two regression
+        # tests below wire this pool in, beside a jab, to show that.
         super().setUp()
 
     def _full_blow(self) -> int:
@@ -334,6 +335,73 @@ class WindupMaturationTests(FightSetup, TestCase):
         vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
         self.assertEqual(vitals.health, 1000)
         self.assertFalse(PendingOpponentAttack.objects.filter(pk=pending.pk).exists())
+
+    def _resolve_with_a_jab_to_pick(self) -> None:
+        """Resolve round 2 with the wind-up entry and a plain jab both in the opponent's pool.
+
+        The weighted pick among its attacks is pinned to the jab, so an opponent that picks
+        an attack this round makes the jab. Any other weighted pick still rolls.
+        """
+        jab = ThreatPoolEntryFactory(pool=self.entry.pool, windup_rounds=0)
+        self.opponent.threat_pool = self.entry.pool
+        self.opponent.save(update_fields=["threat_pool"])
+        roll = random.choices
+
+        def _pick_jab(population, *args: object, **kwargs: object):
+            return [jab] if jab in population else roll(population, *args, **kwargs)
+
+        with mock.patch("world.combat.services.random.choices", side_effect=_pick_jab):
+            resolve_round(self.encounter)
+
+    @tag("regression")
+    @mock.patch("world.scenes.interaction_services._broadcast_to_location")
+    def test_the_landing_wind_up_is_the_opponents_only_attack_that_round(
+        self,
+        mock_broadcast,  # noqa: ARG002
+    ) -> None:
+        """Regression for #6230. A winding-up opponent lands its blow and nothing else.
+
+        The spec (#4576 slice 2, "NPC move plans", items 4 and 5) leaves an opponent with an
+        unmatured wind-up out of the round's planning: the telegraph is its action. So a
+        one-action opponent whose wind-up lands this round makes that one attack, although
+        its pool also holds a jab it could make at once.
+        """
+        self._pending(downgrades=0)
+
+        self._resolve_with_a_jab_to_pick()
+
+        attacks = CombatOpponentAction.objects.filter(opponent=self.opponent, round_number=2)
+        self.assertEqual([attack.threat_entry for attack in attacks], [self.entry])
+        vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
+        self.assertEqual(vitals.health, 1000 - self._full_blow())
+        self.assertFalse(PendingOpponentAttack.objects.filter(opponent=self.opponent).exists())
+
+    @tag("regression")
+    @mock.patch("world.scenes.interaction_services._broadcast_to_location")
+    def test_an_opponent_still_winding_up_makes_no_attack_that_round(
+        self,
+        mock_broadcast,  # noqa: ARG002
+    ) -> None:
+        """Regression for #6230. A wind-up that lands next round is this round's action.
+
+        The same rule for the rounds before the blow lands: the opponent telegraphed in
+        round 1 a blow that lands in round 3, so in round 2 it attacks no one and starts
+        no second wind-up.
+        """
+        pending = self._pending(downgrades=0)
+        pending.resolves_round = 3
+        pending.save(update_fields=["resolves_round"])
+
+        self._resolve_with_a_jab_to_pick()
+
+        self.assertFalse(
+            CombatOpponentAction.objects.filter(opponent=self.opponent, round_number=2).exists()
+        )
+        vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
+        self.assertEqual(vitals.health, 1000)
+        self.assertEqual(
+            list(PendingOpponentAttack.objects.filter(opponent=self.opponent)), [pending]
+        )
 
 
 # ---------------------------------------------------------------------------

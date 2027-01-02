@@ -89,6 +89,9 @@ For every new or changed effect field, effect row or handler in the diff:
    target selection, turn order at round ordering, a tick at the round tick.
    An effect read once at apply time and cached does not follow the condition
    being removed, expiring or stacking.
+   The same goes for a choice stored before the condition landed: an enemy charmed
+   after it aimed a blow still struck the player (#6231). When a round acts on a
+   stored row, the condition is read again there, and by every later reader of the row.
 
 5. **Read the tests for the side they leave out.** For each test of the
    effect, ask which target it built. If the test only builds a PC target, or

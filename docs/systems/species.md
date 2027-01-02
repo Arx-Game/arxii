@@ -269,13 +269,31 @@ Sun vulnerability is a graded continuum, not a boolean:
   severity; the bane floor clears only under real shadow
   (`shade_only_residual`), never via clothing/magic.
 - **`services.reconcile_sunlight_exposure(character, room)`** — syncs the
-  staged Sunlight Exposure condition (Sun-Struck / Burning / Searing;
+  staged Sunlight Exposure condition (Sun-Struck / Sun Sick / Burning / Searing;
   impairment below Burning, stage-level fixed radiant DoT at Burning+) to the
   computed severity, with an escalation bonus for sustained exposure: the in-game time the
   clock ran since the condition began (`game_clock.services.get_ic_elapsed`).
   Triggers: movement (typeclass hook), the `species.sun_reconcile` cron
   (5-min, DRAIN — stationary dawn pickup), and equip/position-change hooks via
-  `reconcile_sun_exposure_safely`.
+  `reconcile_sun_exposure_safely`. The bearer is told the line of the stage they are in when
+  the sun reaches them and when it gets worse, and nothing when it eases (#6280).
+  `ensure_sunlight_exposure_content` makes the rows once; staff edit them in admin after that.
+  A stage burns when it has a damage row, wherever staff set its threshold. Stage order must
+  rise with the threshold, or the bearer is not told of a worse stage. To add Sun Sick to a
+  database with the three older stages, save one change at a time: Searing to order 4, Burning
+  to order 3, then Sun Sick at order 2 with threshold 4. A check category made after the rows
+  takes no sun penalty until staff add its check modifier.
+- **What they start with** (#6272): the default-rows group "Parasol and hooded cloak" makes a
+  Black Parasol (left hand) and a Black Hooded Cloak (head, shoulders, back), each stopping 8
+  of noon's 10, and hangs both on the two sunlight distinctions. A character whose species
+  forces one starts out holding and wearing them. At noon a vampire is at 11 bare, 3 under
+  either one (6, where burning begins, after 6 in-game hours) and 1 under the two (never
+  more than 5). Under either one a dhampir or Nox'alfar feels nothing.
+- **The bane wins over the allergy** (#6272): nobody holds the two together. A vampire who was
+  Nox'alfar gets the bane alone (`forced_distinctions`). When staff change a living
+  character's species, the bane replaces a held allergy, a held bane stays, and the items do
+  not come twice (`_grant_species_distinction_once`). Character creation offers no card that
+  clashes with one the species forces (`offers._innate_ids`).
 - **`sun_refuge.find_sun_refuge` / `flee_to_sun_refuge`** — bounded BFS over
   exits to the nearest shade-safe room (non-public wins ties); the AFK guard
   (`world.conditions.hazard_prompt`, `HazardResponseState`) prompts once on a
@@ -365,8 +383,8 @@ ADR. `ensure_appetite_distinctions` / `ensure_ravenous_condition` /
 seeded content routes through `authored_or_sample` in `_seed_appetite_content`
 (Vesperi is the eighth khati subspecies). In production the default-rows button makes the
 blood appetite with its upkeep, both sunlight distinctions, and the Minor Gifts through
-which Vampire and Dhampir carry them, under PLACEHOLDER names (group "Sunlight and hunger",
-#5662). It makes neither the essence appetite nor the Shade's.
+which Vampire and Dhampir carry them, and Nox'alfar the sunlight allergy, under PLACEHOLDER
+names (group "Sunlight and hunger", #5662). It makes neither the essence appetite nor the Shade's.
 
 ## Moon Control & Lycans (#2845, #4802, ADR-4802)
 

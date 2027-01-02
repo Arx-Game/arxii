@@ -13,12 +13,13 @@ from that cache. Explicit ``invalidate()`` is called by mutation services.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from operator import attrgetter
 from typing import TYPE_CHECKING
 
 from django.db.models import F, Prefetch
 from django.utils.functional import cached_property
 
-from world.combat.constants import ClashStatus
+from world.combat.constants import ClashStatus, OpponentStatus
 from world.combat.models import (
     Clash,
     ClashContribution,
@@ -36,7 +37,7 @@ from world.magic.models import Thread
 if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
-    from world.combat.models import CombatEncounter
+    from world.combat.models import CombatEncounter, CombatOpponent
     from world.conditions.models import DamageType
 
 
@@ -264,6 +265,21 @@ class EncounterCombatHandler:
     def participants(self) -> list[CombatParticipant]:
         """Return all CombatParticipant rows in this encounter."""
         return list(self._state.participants)
+
+    def active_opponents(self, *, excluding: Character) -> list[CombatOpponent]:
+        """Return the ACTIVE opponents in id order, without the one ``excluding`` is the body of.
+
+        Reads ``CombatEncounter.opponents_cached``, which any opponent's save or delete
+        drops, so this needs no ``invalidate()``.
+        """
+        return sorted(
+            (
+                o
+                for o in self.encounter.opponents_cached
+                if o.status == OpponentStatus.ACTIVE and o.objectdb_id != excluding.pk
+            ),
+            key=attrgetter("pk"),
+        )
 
     def active_clashes(self) -> list[Clash]:
         """Return Clash rows with status=ACTIVE."""

@@ -7354,6 +7354,7 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - hub_room -> evennia_extensions.RoomProfile [FK] (nullable)
 **Pointed to by:**
   - travel_techniques <- magic.Technique
   - anchors <- magic.PortalAnchor

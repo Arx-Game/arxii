@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { emitActionResult } from '@/hooks/actionResultBus';
+import { resetGame, startSession } from '@/store/gameSlice';
+import { store } from '@/store/store';
 import { StatusPanel } from './StatusPanel';
 import type { CharacterVitalsData } from '@/vitals/vitalsQueries';
 
@@ -296,6 +298,32 @@ describe('StatusPanel', () => {
         emitActionResult({ success: true, message: 'You drift into sleep...', data: null })
       );
       expect(screen.getByRole('status')).toHaveTextContent('You drift into sleep...');
+    });
+
+    // Regression for #6277: Wake worked and wrote nothing in the game window.
+    it("writes Wake's line in the feed, and neither a refusal nor Sleep's", async () => {
+      const user = userEvent.setup();
+      store.dispatch(startSession('Aria'));
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+
+      await user.click(screen.getByRole('button', { name: 'Rest 25 AP' }));
+      act(() =>
+        emitActionResult({ success: false, message: 'You can only rest at home.', data: null })
+      );
+      await user.click(screen.getByRole('button', { name: 'Sleep' }));
+      act(() =>
+        emitActionResult({ success: true, message: 'You drift into sleep...', data: null })
+      );
+      await user.click(screen.getByRole('button', { name: 'Wake' }));
+      act(() =>
+        emitActionResult({ success: true, message: 'You wake from your dream.', data: null })
+      );
+
+      expect(store.getState().game.sessions.Aria.notes.map((note) => note.content)).toEqual([
+        'You wake from your dream.',
+      ]);
+      act(() => void store.dispatch(resetGame()));
     });
 
     it("takes no line from another action's result", () => {

@@ -358,8 +358,9 @@ ADR-3299.
   `GET /api/locations/portal-destinations/` and the room-panel `PortalsBlock`. Seeded
   starter content: anchors in two seeded public rooms on the content-authored "Mirror"
   anchor kind. The "Mirrorwalking"/"Mirrorwalk" placeholder was obliterated in #2967, so
-  **no authored technique sets `travel_anchor_kind` and nobody can portal yet** — the
-  feature is waiting on a lore-repo minor gift. See `docs/systems/magic.md`'s
+  **no authored technique sets `travel_anchor_kind`**; travel by technique is waiting on a
+  lore-repo minor gift. City gates (#6274, ADR-6274) need no technique: any Gifted character
+  goes between a starting city and Arx for the kind's anima cost, once staff place the gates. See `docs/systems/magic.md`'s
   "Portal travel" section. Still open: no dedicated search/filter UI for browsing
   scenes beyond the plain list.
 - Social feed — what's happening in the game right now (new achievements, notable events, active scenes)
