@@ -445,6 +445,18 @@ class TheRegistration(_Registration):
         self.assertEqual(self.accept(session).status_code, 200)
         return session
 
+    def test_the_room_lists_the_rites_of_the_character_in_it(self) -> None:
+        """Both who lead and who are invited read the one rite; an onlooker reads none."""
+        session = self.invite()
+        for character, listed in (
+            (self.ysmay, [session]),
+            (self.corvin, [session]),
+            (self.wren, []),
+        ):
+            with self.subTest(character.key):
+                rows = self.api_as(character).get(SESSIONS_URL, {"character": character.pk}).json()
+                self.assertEqual([row["id"] for row in rows], listed)
+
     def test_a_fired_session_is_named_by_its_ritual(self) -> None:
         """Regression for #5827."""
         session = self.joined()

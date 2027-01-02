@@ -118,13 +118,14 @@ class AdvanceViaSessionEphemeralSceneTests(TestCase):
         from world.scenes.factories import SceneFactory
         from world.scenes.models import Interaction
 
-        session, _officiant, inductee, character_class = _build_durance_session(
+        session, officiant, inductee, character_class = _build_durance_session(
             officiant_level=10, inductee_level=2, testament="I have earned this."
         )
         unlock = ClassLevelUnlock.objects.create(character_class=character_class, target_level=3)
         _purchase_unlock(inductee, unlock)
         room_profile = RoomProfileFactory(is_public=False)
-        inductee.character.location = room_profile.objectdb
+        for sheet in (officiant, inductee):
+            sheet.character.location = room_profile.objectdb
         SceneFactory(location=room_profile, is_active=True, privacy_mode=ScenePrivacyMode.EPHEMERAL)
 
         with mock.patch(_CHECK_PATH, return_value=(True, [])):

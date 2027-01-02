@@ -636,6 +636,8 @@ class ConveneDuranceAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_NO_CHARACTER_SHEET)
         try:
+            # Registration takes no Path.
+            path = " path=<name>" if sheet.durance_entered_at else ""
             session = convene_durance_at_site(inductee_sheet=sheet, room=actor.location)
         except ClassLevelAdvancementError as exc:
             if isinstance(exc, AdvancementRequirementsNotMet) and exc.failed:
@@ -644,7 +646,6 @@ class ConveneDuranceAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"One stands before us in Durance. Speak thy name and testament.\n"
-                f"Speak it with: ritual join {session.pk} testament=<oration> path=<name>"
+                f"Speak your testament with: ritual join {session.pk} testament=<oration>{path}"
             ),
         )

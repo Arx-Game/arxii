@@ -20,10 +20,12 @@ from world.progression.exceptions import (
     TierBoundaryRequiresCrossing,
 )
 
-# Service-function path that the Ritual of the Durance's Ritual row references.
-# Defined here (the literal string is this module's own function) so the constant
-# can be used both in convene_durance_at_site and in tests.
+# Service-function paths that the two Durance Ritual rows reference: gaining a level, and the
+# registration that enters a new character into the Durance (#2479).
 _DURANCE_SERVICE_PATH = "world.progression.services.advancement.advance_class_level_via_session"
+_DURANCE_REGISTRATION_SERVICE_PATH = (
+    "world.progression.services.durance_registration.register_durance_via_session"
+)
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -410,31 +412,33 @@ def _closed_to_trainer(
     )
 
 
-def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -> RitualSession:
-    """Open a Durance session at a training site, with its trainer-of-record as officiant.
+def refuse_apart(session: RitualSession) -> None:
+    """Refuse a Durance rite unless everyone in it stands in the officiant's room."""
+    from world.magic.constants import ParticipantState
+    from world.magic.exceptions import RitualSessionError
 
-    Pre-checks the same gates fire would (tier boundary, authored unlock, requirements)
-    so a doomed rite is refused up front with a specific message. Returns the drafted
-    session; the inductee then speaks their testament via ``ritual join`` (which
-    auto-fires, since the initiator is a site officiant).
-    """
-    from datetime import timedelta
+    room = session.initiator.character.location
+    rows = list(session.participants.filter(state=ParticipantState.ACCEPTED))
+    officiant = next(row for row in rows if row.character_sheet_id == session.initiator_id)
+    for row in rows:
+        if row is officiant:
+            continue
+        if room is None or row.character_sheet.character.location != room:
+            msg = f"{row.name_shown()} must be in the same room as {officiant.name_shown()}."
+            raise RitualSessionError(msg)
 
-    from django.utils import timezone
 
-    from world.areas.services import get_room_profile
+def _level_to_convene_for(inductee_sheet: CharacterSheet) -> int:
+    """The level a training site's rite would reach, refusing what the rite itself would."""
     from world.magic.audere_majora import AudereMajoraThreshold
-    from world.magic.exceptions import SessionInviteClosedError
-    from world.magic.models import Ritual
-    from world.magic.services.sessions import draft_session
-    from world.progression.models import ClassLevelUnlock, DuranceTrainingSite
+    from world.progression.models import ClassLevelUnlock
     from world.progression.services.spends import check_requirements_for_unlock
 
     cl = primary_class_level(inductee_sheet.character)
     if cl is None:
         raise AdvancementRequirementsNotMet(["This character has no class level to advance."])
-    level_before, target_level = cl.level, cl.level + 1
-    if AudereMajoraThreshold.objects.filter(boundary_level=level_before).exists():
+    target_level = cl.level + 1
+    if AudereMajoraThreshold.objects.filter(boundary_level=cl.level).exists():
         raise TierBoundaryRequiresCrossing
     try:
         unlock = ClassLevelUnlock.objects.get(
@@ -448,88 +452,105 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
     if not met:
         raise AdvancementRequirementsNotMet(failed)
     _assert_unlock_purchased(inductee_sheet.character, unlock)
-
-    profile = get_room_profile(room)
-    for site in DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True):
-        try:
-            assert_can_officiate(
-                officiant_sheet=site.officiant,
-                inductee_sheet=inductee_sheet,
-                target_level=target_level,
-            )
-        except OfficiantIneligibleError:
-            continue
-        if _closed_to_trainer(inductee_sheet, site.officiant, room):
-            continue
-        ritual = Ritual.objects.get(service_function_path=_DURANCE_SERVICE_PATH)
-        try:
-            return draft_session(
-                ritual=ritual,
-                initiator=site.officiant,
-                proposed_terms="",
-                session_kwargs={"site_convened": "1"},
-                invitee_sheets=[inductee_sheet],
-                session_references=[],
-                initiator_participant_kwargs={},
-                initiator_references=[],
-                expires_at=timezone.now() + timedelta(hours=24),
-                initiator_asked=False,
-            )
-        except SessionInviteClosedError:
-            # A block or mute with this officiant: as if they did not train here (#5846).
-            continue
-    raise NoDuranceSiteError
+    return target_level
 
 
-# Service-function path for the intake registration rite (new character enters the
-# Durance arc, distinct from the ongoing level-advancement rite). #2479
-_DURANCE_REGISTRATION_SERVICE_PATH = (
-    "world.progression.services.durance_registration.register_durance_via_session"
-)
+def _may_lead(
+    trainer: CharacterSheet, inductee_sheet: CharacterSheet, target_level: int | None
+) -> bool:
+    """Whether this trainer may officiate. Registration (no level) asks for no shared Path."""
+    if target_level is None:
+        return True
+    try:
+        assert_can_officiate(
+            officiant_sheet=trainer, inductee_sheet=inductee_sheet, target_level=target_level
+        )
+    except OfficiantIneligibleError:
+        return False
+    return True
 
 
-def convene_durance_registration_at_site(
-    *,
-    inductee_sheet: CharacterSheet,
-    room: ObjectDB,
-) -> RitualSession:
-    """Open a registration-only Durance session at the Academy training site.
+def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -> RitualSession:
+    """Open a Durance rite at a training site, led by the trainer who stands there.
 
-    Unlike ``convene_durance_at_site``, this does NOT advance a class level. It
-    registers a new Gifted into the Durance arc via the intake cohort. The
-    officiant gate is relaxed because a new character has no path lineage yet.
+    A character who has not registered gets the registration rite, the first of the Durance
+    (#2479). After that it is the rite for their next level, and what the rite would refuse is
+    refused here first. The trainer speaks the opening call to the room. The rite then waits
+    while the players roleplay, and is performed when the inductee accepts with a testament
+    (``join_session``). Convening again returns the rite that is already waiting.
     """
     from datetime import timedelta
 
     from django.utils import timezone
 
     from world.areas.services import get_room_profile
+    from world.magic.constants import ParticipantState
     from world.magic.exceptions import SessionInviteClosedError
-    from world.magic.models import Ritual
+    from world.magic.models import Ritual, RitualSession
     from world.magic.services.sessions import draft_session
     from world.progression.models import DuranceTrainingSite
 
-    profile = get_room_profile(room)
-    for site in DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True):
-        if _closed_to_trainer(inductee_sheet, site.officiant, room):
+    registering = inductee_sheet.durance_entered_at is None
+    target_level = None if registering else _level_to_convene_for(inductee_sheet)
+    path = _DURANCE_REGISTRATION_SERVICE_PATH if registering else _DURANCE_SERVICE_PATH
+    now = timezone.now()
+
+    for site in DuranceTrainingSite.objects.filter(
+        room_profile=get_room_profile(room), is_active=True
+    ):
+        trainer = site.officiant
+        if trainer.character.location != room or not _may_lead(
+            trainer, inductee_sheet, target_level
+        ):
             continue
-        ritual = Ritual.objects.get(service_function_path=_DURANCE_REGISTRATION_SERVICE_PATH)
+        if _closed_to_trainer(inductee_sheet, trainer, room):
+            continue
+        waiting = RitualSession.objects.filter(
+            ritual__service_function_path=path,
+            initiator=trainer,
+            expires_at__gt=now,
+            session_kwargs__site_convened="1",
+            participants__character_sheet=inductee_sheet,
+            participants__state=ParticipantState.INVITED,
+        ).first()
+        if waiting is not None:
+            return waiting
         try:
-            return draft_session(
-                ritual=ritual,
-                initiator=site.officiant,
+            session = draft_session(
+                ritual=Ritual.objects.get(service_function_path=path),
+                initiator=trainer,
                 proposed_terms="",
-                session_kwargs={"site_convened": "1", "registration": "1"},
+                session_kwargs={"site_convened": "1"},
                 invitee_sheets=[inductee_sheet],
                 session_references=[],
                 initiator_participant_kwargs={},
                 initiator_references=[],
-                expires_at=timezone.now() + timedelta(hours=24),
+                expires_at=now + timedelta(hours=24),
                 initiator_asked=False,
             )
         except SessionInviteClosedError:
+            # A block or mute with this officiant: as if they did not train here (#5846).
             continue
+        _speak_opening_call(session)
+        return session
     raise NoDuranceSiteError
+
+
+def _speak_opening_call(session: RitualSession) -> None:
+    """The trainer says the rite's authored opening call, or the Durance's own line."""
+    from world.magic.audere_majora import _post_declaration
+    from world.magic.models import RitualLiturgy
+    from world.realms.constants import TESTAMENT_THRESHOLD_LINE
+    from world.scenes.constants import InteractionMode
+
+    liturgy = RitualLiturgy.objects.filter(ritual=session.ritual).first()
+    call = liturgy.opening_call.strip() if liturgy else ""
+    _post_declaration(
+        session.initiator.character,
+        call or TESTAMENT_THRESHOLD_LINE,
+        as_self=True,
+        mode=InteractionMode.SAY,
+    )
 
 
 def advance_class_level_via_session(*, session: RitualSession) -> list[ClassLevelAdvancement]:
@@ -543,7 +564,7 @@ def advance_class_level_via_session(*, session: RitualSession) -> list[ClassLeve
     ``session.initiator``; the **inductees** are the ACCEPTED participants whose
     ``character_sheet`` is not the initiator.
 
-    Per inductee, in order:
+    Everyone must stand in the officiant's room (``refuse_apart``). Per inductee, in order:
     1. Resolve the primary class level → ``target_level = level + 1``.
     2. Refuse a tier boundary (an ``AudereMajoraThreshold`` row at ``level_before``)
        with ``TierBoundaryRequiresCrossing``.
@@ -566,6 +587,7 @@ def advance_class_level_via_session(*, session: RitualSession) -> list[ClassLeve
     from world.progression.services.spends import check_requirements_for_unlock
 
     officiant_sheet = session.initiator
+    refuse_apart(session)
 
     accepted = session.participants.filter(state=ParticipantState.ACCEPTED)
     inductees = [p for p in accepted if p.character_sheet_id != session.initiator_id]

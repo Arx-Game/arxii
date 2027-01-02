@@ -204,6 +204,7 @@ class RitualSessionFilterSet(django_filters.FilterSet):
     ritual — filter by Ritual PK.
     participation_rule — filter by ParticipationRule enum value.
     scene — filter by the session's captured origin Scene PK (#2159).
+    character — sessions this character leads or is invited to, by sheet PK.
 
     The as_invitee / as_initiator filters accept the literal value "me" (case-insensitive).
     Any other value is ignored (no-op filter).
@@ -217,10 +218,21 @@ class RitualSessionFilterSet(django_filters.FilterSet):
         choices=ParticipationRule.choices,
     )
     scene = django_filters.NumberFilter(field_name="scene_id")
+    # The initiator holds a participant row too, so this covers both.
+    character = django_filters.NumberFilter(
+        field_name="participants__character_sheet_id", distinct=True
+    )
 
     class Meta:
         model = RitualSession
-        fields = ["as_invitee", "as_initiator", "ritual", "participation_rule", "scene"]
+        fields = [
+            "as_invitee",
+            "as_initiator",
+            "ritual",
+            "participation_rule",
+            "scene",
+            "character",
+        ]
 
     def _my_sheet_ids(self) -> "list[int]":
         """The character sheets whose rituals the requesting user may read."""

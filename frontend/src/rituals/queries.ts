@@ -45,6 +45,8 @@ export const ritualSessionKeys = {
   detail: (id: number) => [...ritualSessionKeys.all, 'detail', id] as const,
   /** Sessions whose captured origin scene is `sceneId` (#2159) — `RitualProposedChip`. */
   forScene: (sceneId: number) => [...ritualSessionKeys.all, 'for-scene', sceneId] as const,
+  forCharacter: (characterId: number) =>
+    [...ritualSessionKeys.all, 'for-character', characterId] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -247,6 +249,15 @@ export function useRitualSessionsForScene(sceneId: number | null) {
   });
 }
 
+/** Backs `RoomRituals`. Like the chip's query above, a failed read shows nothing. */
+export function useRitualSessionsForCharacter(characterId: number) {
+  return useQuery({
+    queryKey: ritualSessionKeys.forCharacter(characterId),
+    queryFn: () => api.fetchRitualSessionsForCharacter(characterId),
+    refetchInterval: 5_000,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // RitualSession mutation hooks (Covenants Slice B)
 // ---------------------------------------------------------------------------
@@ -270,6 +281,12 @@ export function useAcceptRitualSession() {
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ritualSessionKeys.detail(id) }).catch(() => {});
       qc.invalidateQueries({ queryKey: ritualSessionKeys.inbox() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: [...ritualSessionKeys.all, 'for-character'] }).catch(
+        () => {}
+      );
+      // At a training site, accepting performs the Durance.
+      qc.invalidateQueries({ queryKey: ['durance-status'] }).catch(() => {});
+      qc.invalidateQueries({ queryKey: ['account-progression'] }).catch(() => {});
     },
   });
 }
@@ -280,6 +297,9 @@ export function useDeclineRitualSession() {
     mutationFn: (id: number) => api.declineRitualSession(id),
     onSuccess: (_data, id) => {
       qc.invalidateQueries({ queryKey: ritualSessionKeys.detail(id) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: [...ritualSessionKeys.all, 'for-character'] }).catch(
+        () => {}
+      );
       qc.invalidateQueries({ queryKey: ritualSessionKeys.inbox() }).catch(() => {});
     },
   });
@@ -291,6 +311,9 @@ export function useFireRitualSession() {
     mutationFn: (id: number) => api.fireRitualSession(id),
     onSuccess: (_data, id) => {
       qc.invalidateQueries({ queryKey: ritualSessionKeys.detail(id) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: [...ritualSessionKeys.all, 'for-character'] }).catch(
+        () => {}
+      );
       qc.invalidateQueries({ queryKey: ritualSessionKeys.outbox() }).catch(() => {});
       // Broad covenant invalidation — the fire may have created a covenant or
       // inducted a new member. We don't know which covenant is affected without
@@ -306,6 +329,9 @@ export function useCancelRitualSession() {
     mutationFn: (id: number) => api.cancelRitualSession(id),
     onSuccess: (_data, id) => {
       qc.invalidateQueries({ queryKey: ritualSessionKeys.detail(id) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: [...ritualSessionKeys.all, 'for-character'] }).catch(
+        () => {}
+      );
       qc.invalidateQueries({ queryKey: ritualSessionKeys.outbox() }).catch(() => {});
     },
   });

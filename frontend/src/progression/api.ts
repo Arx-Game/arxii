@@ -82,29 +82,6 @@ export async function conveneDurance(): Promise<DuranceConveneResponse> {
   return res.json() as Promise<DuranceConveneResponse>;
 }
 
-/**
- * POST /api/magic/rituals/sessions/{id}/accept/ — join a Durance session.
- *
- * Deliberately NOT `rituals/api.ts`'s `acceptRitualSession` (typed to the
- * `RitualSessionAccept` schema component, which is actually the mis-inferred
- * *request* shape — drf-spectacular has no `@extend_schema` on `accept()`, a
- * pre-existing gap). A site-convened Durance session auto-fires on accept
- * (#3045 — mirrors telnet's `ritual join` auto-fire), returning
- * `{detail, fired: true}` instead of a session-detail body once fired, so this
- * reads the response as a plain record rather than fighting that type.
- */
-export async function joinDuranceSession(
-  sessionId: number,
-  participantKwargs: { testament: string; path_id?: number }
-): Promise<{ detail?: string; fired?: boolean }> {
-  const res = await apiFetch(`/api/magic/rituals/sessions/${sessionId}/accept/`, {
-    method: 'POST',
-    body: JSON.stringify({ participant_kwargs: participantKwargs }),
-  });
-  if (!res.ok) await readErrorDetail(res, 'Failed to join the Durance session');
-  return res.json() as Promise<{ detail?: string; fired?: boolean }>;
-}
-
 /** The per-character XP ledger (#3748). Owner-only; lives on the sheet, not the account. */
 export async function fetchCharacterXpLedger(sheetId: number): Promise<CharacterXpLedger> {
   const res = await apiFetch(`/api/character-sheets/${sheetId}/xp-ledger/`);

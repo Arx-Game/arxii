@@ -21,6 +21,7 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 from django.test import TestCase
+from django.utils import timezone
 
 from commands.durance import CmdDurance
 from commands.ritual import CmdRitual
@@ -242,15 +243,19 @@ class SiteDuranceTelnetTests(TestCase):
         # Shared room for co-location and site lookup.
         self.room = ObjectDBFactory()
 
-        # Trainer (site officiant): level 10, same path. Does NOT need to be online.
+        # Trainer (site officiant): an NPC in the room, level 10, same path.
         self.trainer_sheet = CharacterSheetFactory()
+        self.trainer_sheet.character.location = self.room
+        self.trainer_sheet.character.save()
         trainer_class = CharacterClassFactory()
         _set_primary_level(self.trainer_sheet, character_class=trainer_class, level=10)
         _wire_path(self.trainer_sheet, self.path)
 
         # Inductee: level 2, in the room.
         self.inductee = CharacterFactory(db_key="SiteInductee")
-        self.inductee_sheet = CharacterSheetFactory(character=self.inductee)
+        self.inductee_sheet = CharacterSheetFactory(
+            character=self.inductee, durance_entered_at=timezone.now()
+        )
         self.inductee_class = CharacterClassFactory()
         _set_primary_level(self.inductee_sheet, character_class=self.inductee_class, level=2)
         _wire_path(self.inductee_sheet, self.path)
@@ -443,7 +448,9 @@ class DuranceErrorTelnetTests(TestCase):
         self.room = ObjectDBFactory()
 
         self.inductee = CharacterFactory(db_key="ErrorInductee")
-        self.inductee_sheet = CharacterSheetFactory(character=self.inductee)
+        self.inductee_sheet = CharacterSheetFactory(
+            character=self.inductee, durance_entered_at=timezone.now()
+        )
         self.inductee_class = CharacterClassFactory()
         _set_primary_level(self.inductee_sheet, character_class=self.inductee_class, level=2)
         _wire_path(self.inductee_sheet, self.path)
