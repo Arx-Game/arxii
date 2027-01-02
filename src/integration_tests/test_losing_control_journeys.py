@@ -29,6 +29,7 @@ from actions.constants import ActionTargetType
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
+from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
@@ -835,10 +836,10 @@ class StageTriggers(_ControlLossCase):
         self.assertToldNothingOfControl(witness)
 
 
-def _night_full_moon():
+def _full_moon(phase: str = TimePhase.NIGHT):
     return patch.multiple(
         "world.species.moon_pull",
-        get_ic_phase=lambda: TimePhase.NIGHT,
+        get_ic_phase=lambda: phase,
         get_moon_illumination=lambda: 1.0,
     )
 
@@ -873,7 +874,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _night_full_moon(),
+            _full_moon(),
             force_check_outcome(self.failure) as capture,
         ):
             moon_reconcile_tick()
@@ -888,13 +889,35 @@ class MoonTrigger(_ControlLossCase):
             + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
+    def test_the_moon_pulls_at_noon_where_it_is_always_night(self) -> None:
+        """Noon under a full moon: nothing by the clock, the full pull once the area is held."""
+        profile = self.wynn.location.room_profile
+        profile.area = AreaFactory()
+        profile.save()
+        self.watch(self.wynn)
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            _full_moon(TimePhase.DAY),
+            force_check_outcome(self.failure) as capture,
+        ):
+            moon_reconcile_tick()
+            self.assertEqual(capture.calls, [])
+
+            profile.area.phase = TimePhase.NIGHT
+            profile.area.save()
+            moon_reconcile_tick()
+
+        # The same as by night: 18 + 8 x 10 - 16 x level 1 - min(48, 8 x thread level 2) = 66
+        self.assertEqual(capture.target_difficulty, 66)
+        self.assertIn("The moon pulls at you.", self.said(self.wynn))
+
     def test_a_held_roll_leaves_the_lycan_themself(self) -> None:
         """The seeded Success band applies nothing and moves no control, so the game says
         nothing of a held moon roll: Wynn is told nothing."""
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _night_full_moon(),
+            _full_moon(),
             force_check_outcome(self.success) as capture,
         ):
             moon_reconcile_tick()
@@ -932,7 +955,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(tam)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _night_full_moon(),
+            _full_moon(),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):
             moon_reconcile_tick()
@@ -966,7 +989,7 @@ class MoonTrigger(_ControlLossCase):
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
-            _night_full_moon(),
+            _full_moon(),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):
             moon_reconcile_tick()
@@ -983,7 +1006,7 @@ class MoonTrigger(_ControlLossCase):
             modifier_value=-10,
         )
         with (
-            _night_full_moon(),
+            _full_moon(),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):
             moon_reconcile_tick()
