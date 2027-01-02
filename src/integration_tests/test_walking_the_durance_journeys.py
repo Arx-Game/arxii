@@ -426,6 +426,8 @@ class ConveningAtTheTrainingSite(DuranceCase):
             tamsin = ObjectDB.objects.get(pk=self.tamsin_pk)
             hall, tamsin.location = tamsin.location, self.make_room("The Stair")
             tamsin.save()
+            self.assertIn("No training site here.", self.telnet(self.wren, "durance"))
+            self.assertFalse(client.get(STATUS).data["site_present"])
             self.assertIn(no_trainer, self.telnet(self.wren, "durance convene"))
             tamsin.location = hall
             tamsin.save()

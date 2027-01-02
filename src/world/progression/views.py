@@ -718,15 +718,16 @@ class DuranceStatusView(ActingPersonaMixin, APIView):
     @extend_schema(responses={200: DuranceStatusSerializer})
     def get(self, request: Request) -> Response:
         """Build the readiness hub for the requester's puppeted character."""
-        from world.areas.services import get_room_profile  # noqa: PLC0415
         from world.magic.audere_majora import AudereMajoraThreshold  # noqa: PLC0415
         from world.progression.models import (  # noqa: PLC0415
             CharacterUnlock,
             ClassLevelUnlock,
-            DuranceTrainingSite,
         )
         from world.progression.selectors import eligible_advanced_paths_for  # noqa: PLC0415
-        from world.progression.services.advancement import primary_class_level  # noqa: PLC0415
+        from world.progression.services.advancement import (  # noqa: PLC0415
+            durance_sites_in,
+            primary_class_level,
+        )
         from world.progression.services.spends import (  # noqa: PLC0415
             check_requirements_for_unlock,
         )
@@ -798,13 +799,7 @@ class DuranceStatusView(ActingPersonaMixin, APIView):
             else None
         )
 
-        site_present = False
-        if puppet.location is not None:
-            profile = get_room_profile(puppet.location)
-            site_present = DuranceTrainingSite.objects.filter(
-                room_profile=profile,
-                is_active=True,
-            ).exists()
+        site_present = puppet.location is not None and durance_sites_in(puppet.location).exists()
 
         data = {
             "level": level,

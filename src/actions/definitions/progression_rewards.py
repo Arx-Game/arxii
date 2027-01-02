@@ -604,11 +604,9 @@ class DuranceStatusAction(Action):
         if actor.location is None:
             return [NOT_IN_ROOM_MESSAGE]
 
-        from world.areas.services import get_room_profile  # noqa: PLC0415
-        from world.progression.models import DuranceTrainingSite  # noqa: PLC0415
+        from world.progression.services.advancement import durance_sites_in  # noqa: PLC0415
 
-        profile = get_room_profile(actor.location)
-        if DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True).exists():
+        if durance_sites_in(actor.location).exists():
             return ["A Durance training site is here."]
         return ["No training site here."]
 

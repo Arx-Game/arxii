@@ -5,7 +5,12 @@ import django_filters
 from rest_framework.exceptions import ValidationError
 
 from actions.models import ConsequencePool
-from world.magic.constants import ConsequencePoolScope, GainSource, ParticipationRule
+from world.magic.constants import (
+    ConsequencePoolScope,
+    GainSource,
+    ParticipantState,
+    ParticipationRule,
+)
 from world.magic.models import (
     AnimaRitualPerformance,
     CharacterAnima,
@@ -269,7 +274,10 @@ class RitualSessionFilterSet(django_filters.FilterSet):
         if value not in self._my_sheet_ids():
             return queryset.none()
         # The initiator holds a participant row too, so this covers both.
-        return queryset.filter(participants__character_sheet_id=value).distinct()
+        return queryset.filter(
+            participants__character_sheet_id=value,
+            participants__state__in=[ParticipantState.INVITED, ParticipantState.ACCEPTED],
+        ).distinct()
 
 
 class PreparedCrossingTextFilter(django_filters.FilterSet):

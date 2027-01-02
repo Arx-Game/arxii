@@ -28,6 +28,8 @@ _DURANCE_REGISTRATION_SERVICE_PATH = (
 )
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from world.character_sheets.models import CharacterSheet
     from world.classes.models import CharacterClassLevel, Path
     from world.magic.models.sessions import RitualSession, RitualSessionParticipant
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
         CharacterPathHistory,
         ClassLevelAdvancement,
         ClassLevelUnlock,
+        DuranceTrainingSite,
     )
     from world.scenes.models import Interaction, Scene
 
@@ -470,6 +473,16 @@ def _may_lead(
     return True
 
 
+def durance_sites_in(room: ObjectDB) -> QuerySet[DuranceTrainingSite]:
+    """The active training sites of this room whose trainer stands in it."""
+    from world.areas.services import get_room_profile
+    from world.progression.models import DuranceTrainingSite
+
+    return DuranceTrainingSite.objects.filter(
+        room_profile=get_room_profile(room), is_active=True, officiant__character__db_location=room
+    )
+
+
 def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -> RitualSession:
     """Open a Durance rite at a training site, led by the trainer who stands there.
 
@@ -483,25 +496,19 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
 
     from django.utils import timezone
 
-    from world.areas.services import get_room_profile
     from world.magic.constants import ParticipantState
     from world.magic.exceptions import SessionInviteClosedError
     from world.magic.models import Ritual, RitualSession
     from world.magic.services.sessions import draft_session
-    from world.progression.models import DuranceTrainingSite
 
     registering = inductee_sheet.durance_entered_at is None
     target_level = None if registering else _level_to_convene_for(inductee_sheet)
     path = _DURANCE_REGISTRATION_SERVICE_PATH if registering else _DURANCE_SERVICE_PATH
     now = timezone.now()
 
-    for site in DuranceTrainingSite.objects.filter(
-        room_profile=get_room_profile(room), is_active=True
-    ):
+    for site in durance_sites_in(room):
         trainer = site.officiant
-        if trainer.character.location != room or not _may_lead(
-            trainer, inductee_sheet, target_level
-        ):
+        if not _may_lead(trainer, inductee_sheet, target_level):
             continue
         if _closed_to_trainer(inductee_sheet, trainer, room):
             continue
