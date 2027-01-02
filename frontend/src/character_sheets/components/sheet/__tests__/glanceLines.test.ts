@@ -76,6 +76,11 @@ it.each<[Looks, string | undefined]>([
     },
     'A man of average height and build with deep auburn hair streaked with light blonde, one deep green eye and one pale gray eye, and black feather wings.',
   ],
+  // The names the sample content gives these traits.
+  [
+    { traits: { 'Ear Type': 'Pointed', 'Tail Type': 'Long', 'Horn Type': 'Small Curved' } },
+    'A person with pointed ears, a long tail, and small curved horns.',
+  ],
   [{ height: 'Imposing' }, 'An imposing person.'],
   [{ gender: 'Female' }, undefined],
 ])('reads the looks as one sentence: %#', (looks, sentence) => {

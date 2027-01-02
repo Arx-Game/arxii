@@ -77,8 +77,14 @@ function featurePhrases(traits: CharacterSheetFormTrait[]): string[] {
     });
 }
 
-/** What a color trait names once its " Color" is gone, as a body has it. */
-const PLURALS: Record<string, string> = { eye: 'eyes', scale: 'scales' };
+/** What "Eye Color" or "Ear Type" names once its last word is gone, as a body has it. */
+const PLURALS: Record<string, string> = {
+  ear: 'ears',
+  eye: 'eyes',
+  horn: 'horns',
+  scale: 'scales',
+  wing: 'wings',
+};
 
 const SECOND_COLORS: Record<string, string> = {
   streaks: 'streaked',
@@ -94,7 +100,7 @@ function secondColor(second: string): string {
 }
 
 function featurePhrase({ trait, plain }: CharacterSheetFormTrait): string {
-  const noun = trait.toLowerCase().replace(/ (color|tone|style)$/, '');
+  const noun = trait.toLowerCase().replace(/ (color|tone|style|type)$/, '');
   // A feature that is only there or not there is read by its name (#6081).
   if (plain === 'Yes') return withArticle(noun);
 
