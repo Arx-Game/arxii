@@ -40,8 +40,17 @@ test('answering a Durance invitation from the room', async ({ page }, info) => {
   await page.route('**/api/magic/rituals/sessions/7/accept/', (route) =>
     route.fulfill({ json: { fired: true } })
   );
+  await page.route('**/api/progression/durance/status/**', (route) =>
+    route.fulfill({ json: { site_present: true, eligible_paths: [], unlock_gate: null } })
+  );
   await page.setViewportSize({ width: 1440, height: 900 });
   await reachReadySession(page, { scene: false });
+
+  await expect(page.getByRole('button', { name: 'Convene the Durance' })).toBeVisible();
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('the-rites-in-the-room-panel.png'),
+  });
 
   await page.getByRole('button', { name: RITE }).click();
   await page.getByLabel('Testament').fill(TESTAMENT);

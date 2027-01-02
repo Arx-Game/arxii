@@ -350,7 +350,9 @@ def join_session(
             return True
     except SESSION_REFUSALS:
         # The shared row still holds what was rolled back, and a refresh reads the same row.
+        # The session keeps that row too, in the list the web view filled.
         participant.flush_from_cache(force=True)
+        session.__dict__.pop("participants_cached", None)
         raise
 
 

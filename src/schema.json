@@ -25970,7 +25970,7 @@ paths:
       - in: query
         name: character
         schema:
-          type: number
+          type: integer
       - in: query
         name: participation_rule
         schema:

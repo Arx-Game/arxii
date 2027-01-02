@@ -68,7 +68,7 @@ export function RoomRituals({ characterId, roomId }: RoomRitualsProps) {
           key={session.id}
           variant="secondary"
           size="sm"
-          className="h-auto whitespace-normal"
+          className="h-auto min-h-8 whitespace-normal py-1.5"
           onClick={() => setOpenId(session.id)}
         >
           {session.ritual_name}

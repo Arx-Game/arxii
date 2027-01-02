@@ -358,13 +358,27 @@ class ConveningAtTheTrainingSite(DuranceCase):
         hall, wren.location = wren.location, self.make_room("The Ford")
         wren.save()
         join = f"ritual join {session.pk} testament={ORATION}"
-        self.assertIn("Wren must be in the same room as Tamsin.", self.telnet(self.wren, join))
+        client = self.api(self.account_of(self.wren))
+        url = f"/api/magic/rituals/sessions/{session.pk}/"
+        refusal = "Wren must be in the same room as Tamsin."
+        self.assertIn(refusal, self.telnet(self.wren, join))
+        answer = {"participant_kwargs": {"testament": ORATION}}
+        refused = client.post(f"{url}accept/", answer, format="json")
+        self.assertEqual((refused.status_code, refused.data["detail"]), (400, refusal))
         self.assert_still_level_two()
+        # The page still reads her as invited, which is what offers her the answer again.
+        states = {
+            row["character_sheet_id"]: row["state"] for row in client.get(url).data["participants"]
+        }
+        self.assertEqual(states[self.wren_pk], ParticipantState.INVITED)
         wren.location = hall
         wren.save()
 
-        self.assertIn("The rite is complete", self.telnet(self.wren, join))
+        spoken = client.post(f"{url}accept/", answer, format="json")
 
+        self.assertEqual(
+            (spoken.status_code, spoken.data["detail"]), (200, "The rite is complete.")
+        )
         self.assertEqual(self.level_of(self.wren), 3)
 
     def test_unmet_legend_refuses_before_a_session_opens(self) -> None:
