@@ -273,6 +273,14 @@ jobs:
             rule requires them), or anything you are not sure of. A false positive
             costs more than a miss.
 
+            ## Note for a follow-up issue
+            Read the whole of each function the diff edits, and search for other copies of
+            the checks and queries it edits or repeats. Mess that was there before this PR,
+            as `CLAUDE.md` "Fold In, Don't File" describes it, gets no inline comment and is
+            not counted as an issue. List it at the end of the summary under
+            `For a follow-up issue`, at most 5 lines, each with its places and what would
+            replace the copies. Leave the heading out when there is nothing.
+
             ${{ env.CHECK_AND_POST }}
           claude_args: >-
             --model claude-sonnet-5-6

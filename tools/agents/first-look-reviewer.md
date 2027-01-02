@@ -49,6 +49,8 @@ Wording, styling, a few lines of code, tests or tooling. Read `CLAUDE.md` and `d
 - a test that would pass without the change, or that repeats another test
 - a player-facing sentence with a placeholder, a typo or a raw model name
 
+Mess that was there before the PR, as `CLAUDE.md` "Fold In, Don't File" describes it, is not a finding. List it under `For a follow-up issue`, one line each with its places.
+
 No praise and no opinions on style. Drop anything you could not confirm.
 
 ## Answer

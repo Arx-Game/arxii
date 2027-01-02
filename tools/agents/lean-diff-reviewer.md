@@ -82,7 +82,8 @@ Then check these by name:
    they are usually these. Follow the value they
    check back to where it is first decided, name the one place where the check could be
    made once, and count the files that then drop out.
-4. **Refactors, renames and tests** for behavior the ask did not change.
+4. **Refactors, renames and tests** for behavior the ask did not change. That holds for
+   a good cleanup too: cut it, and list it under **For a follow-up issue**.
 5. **Docs.** Needed where `CLAUDE.md` "Docs Are Directives" calls for them. Name each
    doc file that section does not call for.
 
@@ -117,6 +118,13 @@ requester something real goes under Questions, with the file count for each choi
    `web()` or `api()`) or the Hypothesis property that should cover it, and the
    journey row in `docs/testing/journeys.md` it belongs to. This repo wants few
    tests per PR, so a finding never asks for "one small test" per change.
+
+## Mess that was there before
+
+Read the whole of each function the diff edits, not only the changed lines, and search
+for other copies of each check and query it edits or repeats. CLAUDE.md "Fold In, Don't
+File" says which mess counts and who files it. Each one you confirm goes under **For a
+follow-up issue**. It never asks the PR to grow and never makes the verdict CUT.
 
 ## Rules this repo adds
 
@@ -168,6 +176,10 @@ Group them as **Fix before the PR opens** (code that should not exist, a reuse t
 is a plain duplicate), **Worth doing** (a smaller form, a merge) and **Questions for
 the author** (a surface whose role you could not establish, or a deliberate
 near-copy). A question has Where, What this is and the question itself, and no fix.
-Skip an empty group. Then one line when there are findings: `Net: about -<N> lines
-possible`, or `Net: no lines to remove` when the findings are only questions.
-Nothing found: the `LEAN` line, the table, and one line on what you searched.
+**For a follow-up issue** comes last: each pattern in one line, with its places and the
+method, property or cached handler that would replace it, and the number of the open
+issue that covers it if a search finds one. Skip an empty group. Then one line when
+there are findings: `Net: about -<N> lines possible`, or `Net: no lines to remove` when
+the findings are only questions.
+Nothing to fix or ask: the `LEAN` line, the table, any follow-up lines, and one line on
+what you searched.
