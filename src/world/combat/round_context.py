@@ -262,6 +262,15 @@ def _named_check_context(
         ) from exc
 
 
+def _carried_group(focused: Any, existing: CombatRoundAction | None) -> list[CombatOpponent]:
+    """The group the focused cast picked, in order, read before the upsert drops its rows."""
+    if focused is None or existing is None:
+        return []
+    return [
+        row.opponent for row in existing.extra_targets.select_related("opponent").order_by("pk")
+    ]
+
+
 def _carried_check_context(existing: CombatRoundAction | None) -> CheckContext | None:
     """The check context the round's row already carries, for a passive call to keep (#5381).
 
@@ -760,9 +769,11 @@ class CombatRoundContext(RoundContext):
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
         volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
         focused_wound = self._merge_focused_wound(slot, focused, existing, kwargs)
-        # #5381: a passive call names no check context; it keeps the focused action's.
+        # #5381: a passive call names no check context and no opponents; it keeps the
+        # focused action's.
         if slot != CombatActionSlot.FOCUSED:
             check_context = _carried_check_context(existing)
+            aoe_opponents = _carried_group(focused, existing)
 
         # The focused cast and each passive arrive as separate calls; a passive call names
         # no resonance and must not wipe the one the focused cast chose. The Gift's thread may
@@ -820,9 +831,9 @@ class CombatRoundContext(RoundContext):
 
         # AoE / FILTERED_GROUP: persist the full target set as join rows so the
         # resolver can iterate them without a round-trip to the declaration kwargs.
-        # Always clear then re-insert so a re-declaration stays consistent.
+        # ``upsert_round_action`` has already dropped the rows of the declaration this one
+        # replaces, so a re-declaration that names no group leaves none behind.
         if aoe_opponents:
-            action.extra_targets.all().delete()
             CombatRoundActionTarget.objects.bulk_create(
                 [CombatRoundActionTarget(action=action, opponent=opp) for opp in aoe_opponents]
             )

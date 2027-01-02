@@ -43,6 +43,11 @@ def upsert_round_action(
     player gave it to the action being replaced. Nothing was drawn or taken for it. A
     caller whose new declaration carries one stores it after this returns
     (``CombatRoundContext``).
+
+    The opponents the replaced action had picked as its group (``extra_targets``, the
+    ``CombatRoundActionTarget`` rows) are dropped for the same reason. A cast that names a
+    group writes its rows after this returns, and a passive added to a focused cast writes
+    that cast's group back (``CombatRoundContext``).
     """
     _validate_no_pending_sustained(participant, participant.encounter)
     refuse_own_body(participant, defaults.get("focused_opponent_target"))
@@ -63,6 +68,7 @@ def upsert_round_action(
         from world.quirks.check_context import store_check_context  # noqa: PLC0415
 
         store_check_context(None, combat_round_action=action)
+        action.extra_targets.all().delete()
     return action, created
 
 
