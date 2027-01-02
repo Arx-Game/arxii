@@ -10,6 +10,9 @@ import { mockRestRoutes } from '../support/gameHarness';
  */
 
 const API = '/api/character-creation';
+const APPEARANCE = 8;
+const IDENTITY = 9;
+const REVIEW = 11;
 const FEEDBACK = '/api/player-submissions/feedback/';
 
 async function openIdentity(page: Page, answers: Record<string, unknown> = {}) {
@@ -42,6 +45,116 @@ test('a note is sent with its step and saves nothing else', async ({ page }, tes
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toContain(`${FEEDBACK} {"description":"Lorem ipsum.","creation_stage":9}`);
+});
+
+test('feedback stays until it is sent (#6265)', async ({ page }, testInfo) => {
+  await openIdentity(page, { [FEEDBACK]: { id: 1 } });
+  const open = () => page.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const box = page.getByRole('textbox', { name: 'Feedback' });
+  await open();
+  await box.fill('Lorem ipsum.');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await open();
+  await expect(box).toHaveValue('Lorem ipsum.');
+  await page.reload();
+  await open();
+  await expect(box).toHaveValue('Lorem ipsum.');
+  await page.screenshot({ path: testInfo.outputPath('kept-after-reload.png') });
+
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await open();
+  await expect(box).toHaveValue('');
+});
+
+/** The creation page on any step, with nothing sent to staff and no summary of the other steps. */
+async function stageOpener(page: Page) {
+  const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
+  await page.route(/\/drafts\/\d+\/(application|review)\/$/, (route) =>
+    route.fulfill({ status: 404, json: {} })
+  );
+  const openStage = async (stage: number) => {
+    draft.current_stage = stage;
+    await page.goto('/characters/create');
+    await expect(page.locator('.step-feedback')).toBeVisible();
+  };
+  return { draft, openStage };
+}
+
+test('a note for staff stays until it is sent (#6265)', async ({ page }, testInfo) => {
+  const { draft, openStage } = await stageOpener(page);
+  draft.stage_completion = {};
+  const sent: unknown[] = [];
+  await page.route(`**${API}/drafts/${DRAFT_ID}/submit/`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  const box = page.getByRole('textbox', { name: 'Notes for staff (optional)' });
+  await openStage(REVIEW);
+  await box.fill('Lorem ipsum.');
+  await openStage(IDENTITY);
+  await expect(box).toHaveCount(0);
+  await openStage(REVIEW);
+  await expect(box).toHaveValue('Lorem ipsum.');
+  await box.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('note-kept.png') });
+
+  await page.getByRole('button', { name: 'Submit for Review' }).click();
+  await page.getByRole('button', { name: 'Submit Anyway' }).click();
+  await expect(box).toHaveValue('');
+  expect(sent).toEqual([{ submission_notes: 'Lorem ipsum.' }]);
+  await page.reload();
+  await expect(box).toHaveValue('');
+  await box.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('note-sent.png') });
+});
+
+test('a note sent as the player leaves Review does not come back (#6265)', async ({ page }) => {
+  const { draft, openStage } = await stageOpener(page);
+  draft.stage_completion = {};
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**${API}/drafts/${DRAFT_ID}/submit/`, async (route) => {
+    await held;
+    await route.fulfill({ json: {} });
+  });
+  const box = page.getByRole('textbox', { name: 'Notes for staff (optional)' });
+  await openStage(REVIEW);
+  await box.fill('Lorem ipsum.');
+  await page.getByRole('button', { name: 'Submit for Review' }).click();
+  await page.getByRole('button', { name: 'Submit Anyway' }).click();
+  draft.current_stage = IDENTITY;
+  await page.getByRole('link', { name: /Identity/ }).click();
+  await expect(box).toHaveCount(0);
+  const answered = page.waitForResponse('**/submit/');
+  answer();
+  await answered;
+  await openStage(REVIEW);
+  await expect(box).toHaveValue('');
+});
+
+test('a half-written marking stays until its form is closed (#6265)', async ({
+  page,
+}, testInfo) => {
+  const { openStage } = await stageOpener(page);
+  const box = page.locator('#mk-desc');
+  await openStage(APPEARANCE);
+  await page.getByRole('button', { name: 'Add marking' }).click();
+  await box.fill('Lorem ipsum.');
+  await openStage(IDENTITY);
+  await expect(box).toHaveCount(0);
+  await openStage(APPEARANCE);
+  await expect(box).toHaveValue('Lorem ipsum.');
+  await box.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('marking-kept.png') });
+
+  await page.getByRole('button', { name: 'Close the new marking' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Add marking' }).click();
+  await expect(box).toHaveValue('');
+  await page.screenshot({ path: testInfo.outputPath('marking-closed.png') });
 });
 
 test('a blank label takes the button away', async ({ page }) => {

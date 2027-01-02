@@ -5,6 +5,7 @@ const ACCOUNT_PREFIXES = [
   'arx:play-anchors:v2:account:',
   'arx:threadTabs:v2:account:',
   'arx:play-draft:v2:',
+  'arxii:cg-typed:', // character-creation/useKeptState.ts
 ];
 
 /**
