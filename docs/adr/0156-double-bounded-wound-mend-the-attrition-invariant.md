@@ -136,37 +136,6 @@ Rejected: putting the fraction on `TreatmentTemplate` (a prose template per frac
 aid would share it); storing the highest fraction used on `WoundDetails` (derivable from the
 running total, so a stored copy could only drift).
 
-## Addendum (#6238, 2027-01-01): a wound's size is the health its harm took
-
-`damage_taken` is "the debit that caused the wound". Since anima began to block lethal damage
-(ADR-5664), one number did two jobs: the whole blow, blocked part included, both judged the injury
-and was stored as the wound's size. A character at 10 health who took a 30-point blow and blocked
-20 of it lost 10 health and carried a wound of 30, so one heal at the ceiling gave back 22 and
-left her 12 above where she stood before the blow. A character at 0 health who blocked every blow
-in full lost nothing and gained a wound to heal from each one. That breaks "net-weaker for having
-fought".
-
-The two jobs are now apart. The whole blow still judges the injury, as ADR-5664 rules: whether
-the wound is major or minor, how hard the wound check is, and the knockout and death checks are
-unchanged. The stored size, which Bound 2 takes its fraction of, is the health the harm took
-(`HarmResult.health_lost`, set in `_lower_health`). In the example the wound is 10 and a heal
-gives back at most 7.
-
-- **One rule for every kind of harm.** A harm that stops at 1 health (`SparingHarm`, a place's
-  harm) and a blow in a story its GM marked non-lethal (ADR-6146) had the same fault: the injury
-  was judged by the whole harm and the wound stored it, while health lost less. Their wounds are
-  now the health lost too.
-- **A harm that took no health leaves no wound.** A blow blocked in full at 0 health or below
-  still rolls its wound check when the whole blow is a major one, and the check may apply a wound
-  condition, but no `Wound` row is made. The condition can still be treated; there is nothing to
-  mend.
-
-Rejected: keeping the whole blow as the size and capping the mend at the health lost in
-`mend_wound` (a second stored number for the same debit); sizing by the whole blow less what
-anima blocked (the same value for a plain harm, and it leaves the sparing and non-lethal cases
-over-sized); a wound row of size 0 for a harm that took nothing (a heal aimed at the condition
-would pick that row and mend nothing, where it now falls back to the wound with the most left).
-
 > Status: accepted · Source: issue #2644 (lore repo `design/covenant-vows-consolidated.md` §3.1)
 > · Related: ADR-0010 (FK direction specific→general), ADR-0007 (no JSON fields), ADR-0013 (no
 > data migrations pre-production)

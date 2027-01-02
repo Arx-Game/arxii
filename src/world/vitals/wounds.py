@@ -1,6 +1,6 @@
 """Wounds a heal can mend: recording fight damage, the healable share, choosing one (#5436).
 
-A wound is its own record (ADR-5436). Every point of damage a character takes in a fight
+A wound is its own record (ADR-5436). Every point of health a character loses in a fight
 lands in one: a hit at or past the major-wound threshold is a major wound of its own, and
 the rest of a round's damage below that threshold collects in one minor wound per
 character per round. A heal names the wound it mends.

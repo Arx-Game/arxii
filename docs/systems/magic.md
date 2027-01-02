@@ -2597,10 +2597,7 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
 - **Never more than they have.** A character who cannot pay for the whole amount spends all the
   anima they hold (`glut` counts and goes first) and blocks as much as that buys.
 - **What gets through** takes health below 0 and leads to the death check. When nothing gets
-  through there is no death check. Injury and knockout read the whole blow either way: it
-  decides whether the wound is major and how hard the wound check is. The wound's size, which a
-  heal mends a share of, is the health the blow took, so the blocked part is never healed back
-  ([vitals.md](vitals.md)).
+  through there is no death check. Injury and knockout read the whole blow either way.
 - **No roll** with no anima, for harm another player's character caused (it can never kill a
   player's character, so it takes no anima), for an enemy without a sheet, for harm that stops
   above 0 (`lethal=False`, chronic damage), or while no award row exists. The Required content

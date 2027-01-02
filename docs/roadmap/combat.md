@@ -645,7 +645,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   the highest fraction any healer used on it. Vow added-effect treatments carry the same field.
   Journeys: `test_mending_a_wound_journeys.py` (two healers' casts, and the admin inline) and
   `FirstAidOnAWound` (first aid and a magical tending through `treat`).
-- **Fight healing: every point of fight damage lands in a wound a heal can mend (#5436,
+- **Fight healing: every point of health lost in a fight lands in a wound a heal can mend (#5436,
   ADR-5436).** Previously a hit below the major-wound size left no wound, so most of a fight's
   damage could not be healed, a second blow of the same kind added to the first wound, and a
   heal mended the first matching one. Now a wound is its own record (`Wound`, was
