@@ -68,7 +68,7 @@ let browsingEntryId: number | null = null;
 vi.mock('../useBrowsingIdentity', () => ({
   useBrowsingIdentity: () => ({ entryId: browsingEntryId }),
 }));
-// fluency > 0 (#4090): the "Speaks" line is scoped to trained languages only.
+// fluency > 0 (#4090): the "Languages" line is scoped to trained languages only.
 // Mutable so a single test can add a condition-only row and see it dropped.
 let myLanguagesRows: Array<{
   language_id: number;
@@ -386,7 +386,7 @@ describe('CharacterSheetPage', () => {
     expect(screen.queryByText('Arvani')).not.toBeInTheDocument();
   });
 
-  it('leaves a condition-only language out of "Speaks" (#4090): trained fluency only', () => {
+  it('leaves a condition-only language out of "Languages" (#4090): trained fluency only', () => {
     myLanguagesRows = [
       { language_id: 1, name: 'Arvani', is_current: true, fluency: 80 },
       { language_id: 2, name: 'Tongue B', is_current: false, fluency: 0 },

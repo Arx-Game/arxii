@@ -528,7 +528,7 @@ line and the chapters' closed hint went with #4979, ADR-4979). _Avoid_: closed h
   pk (never an `Organization` pk): the house's gate, the family's description,
   the roll, the tree, the selected person, the open seats. _Avoid_: house page,
   org page (that is `/orgs/:id`, members-only).
-- **The roll** (#4209) — the family page's list of its people, one list per
+- **The roll** (#4209) — the family page's list of its people, headed "Family members", one list per
   generation, in full-formal names (`full_name`), a dagger for the deceased and
   a link for every played person. Reaches one hop past the name: a member's
   visible parents and children sit on it without being of the name. _Avoid_:

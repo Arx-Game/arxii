@@ -19,7 +19,7 @@
  * row (no trained fluency at all) just names the condition, with no
  * "trained" text (Ruling Q1 on #4090 Task 11 — matches the approved demo,
  * Screen 3). The composer picker (`LanguageSelector`) and the sheet's
- * "Speaks" line both keep listing TRAINED languages only
+ * "Languages" line both keep listing TRAINED languages only
  * (`fluency > 0`) — a condition grants understanding, never speech.
  */
 

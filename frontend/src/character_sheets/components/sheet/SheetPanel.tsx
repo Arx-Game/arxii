@@ -51,7 +51,7 @@ interface SheetPanelProps {
   /** One rumor about this character, for a viewer who cannot read the guidelines. */
   rumor: string | null;
   /**
-   * The "Speaks" line, or null for no row. The page passes this only for the viewer's
+   * The "Languages" line, or null for no row. The page passes this only for the viewer's
    * ACTIVE character, because the languages endpoint is scoped to that character rather
    * than to whichever owned sheet is open.
    */
