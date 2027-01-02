@@ -1106,6 +1106,18 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
                     sorted(has_on),
                 )
 
+    def test_a_vampire_who_was_noxalfar_has_the_bane_alone(self) -> None:
+        """The bane and the allergy cannot be held together, and the bane is the worse."""
+        self.press()
+        sheet = CharacterSheetFactory(
+            species=Species.objects.get(name="Vampire"),
+            base_species=Species.objects.get(name="Nox'alfar"),
+        )
+        provision_species_gifts(sheet, resonances=[ResonanceFactory(name="Vola")])
+
+        self.assertEqual(sun_sensitivity_for(sheet), SunSensitivity.BANE)
+        self.assertEqual(sheet.distinctions.filter(distinction__slug="allergy-sunlight").count(), 0)
+
     def test_either_piece_stops_the_burn_and_the_two_stop_it_for_good(self) -> None:
         """#6272's table for noon in the open, where the sun burns from 6 and staying out adds
         at most 4."""

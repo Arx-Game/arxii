@@ -20,6 +20,7 @@ from world.conditions.services import (
 )
 from world.scenes.round_services import ensure_round_for_acute_condition
 from world.species.models import SpeciesGiftGrant
+from world.species.sun_constants import SUN_ALLERGY_SLUG, SUN_BANE_SLUG
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -296,10 +297,13 @@ def species_gift_grants(
     conditions and the drawback card. The read half of ``provision_species_gifts``; the
     character-creation waiting sheet shows the gifts, natural weapons and drawback cards
     from it.
+
+    A character can be one species over another, and no one holds the sunlight bane and the
+    sunlight allergy together: a vampire who was Nox'alfar has the bane alone (#6272).
     """
     if species is None:
         return []
-    return list(
+    grants = list(
         SpeciesGiftGrant.objects.filter(
             _inheritable_grant_filter(species, base_species)
         ).select_related(
@@ -310,6 +314,14 @@ def species_gift_grants(
             "drawback_distinction",
         )
     )
+    forced = {g.drawback_distinction.slug for g in grants if g.drawback_distinction}
+    if SUN_BANE_SLUG in forced:
+        return [
+            g
+            for g in grants
+            if g.drawback_distinction is None or g.drawback_distinction.slug != SUN_ALLERGY_SLUG
+        ]
+    return grants
 
 
 def provision_species_gifts(

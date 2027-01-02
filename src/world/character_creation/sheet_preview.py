@@ -140,7 +140,6 @@ if TYPE_CHECKING:
     from world.checks.modifier_values import ValueTable
     from world.distinctions.models import Distinction
     from world.forms.models import FormTrait, FormTraitOption
-    from world.items.models import ItemTemplate
     from world.magic.models import Gift, GlimpseTag, Resonance, Technique
     from world.magic.types.technique_effects import TechniquePerkPayload
     from world.mechanics.models import ModifierTarget
@@ -1747,38 +1746,30 @@ def _purse(plan: _Plan) -> PurseSection:
     return PurseSection(balance=balance)
 
 
-def _species_gear(plan: _Plan) -> list[ItemTemplate]:
-    """The items that come with the cards the species forces (#6272)."""
+def _worn(plan: _Plan) -> list[WornEntry]:
+    """Mirrors ``_build_worn``: a new character has on only what the cards their species
+    forces gave them (``_grant_species_distinction_once``, #6272)."""
     from world.items.services.narrative_grants import item_grants_for  # noqa: PLC0415
 
     return [
-        grant.item_template
+        WornEntry(
+            id=plan.next_id(),
+            name=grant.item_template.name,
+            description=grant.item_template.description,
+            is_hidden=False,
+        )
         for holding in plan.holdings
         if holding.from_species
         for grant in item_grants_for(holding.distinction)
-    ]
-
-
-def _worn(plan: _Plan) -> list[WornEntry]:
-    """Mirrors ``_build_worn``: a new character has on only what their species' cards gave
-    them (``equip_at_every_free_slot``)."""
-    return [
-        WornEntry(
-            id=plan.next_id(),
-            name=template.name,
-            description=template.description,
-            is_hidden=False,
-        )
-        for template in _species_gear(plan)
-        if template.cached_slots
+        if grant.item_template.cached_slots
     ]
 
 
 def _carried(plan: _Plan) -> list[CarriedItemEntry]:
     """What the inventory lists after approval: the Beginning's starting items
-    (``apply_starting_items``), each picked card's keepsakes (``apply_item_grants``) and
-    anything from the species that cannot be worn. ``id`` is below zero, since no item
-    exists yet."""
+    (``apply_starting_items``) and the items each card brings (``apply_item_grants``), the
+    ones worn from the start among them, as the inventory lists them too. ``id`` is below
+    zero, since no item exists yet."""
     from world.items.services.narrative_grants import (  # noqa: PLC0415
         item_grants_for,
         starting_items_for,
@@ -1787,10 +1778,9 @@ def _carried(plan: _Plan) -> list[CarriedItemEntry]:
     templates = starting_items_for(plan.draft.selected_beginnings) + [
         grant.item_template
         for holding in plan.holdings
-        if not holding.is_cover and not holding.from_species
+        if not holding.is_cover
         for grant in item_grants_for(holding.distinction)
     ]
-    templates += [item for item in _species_gear(plan) if not item.cached_slots]
     return [
         CarriedItemEntry(
             id=plan.next_id(),

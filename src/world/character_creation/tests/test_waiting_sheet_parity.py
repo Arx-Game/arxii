@@ -426,10 +426,13 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             [share["affinity_name"] for share in in_game["magic"]["aura"]["shares"]],
             ["Primal", "Celestial"],
         )
+        # The cloak is worn, and the inventory lists it beside the charm, as it lists all worn.
         self.assertEqual(
-            [piece["name"] for piece in in_game["worn"]]
-            + [item["display_name"] for item in waiting["carried"]],
-            ["Parity Sun Cloak", "Parity Sun Charm"],
+            (
+                [piece["name"] for piece in in_game["worn"]],
+                [item["display_name"] for item in waiting["carried"]],
+            ),
+            (["Parity Sun Cloak"], ["Parity Sun Cloak", "Parity Sun Charm"]),
         )
         (weapon,) = in_game["natural_weapons"]
         self.assertEqual(weapon["facets"], ["Parity Keen"])
