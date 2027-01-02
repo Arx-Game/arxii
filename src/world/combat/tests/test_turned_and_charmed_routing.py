@@ -6,7 +6,12 @@ from django.test import TestCase, tag
 
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
-from world.combat.constants import ActionCategory, CombatAllegiance
+from world.combat.constants import (
+    ENTITY_TYPE_PC,
+    ActionCategory,
+    CombatAllegiance,
+    WaitingStrikeReason,
+)
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -14,7 +19,7 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
-from world.combat.models import CombatRoundAction
+from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import (
     CombatTechniqueResolver,
     _resolve_npc_action,
@@ -22,7 +27,9 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
+from world.combat.services.rounds.waiting_strikes import StrikeResult
 from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.types import ActionOutcome
 from world.conditions.constants import Allegiance
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -207,6 +214,33 @@ class SideChangedAfterTheBlowWasAimedTests(FightSetup, TestCase):
                 ConditionInstanceFactory(target=fight.opponent.objectdb, condition=hold)
 
                 resolve_round(fight.encounter)
+
+                self.assertEqual(self._health(fight), 1000)
+                # The clash detection reads the stored rows at the round's end.
+                self.assertFalse(
+                    CombatOpponentAction.objects.filter(opponent=fight.opponent).exists()
+                )
+
+    def test_a_waiting_strike_that_wins_it_over_stops_the_blow(self):
+        """The hold lands inside the enemy's own turn, as it begins its attack."""
+        for kind, hold in self.holds.items():
+            with self.subTest(kind=kind):
+                fight = self.new_fight()
+                ThreatPoolEntryFactory(pool=fight.opponent.threat_pool)
+                select_npc_actions(fight.encounter)
+
+                def win_over(_encounter, mover, *, reason, _hold=hold, **_kwargs):
+                    if reason != WaitingStrikeReason.ATTACKING:
+                        return StrikeResult()
+                    ConditionInstanceFactory(target=mover.objectdb, condition=_hold)
+                    fired = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label="waiter")
+                    return StrikeResult(outcomes=[fired])
+
+                with patch(
+                    "world.combat.services.rounds.action_resolution.fire_waiting_strikes",
+                    side_effect=win_over,
+                ):
+                    resolve_round(fight.encounter)
 
                 self.assertEqual(self._health(fight), 1000)
 

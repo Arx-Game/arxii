@@ -114,6 +114,9 @@ def _rows_its_side_allows(
     which a place-covering row is until it resolves. An enemy keeps every row. A calmed
     opponent skips its round (None). A charmed or a turned one keeps only the rows aimed
     at other opponents; a dropped blow is not aimed again this round, and nothing is said.
+
+    A dropped row is deleted: the clash detection at the round's end reads the stored rows,
+    and a blow that was never made must not open a clash.
     """
     if all(_cached_opponent_targets(row) for row in attack_rows):
         return attack_rows
@@ -122,9 +125,12 @@ def _rows_its_side_allows(
     side = derive_allegiance(entity, entity.encounter)
     if side == Allegiance.ENEMY:
         return attack_rows
-    if side == Allegiance.NEUTRAL:
-        return None
-    return [row for row in attack_rows if _cached_opponent_targets(row)]
+    calmed = side == Allegiance.NEUTRAL
+    kept = [] if calmed else [row for row in attack_rows if _cached_opponent_targets(row)]
+    for row in attack_rows:
+        if row not in kept:
+            row.delete()
+    return None if calmed else kept
 
 
 def _resolve_npc_slot(  # noqa: PLR0913 - the slot carries the loop's check seams
@@ -197,7 +203,11 @@ def _resolve_npc_attacks(  # noqa: PLR0913 - the slot carries the loop's check s
     defense_check_type: CheckType | None,
     defense_check_fn: PerformCheckFn | None,
 ) -> bool:
-    """Resolve the opponent's attack rows into ``outcomes``; True when one was resolved."""
+    """Resolve the opponent's attack rows into ``outcomes``.
+
+    True when one was resolved, or dropped because something in this slot won the opponent
+    over: either way no wall is holding it.
+    """
     encounter = entity.encounter
     attacked = False
     for npc_action in attack_rows:
@@ -225,6 +235,10 @@ def _resolve_npc_attacks(  # noqa: PLR0913 - the slot carries the loop's check s
             outcomes.extend(strike.outcomes)
             if strike.mover_stopped:
                 break
+        # A strike that was waiting for it, here or on its way in, may have won it over.
+        if outcomes and not _rows_its_side_allows(entity, [npc_action]):
+            attacked = True
+            continue
         outcome = _resolve_npc_action(entity, npc_action, defense_check_type, defense_check_fn)
         apply_unanswered_hit_morale(entity, outcome)
         outcomes.append(outcome)
