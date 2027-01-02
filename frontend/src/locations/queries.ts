@@ -24,11 +24,12 @@ export function useMyShipsQuery(options: { enabled?: boolean } = {}) {
 /**
  * Anchors the given character could portal-travel to right now (#2222 Task 5).
  * Disabled without a character id — the room panel's `PortalsBlock` renders
- * nothing in that case (no active character puppeted).
+ * nothing in that case (no active character puppeted). What is reachable depends on the
+ * room the character stands in, so the room is part of the key (#6274).
  */
-export function usePortalDestinationsQuery(characterId: number | null | undefined) {
+export function usePortalDestinationsQuery(characterId: number | null | undefined, roomId: number) {
   return useQuery({
-    queryKey: ['locations', 'portal-destinations', characterId ?? 0],
+    queryKey: ['locations', 'portal-destinations', characterId ?? 0, roomId],
     queryFn: () => fetchPortalDestinations(),
     enabled: characterId != null,
     staleTime: 15_000,

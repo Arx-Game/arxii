@@ -22678,7 +22678,7 @@ paths:
 
         Rides ``world.magic.services.portal_travel.portal_destinations`` unmodified — the
         service already applies the full leak-safe visibility contract (anchor kinds narrowed
-        to the character's known travel techniques; a locked anchor visible only with
+        to the character's travel techniques and the gates; a locked anchor visible only with
         owner/tenant standing at its room; the current room's own anchors excluded, since
         that's not a destination). This view adds no filtering of its own.
       parameters:

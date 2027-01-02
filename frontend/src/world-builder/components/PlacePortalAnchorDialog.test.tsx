@@ -32,6 +32,23 @@ describe('PlacePortalAnchorDialog', () => {
       room_id: 5,
       kind_name: 'Mirror',
       name: 'a tall silvered mirror',
+      is_network_open: true,
+    });
+  });
+
+  it('places a gate that only leads out', async () => {
+    const { runAction } = renderDialog();
+
+    await userEvent.type(screen.getByLabelText(/anchor kind/i), 'Old Gate');
+    await userEvent.type(screen.getByLabelText(/anchor name/i), 'the old gate');
+    await userEvent.click(screen.getByLabelText('Leads out only'));
+    await userEvent.click(screen.getByTestId('place-portal-anchor-submit'));
+
+    expect(runAction).toHaveBeenCalledWith('staff_place_portal_anchor', {
+      room_id: 5,
+      kind_name: 'Old Gate',
+      name: 'the old gate',
+      is_network_open: false,
     });
   });
 

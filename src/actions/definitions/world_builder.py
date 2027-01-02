@@ -1223,6 +1223,7 @@ class StaffRemoveRoomAction(_WorldBuilderAction):
 
         from world.areas.grid_services import has_non_exit_contents  # noqa: PLC0415
         from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
+        from world.magic.models import PortalAnchorKind  # noqa: PLC0415
         from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
 
         profile = _resolve_room_profile(kwargs.get("room_id"))
@@ -1241,6 +1242,10 @@ class StaffRemoveRoomAction(_WorldBuilderAction):
                 success=False,
                 message="Exported rooms are removed via the report-never-delete pipeline, "
                 "not the canvas.",
+            )
+        if PortalAnchorKind.objects.filter(hub_room=profile).exists():
+            return ActionResult(
+                success=False, message="This room is the hub of a portal anchor kind."
             )
         with transaction.atomic():
             ObjectDB.objects.filter(db_typeclass_path=_EXIT_TYPECLASS, db_location=room).delete()
@@ -2851,8 +2856,9 @@ class StaffPlacePortalAnchorAction(_WorldBuilderAction):
     """Install a ``PortalAnchor`` from the canvas (staff variant, #2451).
 
     Kwargs: ``room_id``, ``kind_name``, ``name``, optional ``fixture_key``
-    (auto-suggested from ``room-<id>/<kind_name-slugified>`` when omitted).
-    No standing/cost gate — see ``install_portal_anchor_as_staff``.
+    (auto-suggested from ``room-<id>/<kind_name-slugified>`` when omitted),
+    optional ``is_network_open`` (default True; False makes a city gate that
+    only leads out, #6274). No standing/cost gate — see ``install_portal_anchor_as_staff``.
     """
 
     key: str = "staff_place_portal_anchor"
@@ -2892,6 +2898,7 @@ class StaffPlacePortalAnchorAction(_WorldBuilderAction):
                 kind=kind,
                 name=anchor_name,
                 fixture_key=fixture_key,
+                is_network_open=kwargs.get("is_network_open") is not False,
             )
         except PortalAnchorKindAlreadyInstalled:
             return ActionResult(

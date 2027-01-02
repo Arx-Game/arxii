@@ -2146,7 +2146,9 @@ dissolution is a deferred follow-up.
 
 A character who knows a travel-mode `Technique` (`travel_anchor_kind` FK set) and stands in a
 room carrying a matching active `PortalAnchor` can travel instantly to any other room whose
-matching anchor is open-or-standing — `TravelAction.execute()`
+matching anchor is open-or-standing. A kind with `gifted_anima_cost` set needs no technique: any
+Gifted character travels by it for that much anima, and only staff place its anchors. A kind with
+`hub_room` set carries only trips that start or end in that room (#6274, ADR-6274). `TravelAction.execute()`
 (`actions/definitions/movement.py`) is the way through, and refuses when ineligible. `PortalAnchorKind` (staff-authored medium
 catalog — arrival/departure verbs) and `PortalAnchor` (stackable per-room install,
 soft-deleted via `dissolved_at`, one active per `(room_profile, kind)`) live in
@@ -2171,7 +2173,7 @@ it used to invent were obliterated in #2967 (ruled a placeholder; the gift was a
 only one in the catalog with a non-empty resonance set, and its one resonance was the
 invented "Reflection"). **Portal travel therefore has no content today** — the gate is
 knowing a technique whose `travel_anchor_kind` is set, and that technique is lore-repo
-content nobody has authored yet. Full eligibility chain + API/frontend detail:
+content nobody has authored yet. A kind with `gifted_anima_cost` needs no technique. Full eligibility chain + API/frontend detail:
 `docs/systems/magic.md`'s "Portal travel" section.
 
 ## Fall / Redemption: Asymmetric Resonance Conversion (#1583)
