@@ -65,14 +65,14 @@ function looksSentence({
 function featurePhrases(traits: CharacterSheetFormTrait[]): string[] {
   const shown = traits.filter((trait) => trait.plain && !['No', 'None'].includes(trait.plain));
   const isHairStyle = (trait: CharacterSheetFormTrait) => trait.trait === 'Hair Style';
-  const style = shown.find(isHairStyle)?.plain.toLowerCase();
+  const style = shown.find(isHairStyle)?.plain.toLowerCase().replace(' ', '-');
   const hasHairColor = shown.some((trait) => trait.trait === 'Hair Color');
 
   return shown
     .filter((trait) => !(hasHairColor && isHairStyle(trait)))
     .map((trait) => {
       const phrase = featurePhrase(trait);
-      // Style and color are one head of hair: "braided auburn hair".
+      // Style and color are one head of hair: "swept-up auburn hair".
       return style && trait.trait === 'Hair Color' ? `${style} ${phrase}` : phrase;
     });
 }

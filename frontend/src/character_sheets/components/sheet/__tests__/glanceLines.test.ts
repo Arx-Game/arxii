@@ -52,7 +52,7 @@ it.each<[Looks, string | undefined]>([
       build: 'Lean',
       traits: {
         'Hair Color': 'Golden',
-        'Hair Style': 'Braided',
+        'Hair Style': 'Swept Up',
         'Scale Color': 'Green',
         Fangs: 'Yes',
         Claws: 'No',
@@ -61,7 +61,7 @@ it.each<[Looks, string | undefined]>([
         'Facial Markings': 'Under-eye Pattern',
       },
     },
-    'A lean person of average height with braided golden hair, green scales, fangs, a lizard tail, and an under-eye pattern.',
+    'A lean person of average height with swept-up golden hair, green scales, fangs, a lizard tail, and an under-eye pattern.',
   ],
   [
     {
