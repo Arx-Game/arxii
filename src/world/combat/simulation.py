@@ -613,11 +613,10 @@ def _copy_magic(source: CharacterSheet, sheet: CharacterSheet) -> None:
     threads = Thread.objects.filter(owner=source, retired_at__isnull=True).exclude(
         target_kind=TargetKind.COVENANT_ROLE
     )
-    for thread in threads:
-        copy = _copy_row(thread, owner=sheet)
-        for model in (ThreadResonance, ThreadPerkHolding):
-            for row in model.objects.filter(thread=thread):
-                _copy_row(row, thread=copy)
+    copies = {thread.pk: _copy_row(thread, owner=sheet) for thread in threads}
+    for model in (ThreadResonance, ThreadPerkHolding):
+        for row in model.objects.filter(thread_id__in=copies):
+            _copy_row(row, thread=copies[row.thread_id])
 
 
 def _copy_row[RowT: models.Model](row: RowT, **changes: object) -> RowT:
