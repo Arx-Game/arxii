@@ -301,7 +301,7 @@ describe('StatusPanel', () => {
     });
 
     // Regression for #6277: Wake worked and wrote nothing in the game window.
-    it("writes the server's line in the character's feed, and no refusal", async () => {
+    it("writes Wake's line in the feed, and neither a refusal nor Sleep's", async () => {
       const user = userEvent.setup();
       store.dispatch(startSession('Aria'));
       setQueries();
@@ -310,6 +310,10 @@ describe('StatusPanel', () => {
       await user.click(screen.getByRole('button', { name: 'Rest 25 AP' }));
       act(() =>
         emitActionResult({ success: false, message: 'You can only rest at home.', data: null })
+      );
+      await user.click(screen.getByRole('button', { name: 'Sleep' }));
+      act(() =>
+        emitActionResult({ success: true, message: 'You drift into sleep...', data: null })
       );
       await user.click(screen.getByRole('button', { name: 'Wake' }));
       act(() =>

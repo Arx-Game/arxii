@@ -19,8 +19,9 @@
  * in-character day wipes fatigue, outside a fight) and Wake ends it. Each is dispatched
  * for this tab's character over its socket, and the server's own line for the outcome
  * (a refusal included: not at home, in a fight, too few action points) is shown under
- * them, and an outcome that is not a refusal is a line in the feed too. Nothing here says which of the three applies: the page is not told whether the
- * character is asleep or whether the day's Sleep has been used.
+ * them. Rest and Wake also write it in the feed. Nothing here says which of the three
+ * applies: the page is not told whether the character is asleep or whether the day's Sleep
+ * has been used.
  *
  * Mirrors VitalsPanel's null-on-403/404 behavior: when the vitals query yields
  * null (viewer doesn't own this character), the whole panel renders nothing.
@@ -70,6 +71,8 @@ const FATIGUE_POOL_LABELS = {
   mental: 'Mental',
 } as const;
 
+type Recovery = 'rest' | 'sleep' | 'wake';
+
 interface StatusPanelProps {
   characterId: number;
   /** Active puppet name — required to dispatch Withdraw; the coin line is
@@ -91,7 +94,7 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
   // The server's line for the last Rest, Sleep or Wake (#5381). The result bus carries
   // every action's result with nothing to say which action it answers, so the panel
   // takes the first one to arrive after its own press.
-  const awaitingRecovery = useRef(false);
+  const awaitingRecovery = useRef<Recovery | null>(null);
   const [recoveryLine, setRecoveryLine] = useState<{ text: string; refused: boolean } | null>(null);
 
   // Withdraw/deposit/give-coins all land through the websocket action
@@ -100,11 +103,13 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
   const handleActionResult = useCallback(
     (payload: ActionResultPayload) => {
       if (awaitingRecovery.current) {
-        awaitingRecovery.current = false;
+        const action = awaitingRecovery.current;
+        awaitingRecovery.current = null;
         setRecoveryLine(
           payload.message ? { text: payload.message, refused: !payload.success } : null
         );
-        if (payload.success && payload.message && characterName) {
+        // Falling asleep already has a line in the feed: the Sleeping condition's own.
+        if (action !== 'sleep' && payload.success && payload.message && characterName) {
           dispatch(
             addFeedNote({
               character: characterName,
@@ -132,10 +137,10 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
   useActionResult(handleActionResult);
 
   const handleRecovery = useCallback(
-    (action: 'rest' | 'sleep' | 'wake') => {
+    (action: Recovery) => {
       if (!characterName) return;
       setRecoveryLine(null);
-      awaitingRecovery.current = executeAction(characterName, action, {});
+      awaitingRecovery.current = executeAction(characterName, action, {}) ? action : null;
     },
     [characterName, executeAction]
   );
