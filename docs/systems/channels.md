@@ -187,7 +187,7 @@ channel and one ORG channel per existing non-covert, non-covenant org.
   account-authorized actions.
 - **Telnet** (`commands/channels.py`): `CmdChannel` (`channel`, aliases `chan`,
   `channels`; deliberately no `@channel` alias) on the `AccountCmdSet`:
-  `channel` / `channel list`, `channel join|leave|mute|unmute|who <name>`,
+  `channel` / `channel list`, `channel join|leave|mute|unmute <name>`,
   `channel as <name>[=<number>]`, `channel <name>=<message>`. Names match
   case-insensitively on `display_name`. Telnet has no moderation subverbs (its
   lines carry no message ids).
@@ -196,8 +196,10 @@ channel and one ORG channel per existing non-covert, non-covenant org.
   `CmdNoMatch` hands an unmatched line to `use_named_channel`, which matches only
   channels the account may name, so to anyone else it is an unknown command.
   After the name comes a message, or one of `on` (join, or unmute), `off` (leave),
-  `mute`, `unmute` and `who`. On the web `pub hi` works as typed, and every other
-  channel needs the slash (`/lantern wardens hi`), because a plain line is a pose.
+  `mute`, `unmute` and `who`. On the web `pub hi` typed to the room works, in small
+  letters only, so "Pub regulars fall silent" stays a pose. Every other channel needs the
+  slash (`/lantern wardens hi`), and so does `/pub` from a whisper, a page, table talk or
+  another channel, where a plain line is never sent to the whole game.
 - **Poses (#6266).** A body that opens with a colon and a word is drawn as a pose:
   `:waves.` is "[Public] Ariel waves." and `:'s here` is "[Public] Ariel's here". A
   smiley stays speech. The stored body keeps its colon. `spoken_line`

@@ -374,6 +374,22 @@ class StartingInPublic(ChannelJourneyCase):
         for hidden in ("Corin", "Maera", "Grey Lamp", "Odo", "Tamsin", "Wren"):
             self.assertNotIn(hidden, told)
 
+    def test_who_drops_a_speaker_who_left_though_her_other_character_is_a_member(self) -> None:
+        # Listing her would tell the members that the two characters share a player.
+        order = OrganizationFactory(name="Lantern Wardens")
+        channel = provision_org_channel(order)
+        hobb = self.player("Hobb")
+        self.join(hobb, order)
+        self.join(self.alt_of(self.ysmay, "Bryn"), order)
+        membership = self.join(self.ysmay, order)
+        self.subscribe_web(self.account, channel, display_tenure=self.tenure_of(self.ysmay).pk)
+        self.log_in(8120)
+        self.assertIn("On Lantern Wardens: Ysmay", self.telnet(hobb, "lantern wardens who"))
+
+        leave_organization(membership)
+
+        self.assertIn("Nobody is on Lantern Wardens.", self.telnet(hobb, "lantern wardens who"))
+
     def test_a_player_who_leaves_stays_out(self) -> None:
         session = self.log_in(8102)
         self.telnet(self.ysmay, "channel leave public")

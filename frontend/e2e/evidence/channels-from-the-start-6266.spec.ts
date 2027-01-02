@@ -97,19 +97,15 @@ test('the play page opens on everything, and the OOC chip filters channel lines 
   await mockChannels(page);
   await reachReadySession(page);
 
-  const chips = page.getByRole('toolbar', { name: 'Feed filters' }).getByRole('button', {
-    pressed: false,
-  });
-  await expect(chips).toHaveCount(0);
+  // All and its seven chips; the ninth button, "+", adds a chip and is never pressed.
+  const filters = page.getByRole('toolbar', { name: 'Feed filters' });
+  await expect(filters.getByRole('button', { pressed: true })).toHaveCount(8);
   const lines = page.locator('[data-testid="feed-note"][data-kind="channel"]');
   await expect(lines.nth(0)).toContainText('[Public] Odo Brightwater: Evening, all.');
   await expect(lines.nth(1)).toContainText('[Public] Odo Brightwater waves from the bridge.');
   await page.screenshot({ path: testInfo.outputPath('play-everything.png') });
 
-  const ooc = page.getByRole('toolbar', { name: 'Feed filters' }).getByRole('button', {
-    name: /^OOC/,
-  });
-  await ooc.click();
+  await filters.getByRole('button', { name: /^OOC/ }).click();
   await expect(lines).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('play-ooc-off.png') });
 });

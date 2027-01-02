@@ -271,14 +271,19 @@ def channel_opening(account: AccountDB, line: str) -> tuple[Channel, str] | None
 # ---------------------------------------------------------------- identity
 
 
-def _eligible_tenure_qs(account: AccountDB, channel: Channel) -> QuerySet[RosterTenure]:
-    qs = RosterTenure.objects.current().filter(player_data_id=account.pk)
+def _speaking_tenure_qs(channel: Channel) -> QuerySet[RosterTenure]:
+    """Every player's current tenures whose character may speak in ``channel``."""
+    qs = RosterTenure.objects.current()
     if channel.kind == ChannelKind.ORG:
         organization = channel.organization
         if organization is None or organization.is_covert:
             return qs.none()
         qs = qs.filter(_membership_tenure_q(_org_cascade_ids(organization))).distinct()
     return qs
+
+
+def _eligible_tenure_qs(account: AccountDB, channel: Channel) -> QuerySet[RosterTenure]:
+    return _speaking_tenure_qs(channel).filter(player_data_id=account.pk)
 
 
 def eligible_tenures(account: AccountDB, channel: Channel) -> list[RosterTenure]:
@@ -576,14 +581,12 @@ def people_on(viewer: AccountDB, channel: Channel) -> list[str]:
     """Who ``viewer`` is told is on ``channel`` (#6266), by the name each speaks under.
 
     Only someone ``who`` lists for this viewer as that same character counts. Quiet mode, a
-    block, concealment and a mask all leave a player out, and so does speaking as a character
-    who is not the one in play, which would tie the two together. A muted channel is not heard,
-    so its owner is not on it."""
+    block, concealment and a mask all leave a player out. So does speaking as a character who
+    is not in play or may no longer speak here, which would tie it to the player's others."""
     _require_access(viewer, channel)
     rows = list(
         channel.subscriptions.filter(
-            muted=False,
-            display_tenure__in=RosterTenure.objects.current(),
+            display_tenure__in=_speaking_tenure_qs(channel),
             display_tenure__roster_entry__character_sheet__personas__persona_type=PersonaType.PRIMARY,
             display_tenure__roster_entry__character_sheet__personas__in=[
                 entry.persona_id for entry in who_listing(viewer)

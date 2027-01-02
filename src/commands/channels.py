@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from world.channels.models import Channel, ChannelSubscription
 
 _USAGE = (
-    "Usage: channel [list] | channel join|leave|mute|unmute|who <name> | "
+    "Usage: channel [list] | channel join|leave|mute|unmute <name> | "
     "channel as <name>[=<number>] | channel <name>=<message>"
 )
 _SUBVERB_LIST = "list"
@@ -33,13 +33,11 @@ _SUBVERB_JOIN = "join"
 _SUBVERB_LEAVE = "leave"
 _SUBVERB_MUTE = "mute"
 _SUBVERB_UNMUTE = "unmute"
-_SUBVERB_WHO = "who"
-_NAME_SUBVERBS = frozenset(
-    {_SUBVERB_JOIN, _SUBVERB_LEAVE, _SUBVERB_MUTE, _SUBVERB_UNMUTE, _SUBVERB_WHO}
-)
+_NAME_SUBVERBS = frozenset({_SUBVERB_JOIN, _SUBVERB_LEAVE, _SUBVERB_MUTE, _SUBVERB_UNMUTE})
 # After a channel's own name ("pub off"), the words players bring from other MUDs.
 _WORD_ON = "on"
 _WORD_OFF = "off"
+_WORD_WHO = "who"
 _CHANNEL_WORDS = "one of: on, off, mute, unmute, who"
 
 
@@ -75,7 +73,7 @@ def _name_verb(command: ArxCommand, subverb: str, **channel: Any) -> None:
         _run_as_account(command, JoinChannelAction(), **channel)
     elif subverb == _SUBVERB_LEAVE:
         _run_as_account(command, LeaveChannelAction(), **channel)
-    elif subverb == _SUBVERB_WHO:
+    elif subverb == _WORD_WHO:
         _run_as_account(command, ListChannelPeopleAction(), **channel)
     else:
         muted = subverb == _SUBVERB_MUTE
@@ -96,7 +94,7 @@ def use_channel(command: ArxCommand, channel: Channel, rest: str, *, typed: str)
         _name_verb(command, _SUBVERB_UNMUTE if muted else _SUBVERB_JOIN, channel_id=channel.pk)
     elif word == _WORD_OFF:
         _name_verb(command, _SUBVERB_LEAVE, channel_id=channel.pk)
-    elif word in {_SUBVERB_MUTE, _SUBVERB_UNMUTE, _SUBVERB_WHO}:
+    elif word in {_SUBVERB_MUTE, _SUBVERB_UNMUTE, _WORD_WHO}:
         _name_verb(command, word, channel_id=channel.pk)
     else:
         _run_as_account(command, PostToChannelAction(), channel_id=channel.pk, body=rest)
@@ -125,7 +123,6 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         channel leave <name>
         channel mute <name>
         channel unmute <name>
-        channel who <name>
         channel as <name>
         channel as <name>=<number>
         channel <name>=<message>
@@ -172,15 +169,6 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
             raise CommandError(_USAGE)
 
     # ------------------------------------------------------------------
-    # Helpers
-
-    def _account(self) -> AccountDB:
-        return _account_of(self)
-
-    def _run(self, action: Action, **kwargs: Any) -> None:
-        _run_as_account(self, action, **kwargs)
-
-    # ------------------------------------------------------------------
     # Subverbs
 
     def _list(self) -> None:
@@ -189,7 +177,7 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
             subscriptions_by_channel,
         )
 
-        account = self._account()
+        account = _account_of(self)
         channels: list[Channel] = list(accessible_channels_for(account))
         if not channels:
             self.msg("You have no channels.")
@@ -230,13 +218,13 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         except ValueError:
             self._post(args)
             return
-        self._run(SetChannelIdentityAction(), channel_name=name, choice=number)
+        _run_as_account(self, SetChannelIdentityAction(), channel_name=name, choice=number)
 
     def _list_identities(self, name: str) -> None:
         from world.channels.services import channel_named, eligible_tenures  # noqa: PLC0415
         from world.channels.types import ChannelError  # noqa: PLC0415
 
-        account = self._account()
+        account = _account_of(self)
         channel = channel_named(account, name)
         if channel is None:
             raise CommandError(ChannelError.NO_SUCH_CHANNEL)
@@ -254,7 +242,7 @@ class CmdChannel(ArxCommand):  # noqa: COMMAND_FORMS - an account command: its a
         name, body = (part.strip() for part in args.split("=", 1))
         if not name:
             raise CommandError(_USAGE)
-        self._run(PostToChannelAction(), channel_name=name, body=body)
+        _run_as_account(self, PostToChannelAction(), channel_name=name, body=body)
 
 
 class CmdPub(ArxCommand):  # noqa: COMMAND_FORMS - an account command, as CmdChannel is

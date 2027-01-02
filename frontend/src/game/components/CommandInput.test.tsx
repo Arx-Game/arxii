@@ -4014,7 +4014,7 @@ describe('CommandInput sends pub to the Public channel (#6266)', () => {
   it.each([
     ['pub hi', 'the room'],
     ['/pub hi', 'the room'],
-    ['pub hi', 'a channel'],
+    ['/pub hi', 'a channel'],
   ])('sends %s typed in %s as the command', (text, where) => {
     sendMock.mockClear();
     submitPoseMock.mockClear();
@@ -4026,6 +4026,20 @@ describe('CommandInput sends pub to the Public channel (#6266)', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'pub hi');
     expect(submitPoseMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Pub regulars fall silent as she enters.', 'the room'],
+    ['pub after the meeting, usual back room', 'a channel'],
+  ])('keeps the sentence "%s" typed in %s out of Public', (text, where) => {
+    sendMock.mockClear();
+    sessionStorage.clear();
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+    render(<CommandInput character="Alice" composerMode={modes[where]} />);
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(sendMock).not.toHaveBeenCalledWith('Alice', expect.stringMatching(/^pub\b/i));
   });
 });
 

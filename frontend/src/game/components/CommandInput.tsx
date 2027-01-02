@@ -263,14 +263,14 @@ const VERBS_ARE_SENTENCES: ReadonlySet<string> = new Set([...PRIVATE_MODES, 'cha
  * A `/`, `+` or `@command` line is a command whatever the mode, and so is a typed known verb.
  * In a whisper, table talk, a page or a channel the verb must say who it is for
  * (`page Bob=...`): "say nothing to her" is a sentence there, and as a command it would be
- * spoken to the room (#5778). `pub hi` is a command on a channel row too: nobody there is
- * told a secret, and players type it from habit.
+ * spoken to the room (#5778). `pub` reaches the whole game, so unslashed it is a command in
+ * small letters only: "Pub regulars fall silent" is a pose (#6266).
  */
 function isExplicitCommand(firstWord: string, line: SendableLine, mode?: string): boolean {
   if (line.kind === 'command') return true;
   if (!KNOWN_COMMANDS.has(firstWord)) return false;
+  if (firstWord === 'pub' && !line.spoken.startsWith('pub')) return false;
   if (!mode || !VERBS_ARE_SENTENCES.has(mode)) return true;
-  if (firstWord === 'pub') return mode === 'channel';
   return (firstWord === 'page' || firstWord === 'whisper') && line.spoken.includes('=');
 }
 
