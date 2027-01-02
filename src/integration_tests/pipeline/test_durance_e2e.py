@@ -97,10 +97,11 @@ class DuranceE2ESingleInducteeTests(TestCase):
         )
 
         # Active scene at the shared location so the testament POSE is posted.
-        self.scene = SceneFactory(
-            room=self.inductee_sheet.character.location,
-            is_active=True,
-        )
+        room = ObjectDBFactory()
+        for sheet in (self.officiant_sheet, self.inductee_sheet):
+            sheet.character.location = room
+            sheet.character.save()
+        self.scene = SceneFactory(room=room, is_active=True)
 
         self.ritual = RitualOfTheDuranceFactory()
 

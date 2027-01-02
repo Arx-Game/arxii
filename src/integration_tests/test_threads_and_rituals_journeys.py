@@ -363,13 +363,15 @@ class _Registration(ThreadsAndRitualsCase):
         ensure_durance_registration_ritual()
         OrganizationFactory(name="Shroudwatch Academy")
 
-    def invite(self) -> int:
+    def invite(self, *others: Any) -> int:
         ritual = Ritual.objects.get(name=REGISTRATION)
         response = self.api_as(self.ysmay).post(
             SESSIONS_URL,
             {
                 "ritual_id": ritual.pk,
-                "invitee_persona_ids": [self.corvin.sheet_data.primary_persona.pk],
+                "invitee_persona_ids": [
+                    invited.sheet_data.primary_persona.pk for invited in (self.corvin, *others)
+                ],
             },
             format="json",
         )
@@ -444,6 +446,32 @@ class TheRegistration(_Registration):
         session = self.invite()
         self.assertEqual(self.accept(session).status_code, 200)
         return session
+
+    def test_the_room_lists_the_rites_of_the_character_in_it(self) -> None:
+        """Both who lead and who are invited read the one rite; an onlooker reads none.
+
+        Nor does anyone read whether a character who is not theirs is in it.
+        """
+        session = self.invite()
+        for reader, character, listed in (
+            (self.ysmay, self.ysmay, [session]),
+            (self.corvin, self.corvin, [session]),
+            (self.wren, self.wren, []),
+            (self.corvin, self.ysmay, []),
+        ):
+            with self.subTest(reader=reader.key, character=character.key):
+                rows = self.api_as(reader).get(SESSIONS_URL, {"character": character.pk}).json()
+                self.assertEqual([row["id"] for row in rows], listed)
+
+    def test_a_rite_she_declined_leaves_her_list(self) -> None:
+        session = self.invite(self.wren)
+        declined = self.api_as(self.wren).post(f"{SESSIONS_URL}{session}/decline/")
+        self.assertEqual(declined.status_code, 200)
+
+        for character, listed in ((self.wren, []), (self.corvin, [session])):
+            with self.subTest(character.key):
+                rows = self.api_as(character).get(SESSIONS_URL, {"character": character.pk}).json()
+                self.assertEqual([row["id"] for row in rows], listed)
 
     def test_a_fired_session_is_named_by_its_ritual(self) -> None:
         """Regression for #5827."""

@@ -5,7 +5,12 @@ import django_filters
 from rest_framework.exceptions import ValidationError
 
 from actions.models import ConsequencePool
-from world.magic.constants import ConsequencePoolScope, GainSource, ParticipationRule
+from world.magic.constants import (
+    ConsequencePoolScope,
+    GainSource,
+    ParticipantState,
+    ParticipationRule,
+)
 from world.magic.models import (
     AnimaRitualPerformance,
     CharacterAnima,
@@ -204,6 +209,7 @@ class RitualSessionFilterSet(django_filters.FilterSet):
     ritual — filter by Ritual PK.
     participation_rule — filter by ParticipationRule enum value.
     scene — filter by the session's captured origin Scene PK (#2159).
+    character — sessions this character of yours leads or is invited to, by sheet PK.
 
     The as_invitee / as_initiator filters accept the literal value "me" (case-insensitive).
     Any other value is ignored (no-op filter).
@@ -217,10 +223,18 @@ class RitualSessionFilterSet(django_filters.FilterSet):
         choices=ParticipationRule.choices,
     )
     scene = django_filters.NumberFilter(field_name="scene_id")
+    character = django_filters.NumberFilter(method="filter_character")
 
     class Meta:
         model = RitualSession
-        fields = ["as_invitee", "as_initiator", "ritual", "participation_rule", "scene"]
+        fields = [
+            "as_invitee",
+            "as_initiator",
+            "ritual",
+            "participation_rule",
+            "scene",
+            "character",
+        ]
 
     def _my_sheet_ids(self) -> "list[int]":
         """The character sheets whose rituals the requesting user may read."""
@@ -252,6 +266,18 @@ class RitualSessionFilterSet(django_filters.FilterSet):
         if not sheet_ids:
             return queryset.none()
         return queryset.filter(initiator_id__in=sheet_ids)
+
+    def filter_character(
+        self, queryset: QuerySet[RitualSession], name: str, value: int
+    ) -> QuerySet[RitualSession]:
+        """Only a character of the reader's own, or trying ids would name who is masked."""
+        if value not in self._my_sheet_ids():
+            return queryset.none()
+        # The initiator holds a participant row too, so this covers both.
+        return queryset.filter(
+            participants__character_sheet_id=value,
+            participants__state__in=[ParticipantState.INVITED, ParticipantState.ACCEPTED],
+        ).distinct()
 
 
 class PreparedCrossingTextFilter(django_filters.FilterSet):

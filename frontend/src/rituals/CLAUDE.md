@@ -118,9 +118,7 @@ The `participant_fields` schema lives in `input_schema.participant_fields` on th
 
 ### `RitualProposedChip` (#2159 Task 7)
 
-`components/RitualProposedChip.tsx` — a transient badge shown in the `/game` scene
-surface (mounted in `frontend/src/game/components/RoomPanel.tsx`, right below
-`RoomHeader`) and on `SceneDetailPage` (`frontend/src/scenes/pages/SceneDetailPage.tsx`,
+`components/RitualProposedChip.tsx` — a transient badge shown on `SceneDetailPage` (`frontend/src/scenes/pages/SceneDetailPage.tsx`,
 below the battle-map/writeup links) while a PENDING/READY `RitualSession` has that scene
 as its captured origin (`RitualSession.scene`, #2159 Task 5). Takes `sceneId: number |
 null`, renders nothing while loading/erroring/empty, and links to

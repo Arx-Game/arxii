@@ -180,9 +180,10 @@ class JoinRitualSessionAction(_SessionAction):
         from world.magic.exceptions import SessionNotInPendingError  # noqa: PLC0415
         from world.magic.services.sessions import (  # noqa: PLC0415
             SESSION_REFUSALS,
-            accept_session,
             invitation_to_answer,
+            join_session,
         )
+        from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session_id = kwargs["session"].pk
         participant = invitation_to_answer(session_id, [actor.sheet_data.pk])
@@ -195,7 +196,7 @@ class JoinRitualSessionAction(_SessionAction):
             parse = get_adapter(participant.session.ritual).parse_join(
                 kwargs=_words(kwargs, _JOIN_WORDS), caller=actor
             )
-            accept_session(
+            performed = join_session(
                 participant=participant,
                 participant_kwargs=parse.participant_kwargs,
                 references=parse.references,
@@ -206,38 +207,15 @@ class JoinRitualSessionAction(_SessionAction):
             return ActionResult(
                 success=False, message=f"You have already responded to session #{session_id}."
             )
-        except SESSION_REFUSALS as exc:
-            return ActionResult(success=False, message=exc.user_message)
-        return self._auto_fire_or_joined(participant, session_id)
-
-    @staticmethod
-    def _auto_fire_or_joined(participant: Any, session_id: int) -> ActionResult:
-        """Fire the session when the adapter says to, else say you have joined."""
-        from commands.ritual_adapters import get_adapter  # noqa: PLC0415
-        from world.magic.exceptions import ThresholdNotMetError  # noqa: PLC0415
-        from world.magic.services.sessions import SESSION_REFUSALS, fire_session  # noqa: PLC0415
-        from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
-
-        adapter = get_adapter(participant.session.ritual)
-        if not adapter.should_auto_fire(session=participant.session):
-            return ActionResult(
-                success=True, message=f"You have joined ritual session #{session_id}."
-            )
-        try:
-            fire_session(session=participant.session)
-        except ThresholdNotMetError:
-            return ActionResult(
-                success=True,
-                message=(
-                    "You have joined. The rite cannot start until others join "
-                    f"(session #{session_id})."
-                ),
-            )
         except ClassLevelAdvancementError as exc:
             return ActionResult(success=False, message=_advancement_error_message(exc))
         except SESSION_REFUSALS as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, message=f"The rite is complete: session #{session_id}.")
+        if performed:
+            return ActionResult(
+                success=True, message=f"The rite is complete: session #{session_id}."
+            )
+        return ActionResult(success=True, message=f"You have joined ritual session #{session_id}.")
 
 
 @dataclass

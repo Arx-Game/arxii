@@ -128,15 +128,23 @@ function ParticipantRow({ participant }: { participant: RitualSessionDetail['par
   );
 }
 
+/** What the invited are asked, as the response dialog takes it. */
+export function askedOfParticipants(session: RitualSessionDetail): RitualInputSchema | null {
+  const fields = session.participant_fields as unknown as RitualInputSchema['fields'] | '';
+  return fields && fields.length > 0 ? { fields } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Inner page
 // ---------------------------------------------------------------------------
 
 interface DetailInnerProps {
   sessionId: number;
+  /** Set where the session opens over another page: called in place of leaving for a list. */
+  onDone?: () => void;
 }
 
-function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
+export function RitualSessionDetailInner({ sessionId, onDone }: DetailInnerProps) {
   const navigate = useNavigate();
   // The character this tab acts as. Its id == CharacterSheet pk.
   const characterSheetId = useActiveCharacterId();
@@ -182,9 +190,9 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
     fireMutation.mutate(sessionId, {
       onSuccess: () => {
         toast.success(`${session?.ritual_name} is performed.`);
-        // Navigate to rituals list after fire (result_kind/result_id not exposed in
-        // the list serializer response from useFireRitualSession — see queries.ts comment).
-        navigate('/rituals');
+        if (onDone) onDone();
+        // result_kind/result_id are not exposed in the response, so the list is next.
+        else navigate('/rituals');
       },
     });
   }
@@ -192,7 +200,8 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
   function handleCancel() {
     cancelMutation.mutate(sessionId, {
       onSuccess: () => {
-        navigate('/rituals/sessions/inbox');
+        if (onDone) onDone();
+        else navigate('/rituals/sessions/inbox');
       },
     });
   }
@@ -302,12 +311,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
             <RitualSessionResponseDialog
               session={session}
               participantId={characterSheetId}
-              participantFieldsSchema={
-                session.participant_fields &&
-                (session.participant_fields as unknown as RitualInputSchema['fields']).length > 0
-                  ? { fields: session.participant_fields as unknown as RitualInputSchema['fields'] }
-                  : null
-              }
+              participantFieldsSchema={askedOfParticipants(session)}
               open={respondOpen}
               onOpenChange={setRespondOpen}
               onSuccess={() => {

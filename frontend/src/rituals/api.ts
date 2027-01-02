@@ -331,6 +331,15 @@ export async function fetchRitualSessionsForScene(sceneId: number): Promise<Ritu
   return res.json() as Promise<RitualSessionList[]>;
 }
 
+/** The pending sessions one of the requester's characters leads or is invited to. */
+export async function fetchRitualSessionsForCharacter(
+  characterId: number
+): Promise<RitualSessionList[]> {
+  const res = await apiFetch(`${SESSIONS_URL}/?character=${characterId}`);
+  if (!res.ok) throw new Error('Failed to load ritual sessions for character');
+  return res.json() as Promise<RitualSessionList[]>;
+}
+
 // ---------------------------------------------------------------------------
 // RitualSession writes (Covenants Slice B)
 // ---------------------------------------------------------------------------

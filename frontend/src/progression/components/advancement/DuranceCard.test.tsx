@@ -1,5 +1,5 @@
 /**
- * DuranceCard tests (#3045). Mocks `@/progression/queries` (status/convene/join)
+ * DuranceCard tests (#3045). Mocks `@/progression/queries` (status)
  * and `@/magic/queries` (the existing PathIntent seam, #954) — no msw.
  */
 
@@ -8,18 +8,12 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { DuranceCard } from './DuranceCard';
-import type {
-  useConveneDuranceMutation,
-  useDuranceStatusQuery,
-  useJoinDuranceSessionMutation,
-} from '@/progression/queries';
+import type { useDuranceStatusQuery } from '@/progression/queries';
 import type { useClearPathIntent, useDeclarePathIntent, usePathIntent } from '@/magic/queries';
 import type { DuranceStatus } from '@/progression/types';
 
 vi.mock('@/progression/queries', () => ({
   useDuranceStatusQuery: vi.fn(),
-  useConveneDuranceMutation: vi.fn(),
-  useJoinDuranceSessionMutation: vi.fn(),
 }));
 
 vi.mock('@/magic/queries', () => ({
@@ -66,11 +60,7 @@ function setupMocks(options?: {
   status?: DuranceStatus;
   isLoading?: boolean;
   declaredPathId?: number | null;
-  conveneOverrides?: Record<string, unknown>;
-  joinOverrides?: Record<string, unknown>;
 }) {
-  const conveneMutate = vi.fn();
-  const joinMutate = vi.fn();
   const declareMutate = vi.fn();
   const clearMutate = vi.fn();
 
@@ -79,18 +69,6 @@ function setupMocks(options?: {
     isLoading: options?.isLoading ?? false,
     error: null,
   } as unknown as ReturnType<typeof useDuranceStatusQuery>);
-
-  vi.mocked(progressionQueries.useConveneDuranceMutation).mockReturnValue({
-    mutate: conveneMutate,
-    isPending: false,
-    ...options?.conveneOverrides,
-  } as unknown as ReturnType<typeof useConveneDuranceMutation>);
-
-  vi.mocked(progressionQueries.useJoinDuranceSessionMutation).mockReturnValue({
-    mutate: joinMutate,
-    isPending: false,
-    ...options?.joinOverrides,
-  } as unknown as ReturnType<typeof useJoinDuranceSessionMutation>);
 
   vi.mocked(magicQueries.usePathIntent).mockReturnValue({
     data: {
@@ -111,7 +89,7 @@ function setupMocks(options?: {
     isPending: false,
   } as unknown as ReturnType<typeof useClearPathIntent>);
 
-  return { conveneMutate, joinMutate, declareMutate, clearMutate };
+  return { declareMutate, clearMutate };
 }
 
 describe('DuranceCard', () => {
@@ -198,41 +176,5 @@ describe('DuranceCard', () => {
     await userEvent.click(screen.getByTestId('durance-clear-intent'));
 
     expect(clearMutate).toHaveBeenCalledWith(10);
-  });
-
-  it('the convene button is disabled when no training site is present', () => {
-    setupMocks();
-    renderWithProviders(<DuranceCard characterId={10} />);
-    expect(screen.getByTestId('durance-convene-button')).toBeDisabled();
-  });
-
-  it('convening dispatches the convene mutation and reveals the testament form on success', async () => {
-    const { conveneMutate } = setupMocks({ status: readyStatus });
-    conveneMutate.mockImplementation((_vars, opts) => {
-      opts?.onSuccess?.({ session_id: 55 });
-    });
-    renderWithProviders(<DuranceCard characterId={10} />);
-
-    await userEvent.click(screen.getByTestId('durance-convene-button'));
-
-    expect(conveneMutate).toHaveBeenCalled();
-    expect(screen.getByTestId('durance-testament-input')).toBeInTheDocument();
-  });
-
-  it('joining sends testament + session id to the join mutation', async () => {
-    const { conveneMutate, joinMutate } = setupMocks({ status: readyStatus });
-    conveneMutate.mockImplementation((_vars, opts) => {
-      opts?.onSuccess?.({ session_id: 55 });
-    });
-    renderWithProviders(<DuranceCard characterId={10} />);
-
-    await userEvent.click(screen.getByTestId('durance-convene-button'));
-    await userEvent.type(screen.getByTestId('durance-testament-input'), 'I stand ready.');
-    await userEvent.click(screen.getByTestId('durance-join-button'));
-
-    expect(joinMutate).toHaveBeenCalledWith(
-      { sessionId: 55, participantKwargs: { testament: 'I stand ready.' } },
-      expect.anything()
-    );
   });
 });

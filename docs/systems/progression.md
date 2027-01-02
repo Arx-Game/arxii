@@ -709,11 +709,17 @@ line and an "XP unlock: purchased / not purchased (cost N)" line.
 from world.progression.services.advancement import convene_durance_at_site
 from world.progression.exceptions import NoDuranceSiteError
 
-# One-shot: draft a Durance session with the room's trainer-of-record as initiator.
-# Does NOT fire — the inductee's `ritual join` auto-fires (DuranceAdapter.should_auto_fire).
+# Opens the rite with the room's trainer-of-record as initiator: the registration rite for a
+# character who has not registered, the level rite for one who has. The trainer must stand in
+# the room and speaks the ritual's opening call. Convening again returns the rite that waits.
+# Does NOT fire — the inductee's acceptance does (DuranceAdapter.should_auto_fire).
 # Raises NoDuranceSiteError if no active DuranceTrainingSite with eligible trainer is here.
 session = convene_durance_at_site(inductee_sheet=sheet, room=room)
 ```
+
+Everyone in either Durance rite stands in one room, an NPC officiant included:
+`refuse_apart(session)` refuses the rite otherwise, and a refused acceptance is rolled back by
+`world.magic.services.sessions.join_session`, so the inductee can walk in and accept again.
 
 ### Launch Bootstrap + Late-Selection Recovery (#2121)
 
@@ -927,19 +933,18 @@ over this endpoint — no new backend surface was needed. Both cards render the 
 **Join, and the REST auto-fire parity fix:** the inductee then joins the drafted session via
 the existing `POST /api/magic/rituals/sessions/{id}/accept/` (`RitualSessionViewSet.accept`,
 `world/magic/views.py`) — same endpoint any ritual session uses. Before #3045, `accept()` had
-no equivalent to telnet's `_maybe_auto_fire` (`commands/ritual.py`), so a site-convened Durance
+no equivalent to telnet's auto-fire, so a site-convened Durance
 session (drafted with no live initiator to separately call `fire`) would strand PENDING
-forever when joined over REST. `accept()` now checks
-`get_adapter(session.ritual).should_auto_fire(session=session)` (the same
-`DuranceAdapter.should_auto_fire` check telnet's `ritual join` uses) and fires immediately when
-true, returning `{ detail, fired: true }` instead of a session-detail body once the session (and
+forever when joined over REST. Both now call `world.magic.services.sessions.join_session`, which
+accepts and, where `DuranceAdapter.should_auto_fire` says so, fires in the same transaction;
+`accept()` then returns `{ detail, fired: true }` instead of a session-detail body once the session (and
 its row) is gone. Every other adapter's `should_auto_fire` returns `False`, so this is a no-op
 for ordinary sessions drafted via `ritual draft` — they still complete only on an explicit
 initiator `fire`.
 
-**Web surface (#3045):** the Advancement tab's Durance card (`DuranceCard.tsx`) drives this
-whole flow — status display, convene, and the testament + join step — plus intent
-declare/clear, which reuses the **existing** `PathIntent` seam (`usePathIntent`/
+**Web surface (#3045):** the Advancement tab's Durance card (`DuranceCard.tsx`) shows the status.
+Convening, the testament and accepting happen in the room, in `RoomRituals` on `/game` (see
+`docs/systems/magic.md`). The card also holds intent declare/clear, which reuses the **existing** `PathIntent` seam (`usePathIntent`/
 `useDeclarePathIntent`/`useClearPathIntent`, #954) against this card's own `eligible_paths`
 list. It deliberately does NOT read `GET /api/progression/path-options/`
 (`useNextPathOptions`) for that list — `next_path_options` is unfiltered by stage, a
@@ -1128,8 +1133,8 @@ live-officiant ceremony the trainer drafts with `ritual draft`, the inductee joi
 the initiator fires with `ritual fire <id>`.
 
 **Web surface (#3045):** see "Durance Readiness Hub (web, #3045)" under API Endpoints above —
-the Advancement tab's Durance card reaches the identical readiness hub, convene, and (now
-auto-firing) join flow over REST.
+the Advancement tab's Durance card reaches the identical readiness hub, and `RoomRituals` the
+convene and (now auto-firing) join flow, over REST.
 
 The path intent is declared with `durance intent` above (the `pathintent` command was removed in #5406;
 it did the same thing). It dispatches `SetPathIntentAction` / `ClearPathIntentAction`

@@ -752,7 +752,9 @@ def _speak_to_the_room(interaction: Interaction) -> None:
         send_text_to_non_web(listener, line)
 
 
-def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
+def _post_declaration(
+    character: ObjectDB, text: str, *, as_self: bool = False, mode: str | None = None
+):
     """Create a POSE interaction for a declaration, posed by the face worn (#5403).
 
     The room gets it live once the transaction commits.
@@ -760,6 +762,8 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     ``as_self`` poses it under the PRIMARY persona instead, for a rite that records the act
     under the character's own name (an honor, a Durance testament): a mask posing text that
     the record signs with the real name would tie the two together.
+
+    ``mode`` is an ``InteractionMode``, a pose unless given.
 
     Returns (scene, interaction) on success; the scene is None when no scene runs in the
     room, and the pose is then written in the room itself, as an ordinary pose is (#6264).
@@ -793,7 +797,7 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     interaction = create_interaction(  # noqa: UNDELIVERED - _speak_to_the_room delivers it
         persona=persona,
         content=text,
-        mode=InteractionMode.POSE,
+        mode=mode or InteractionMode.POSE,
         scene=scene,
         room=room,
     )

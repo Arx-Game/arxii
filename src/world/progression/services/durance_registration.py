@@ -100,13 +100,17 @@ def register_durance_via_session(*, session: RitualSession) -> dict:
     - Set ``CharacterSheet.durance_entered_at``.
     - Record witnesses from the scene.
 
-    Refuses the whole rite, naming the one, when an inductee is registered already
-    (``durance_entered_at`` set).
+    Refuses the whole rite, naming the one, when somebody is not in the officiant's room or
+    an inductee is registered already (``durance_entered_at`` set). Refuses it too when there
+    is no Academy to register with.
 
     Returns a dict with ``enrolled`` and ``witnessed`` lists.
     """
     from world.magic.constants import ParticipantState
     from world.magic.exceptions import RitualSessionError
+    from world.progression.services.advancement import refuse_apart
+
+    refuse_apart(session)
 
     result = {"enrolled": [], "witnessed": []}
 
@@ -123,7 +127,8 @@ def register_durance_via_session(*, session: RitualSession) -> dict:
 
     academy = _get_shroudwatch_academy()
     if academy is None:
-        return result
+        msg = "Registration is closed because there is no Academy."
+        raise RitualSessionError(msg)
 
     cohort = get_or_create_open_academy_cohort(academy, scene=session.scene)
 

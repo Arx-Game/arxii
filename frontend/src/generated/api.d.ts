@@ -16962,14 +16962,8 @@ export interface paths {
     /**
      * @description Accept invitation, supplying participant_kwargs + references.
      *
-     *     Mirrors telnet's ``ritual join`` auto-fire behavior (#3045): a
-     *     site-convened session (e.g. a Durance opened via ``durance convene`` /
-     *     ``DuranceConveneView``) has no live initiator to issue a separate
-     *     ``fire`` call, so this checks the same
-     *     ``adapter.should_auto_fire(session=...)`` telnet's ``_maybe_auto_fire``
-     *     does and fires immediately when true. Every other adapter's
-     *     ``should_auto_fire`` returns False, so this is a no-op for ordinary
-     *     (non-Durance, non-site-convened) sessions.
+     *     A session opened at a training site is performed at once, as telnet's ``ritual join``
+     *     does (``join_session``, #3045): its NPC officiant cannot call ``fire``.
      */
     post: operations['magic_rituals_sessions_accept_create'];
     delete?: never;
@@ -82527,6 +82521,7 @@ export interface operations {
       query?: {
         as_initiator?: string;
         as_invitee?: string;
+        character?: number;
         /**
          * @description * `SINGLE_ACTOR` - Single Actor
          *     * `FORMATION` - Formation (all must accept, ≥2)
